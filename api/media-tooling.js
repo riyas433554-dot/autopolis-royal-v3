@@ -1,4 +1,5 @@
 import { normalizeArtifactPath, validateArtifactContent } from './artifact-utils.js';
+import supabase from './db-client.js';
 
 const ACTIONS = {
   godot_validate: 'godot',
@@ -125,6 +126,10 @@ export function validateMediaToolRequest(args = {}) {
 }
 
 export async function getMediaToolchainStatus({ env = process.env, fetchImpl = fetch } = {}) {
+  if (String(env.MEDIA_TOOL_GITHUB_ACTIONS_ENABLED || '').toLowerCase() === 'true' && env.MEDIA_TOOL_WORKER_TOKEN) {
+    return { status: 'queued_worker', worker: 'github-actions-ephemeral', features: ['godot','blender','ffmpeg','vfx','cgi','audio'],
+      supported_actions: Object.keys(ACTIONS).filter(action => action !== 'voice_synthesize') };
+  }
   const config = requiredEnv(env);
   if (!config.configured) return { status: 'not_configured', missing: config.missing, features: [] };
   try {
@@ -142,13 +147,25 @@ export async function getMediaToolchainStatus({ env = process.env, fetchImpl = f
   }
 }
 
-export async function dispatchMediaToolJob({ task, profile, args, projectFiles = [], env = process.env, fetchImpl = fetch }) {
+export async function dispatchMediaToolJob({ task, profile, args, projectFiles = [], env = process.env, fetchImpl = fetch, supabaseClient = supabase }) {
   if (profile?.lifecycle_status !== 'company' || !Number.isInteger(Number(profile.company_id)) ||
       Number(task?.company_id) !== Number(profile.company_id)) {
     throw new Error('Media tool jobs are restricted to company agents on their assigned company task');
   }
   const validated = validateMediaToolRequest(args);
   const project_files = buildProjectFileBundle(projectFiles, validated);
+  if (String(env.MEDIA_TOOL_GITHUB_ACTIONS_ENABLED || '').toLowerCase() === 'true') {
+    if (!env.MEDIA_TOOL_WORKER_TOKEN) throw new Error('GitHub media worker is enabled but MEDIA_TOOL_WORKER_TOKEN is not configured on the API');
+    const { data, error } = await supabaseClient.rpc('create_media_tool_job', {
+      p_task_id: Number(task.id), p_company_id: Number(profile.company_id), p_action: validated.action,
+      p_feature: validated.feature, p_request: validated.request, p_project_path: validated.project_path,
+      p_input_paths: validated.input_paths, p_project_files,
+    });
+    if (error) throw new Error('Could not enqueue GitHub media job: ' + String(error.message || error).slice(0, 250));
+    if (!data?.job_id) throw new Error('GitHub media queue returned no job id');
+    return { ok: true, job_id: String(data.job_id), status: 'queued', feature: validated.feature, worker: 'github-actions-ephemeral',
+      note: 'Queued for an ephemeral isolated runner. Job completion and output artifacts must be verified from the job receipt.' };
+  }
   const config = requiredEnv(env);
   if (!config.configured) throw new Error('Media tool worker is not configured: ' + config.missing.join(', '));
   const capabilities = await workerRequest(config.baseUrl + '/v1/media/capabilities', config.token, fetchImpl);
@@ -175,12 +192,23 @@ export async function dispatchMediaToolJob({ task, profile, args, projectFiles =
   };
 }
 
-export async function getMediaToolJobStatus({ task, profile, jobId, env = process.env, fetchImpl = fetch }) {
+export async function getMediaToolJobStatus({ task, profile, jobId, env = process.env, fetchImpl = fetch, supabaseClient = supabase }) {
   if (profile?.lifecycle_status !== 'company' || !Number.isInteger(Number(profile.company_id)) ||
       Number(task?.company_id) !== Number(profile.company_id)) {
     throw new Error('Media job status is restricted to the assigned company task');
   }
   const id = String(jobId || '').trim();
+  if (String(env.MEDIA_TOOL_GITHUB_ACTIONS_ENABLED || '').toLowerCase() === 'true') {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) throw new Error('Invalid media job_id');
+    const { data, error } = await supabaseClient.rpc('get_media_tool_job_for_company', {
+      p_job_id: id, p_task_id: Number(task.id), p_company_id: Number(profile.company_id),
+    });
+    if (error) throw error;
+    if (!data) throw new Error('Media worker job was not found for this task/company');
+    return { ok: true, job_id: id, status: String(data.status || 'unknown'), result: data.result || null,
+      artifacts: Array.isArray(data.artifacts) ? data.artifacts.slice(0, 20) : [], receipt: data.receipt || null,
+      error: data.error || null, attempt_count: Number(data.attempt_count || 0) };
+  }
   if (!/^[A-Za-z0-9_-]{1,160}$/.test(id)) throw new Error('Invalid media job_id');
   const config = requiredEnv(env);
   if (!config.configured) throw new Error('Media tool worker is not configured: ' + config.missing.join(', '));
