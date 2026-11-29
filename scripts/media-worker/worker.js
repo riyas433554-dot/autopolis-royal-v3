@@ -131,6 +131,7 @@ async function uploadArtifacts(job,out) {
   let total=0;const receipts=[];
   for(const file of files) {
     const rel=safePath(path.relative(out,file).split(path.sep).join('/')),bytes=await readFile(file);total+=bytes.length;
+    if(bytes.length>50*1024*1024) throw new Error('Single artifact exceeds 50 MB private bucket limit');
     if(total>MAX_OUTPUT_BYTES) throw new Error('Output artifacts exceed 100 MB total');
     const digest=createHash('sha256').update(bytes).digest('hex');
     const signed=await apiJson('upload_url',{job_id:job.id,lease_token:job.lease_token,path:rel,mime_type:mime(rel)});
