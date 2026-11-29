@@ -37,6 +37,14 @@ test('project bundle rejects missing requested files, traversal, and excessive b
   })), validateMediaToolRequest({ action: 'sfx_generate', request: 'make sound' })), /20 files/);
 });
 
+test('project bundle enforces the total text payload byte limit', () => {
+  const validated = validateMediaToolRequest({ action: 'sfx_generate', request: 'generate audio' });
+  const files = Array.from({ length: 6 }, (_, i) => ({
+    path: 'src/file' + i + '.txt', content: 'x'.repeat(90000),
+  }));
+  assert.throws(() => buildProjectFileBundle(files, validated), /500 KB total/);
+});
+
 test('toolchain status clearly reports missing worker configuration', async () => {
   const status = await getMediaToolchainStatus({ env: {} });
   assert.equal(status.status, 'not_configured');
@@ -72,6 +80,7 @@ test('company media dispatch requires same-company context and advertised featur
   assert.equal(jobBody.company_id, 12);
   assert.equal(jobBody.action, 'godot_test');
   assert.deepEqual(jobBody.project_files.map(file => file.path), ['game/project.godot']);
+  assert.equal(jobBody.project_files[0].content, 'config');
   await assert.rejects(() => dispatchMediaToolJob({
     task, profile: { ...profile, company_id: 3 }, env, fetchImpl,
     args: { action: 'godot_test', request: 'run tests' },
