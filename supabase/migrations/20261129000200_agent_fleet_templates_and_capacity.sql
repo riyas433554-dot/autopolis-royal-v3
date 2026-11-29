@@ -248,7 +248,8 @@ begin
 
   select target_capacity, reserve_floor_percent
     into v_target, v_reserve_percent
-    from public.agent_fleet_config where id = 1;
+    from public.agent_fleet_config where id = 1
+    for update;
   v_active_limit := greatest(1, v_target - ceil(v_target * v_reserve_percent / 100.0)::integer);
 
   if new.lifecycle_status = 'training' then
