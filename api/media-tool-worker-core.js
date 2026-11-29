@@ -1,6 +1,7 @@
 import { normalizeArtifactPath } from './artifact-utils.js';
 
 const BUCKET = 'autopolis-media-tool-artifacts';
+const INPUT_BUCKET = 'autopolis-media-tool-inputs';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MIME = new Set(['application/octet-stream','application/json','image/png','image/jpeg','image/webp','video/mp4','audio/wav','audio/mpeg','text/plain','text/markdown']);
 
@@ -17,10 +18,10 @@ function safeOutputPath(value) {
   if (path.startsWith('source/') || path.startsWith('.')) throw new Error('Invalid output path');
   return path;
 }
-async function ensureBucket(storage) {
-  const { error } = await storage.getBucket(BUCKET);
+async function ensureBucket(storage, bucket = BUCKET) {
+  const { error } = await storage.getBucket(bucket);
   if (!error) return;
-  const { error: createError } = await storage.createBucket(BUCKET, { public: false, fileSizeLimit: '50MB' });
+  const { error: createError } = await storage.createBucket(bucket, { public: false, fileSizeLimit: '50MB' });
   if (createError && !/already exists|duplicate/i.test(String(createError.message || createError))) throw createError;
 }
 export function createMediaToolWorkerHandler({ supabaseClient, env = process.env, logger = console } = {}) {
@@ -44,7 +45,24 @@ export function createMediaToolWorkerHandler({ supabaseClient, env = process.env
           p_lease_seconds: 3600,
         });
         if (error) throw error;
-        return res.status(200).json({ ok: true, job: data || null });
+        const job = data || null;
+        if (job) {
+          const { data: assets, error: assetsError } = await supabaseClient.rpc('get_media_tool_task_assets_for_worker', {
+            p_job_id: job.id, p_lease_token: job.lease_token,
+          });
+          if (assetsError) throw assetsError;
+          job.input_assets = Array.isArray(assets) ? assets : [];
+          if (job.input_assets.length) {
+            await ensureBucket(supabaseClient.storage, INPUT_BUCKET);
+            job.input_assets = await Promise.all(job.input_assets.map(async asset => {
+              const { data: signed, error: signedError } = await supabaseClient.storage.from(INPUT_BUCKET)
+                .createSignedUrl(String(asset.object_path || ''), 3600);
+              if (signedError || !signed?.signedUrl) throw signedError || new Error('Could not sign private input asset');
+              return { ...asset, signed_url: signed.signedUrl };
+            }));
+          }
+        }
+        return res.status(200).json({ ok: true, job });
       }
       if (action === 'upload_url') {
         const jobId = validJobId(req.body?.job_id), leaseToken = validJobId(req.body?.lease_token);
