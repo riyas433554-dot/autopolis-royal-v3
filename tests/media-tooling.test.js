@@ -36,7 +36,7 @@ test('company media dispatch requires same-company context and advertised featur
     return { ok: true, status: 202, json: async () => ({ job_id: 'job-123', status: 'queued' }) };
   };
   const result = await dispatchMediaToolJob({
-    task, profile, env, fetchImpl,
+    task, profile, env, fetchImpl, files: [{ path: 'project/main.gd', content: 'extends Node' }],
     args: { action: 'godot_test', request: 'Run import and headless tests', project_path: 'game' },
   });
   assert.equal(result.job_id, 'job-123');
@@ -44,7 +44,7 @@ test('company media dispatch requires same-company context and advertised featur
   assert.equal(jobBody.company_id, 12);
   assert.equal(jobBody.action, 'godot_test');
   await assert.rejects(() => dispatchMediaToolJob({
-    task, profile: { ...profile, company_id: 3 }, env, fetchImpl,
+    task, profile: { ...profile, company_id: 3 }, env, fetchImpl, files: [{ path: 'project/main.gd', content: 'extends Node' }],
     args: { action: 'godot_test', request: 'run tests' },
   }), /assigned company task/);
 });
@@ -54,7 +54,7 @@ test('worker missing feature and non-HTTPS remote endpoint fail closed', async (
   const profile = { lifecycle_status: 'company', company_id: 2 };
   const fetchImpl = async () => ({ ok: true, status: 200, json: async () => ({ features: ['ffmpeg'] }) });
   await assert.rejects(() => dispatchMediaToolJob({
-    task, profile, fetchImpl,
+    task, profile, fetchImpl, files: [{ path: 'scene.blend', content: 'scene descriptor' }],
     env: { MEDIA_TOOL_WORKER_URL: 'https://worker.example', MEDIA_TOOL_WORKER_TOKEN: 'x' },
     args: { action: 'blender_render', request: 'render scene' },
   }), /does not advertise/);
