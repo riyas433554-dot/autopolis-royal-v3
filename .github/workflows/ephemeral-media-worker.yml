@@ -1,0 +1,44 @@
+name: Ephemeral media tool worker
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: autopolis-ephemeral-media-worker
+  cancel-in-progress: false
+
+jobs:
+  media-worker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build isolated media sandbox image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: scripts/media-worker/Dockerfile
+          tags: autopolis-media-sandbox:local
+          load: true
+          cache-from: type=gha,scope=autopolis-media-sandbox
+          cache-to: type=gha,mode=max,scope=autopolis-media-sandbox
+
+      - name: Drain private media queue with four isolated slots
+        env:
+          MEDIA_WORKER_API: https://autopolis-royal-v3.onrender.com/api/media-tool-worker
+          MEDIA_TOOL_WORKER_TOKEN: \${{ secrets.MEDIA_TOOL_WORKER_TOKEN }}
+          MEDIA_SANDBOX_IMAGE: autopolis-media-sandbox:local
+          MEDIA_WORKER_SLOTS: "4"
+          MEDIA_WORKER_MAX_JOBS: "3"
+        run: |
+          set -euo pipefail
+          test -n "$MEDIA_TOOL_WORKER_TOKEN" || { echo "::error::Add MEDIA_TOOL_WORKER_TOKEN as a repository Actions secret"; exit 1; }
+          node scripts/media-worker/worker.js
