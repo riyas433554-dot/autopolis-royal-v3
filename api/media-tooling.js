@@ -17,7 +17,7 @@ const MAX_REQUEST_CHARS = 8000;
 const MAX_PATHS = 30;
 
 function isSafeRelativePath(path) {
-  if (typeof path !== 'string' || !path.trim() || path.length > 240 || path.includes('\\0') ||
+  if (typeof path !== 'string' || !path.trim() || path.length > 240 || path.includes(String.fromCharCode(0)) ||
       path.startsWith('/') || path.startsWith('\\\\') || path.startsWith('\\') ||
       /^[a-zA-Z]:/.test(path)) return false;
   return path.split(/[\\\\/]/).every(segment => segment && segment !== '.' && segment !== '..');
