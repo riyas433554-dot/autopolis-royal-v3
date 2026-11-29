@@ -143,6 +143,40 @@ test('extracts actual Autopolis deliverable voiceover and skips section labels',
   );
 });
 
+test('removes purpose copy and separators from YouTube metadata deliverables', () => {
+  const result = [
+    '## [DELIVERABLE] YouTube Title',
+    '',
+    '**Purpose:** Searchable, accurate title for the public launch video.',
+    '',
+    '---',
+    '',
+    'Autopolis Royal V3 — City Task Queue Launch Explainer',
+    '',
+    '## [DELIVERABLE] YouTube Description',
+    '',
+    '**Purpose:** Video description explaining the launch, mechanics, and publishing flow.',
+    '',
+    '---',
+    '',
+    'Autopolis Royal V3 is now live for the city.',
+    '',
+    '- Tasks are created in a queue.',
+    '- Task claims use database leases.',
+    '',
+    '## [DELIVERABLE] Thumbnail Concept',
+    'Not part of description.',
+  ].join('\\n');
+  assert.equal(
+    extractYoutubeTitle(result, 'fallback'),
+    'Autopolis Royal V3 — City Task Queue Launch Explainer',
+  );
+  assert.equal(
+    extractYoutubeDescription(result, 'fallback'),
+    'Autopolis Royal V3 is now live for the city.\\n\\n- Tasks are created in a queue.\\n- Task claims use database leases.',
+  );
+});
+
 test('extracts actual deliverable YouTube title and description headings', () => {
   const result = [
     '## [DELIVERABLE] YouTube Title',
