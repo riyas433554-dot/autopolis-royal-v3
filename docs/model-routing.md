@@ -9,11 +9,13 @@ Existing NVIDIA configuration remains supported:
 - `NVIDIA_API_KEY`
 - Optional `AUTOPOLIS_LLM_MODEL` (otherwise the NVIDIA Nemotron default is used)
 
-An OpenAI-compatible provider group can add Gemma, Qwen, or other models:
+OpenAI-compatible providers can add Gemma, Qwen, or other models. Use a shared endpoint/key:
 
 - `AUTOPOLIS_OPENAI_COMPAT_API_KEY`
 - `AUTOPOLIS_OPENAI_COMPAT_BASE_URL` — full chat-completions endpoint
 - `AUTOPOLIS_OPENAI_COMPAT_MODELS` — JSON array
+
+Or give each provider its own secrets with `AUTOPOLIS_PROVIDER_<PROVIDER>_API_KEY` and `AUTOPOLIS_PROVIDER_<PROVIDER>_BASE_URL` (for example, `AUTOPOLIS_PROVIDER_QWEN_API_KEY`). Provider-specific settings take priority over the shared compatible endpoint/key.
 
 Example value for `AUTOPOLIS_OPENAI_COMPAT_MODELS`:
 
