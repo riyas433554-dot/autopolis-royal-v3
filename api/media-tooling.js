@@ -159,7 +159,7 @@ export async function dispatchMediaToolJob({ task, profile, args, projectFiles =
     const { data, error } = await db.rpc('create_media_tool_job', {
       p_task_id: Number(task.id), p_company_id: Number(profile.company_id), p_action: validated.action,
       p_feature: validated.feature, p_request: validated.request, p_project_path: validated.project_path,
-      p_input_paths: validated.input_paths, p_project_files,
+      p_input_paths: validated.input_paths, p_project_files: project_files,
     });
     if (error) throw new Error('Could not enqueue GitHub media job: ' + String(error.message || error).slice(0, 250));
     if (!data?.job_id) throw new Error('GitHub media queue returned no job id');
