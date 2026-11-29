@@ -33,6 +33,11 @@ export function createMediaToolWorkerHandler({ supabaseClient, env = process.env
     if (!authorized(req, env)) return res.status(401).json({ error: 'Worker token required' });
     const action = String(req.body?.action || '');
     try {
+      if (action === 'has_work') {
+        const { data, error } = await supabaseClient.rpc('has_pending_media_tool_jobs');
+        if (error) throw error;
+        return res.status(200).json({ ok: true, has_work: data === true });
+      }
       if (action === 'claim') {
         const { data, error } = await supabaseClient.rpc('claim_media_tool_job', {
           p_worker_id: String(req.body?.worker_id || 'github-actions').slice(0, 100),
