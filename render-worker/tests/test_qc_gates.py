@@ -55,3 +55,33 @@ def test_compression_rejects_nonpositive_voice_duration(monkeypatch):
             "source.mp4", "voice.wav", "final.mp4",
             video_duration=45.0, voice_duration=0,
         )
+
+
+class CallbackResponse:
+    def __init__(self, status_code=200, body=None, text=""):
+        self.status_code = status_code
+        self.ok = 200 <= status_code < 300
+        self._body = body or {}
+        self.text = text
+    def json(self):
+        return self._body
+
+
+def test_callback_200_with_explicit_failed_status_is_not_success():
+    with pytest.raises(RuntimeError, match="explicitly reported failure"):
+        main._validate_callback_response(CallbackResponse(200, {"ok": True, "status": "failed"}), "render callback")
+
+
+def test_callback_200_ready_is_success_for_owner_review():
+    body = main._validate_callback_response(CallbackResponse(200, {"ok": True, "status": "ready", "review_required": True}), "render callback")
+    assert body["status"] == "ready"
+
+
+def test_callback_non_2xx_and_invalid_json_fail_closed():
+    with pytest.raises(RuntimeError, match="HTTP 502"):
+        main._validate_callback_response(CallbackResponse(502, {"ok": False}, "bad gateway"), "callback retry")
+    class InvalidJson(CallbackResponse):
+        def json(self):
+            raise ValueError("invalid")
+    with pytest.raises(RuntimeError, match="invalid JSON"):
+        main._validate_callback_response(InvalidJson(), "render callback")

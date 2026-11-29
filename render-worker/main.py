@@ -905,6 +905,19 @@ def _render_with_ltx_zerogpu(script: str, title: str, deliverable_type: str,
     return source
 
 
+def _validate_callback_response(response, action: str) -> dict:
+    if not response.ok:
+        raise RuntimeError(f"Autopolis {action} failed with HTTP {response.status_code}: {response.text[:400]}")
+    try:
+        body = response.json()
+    except Exception as exc:
+        raise RuntimeError(f"Autopolis {action} returned invalid JSON") from exc
+    if not isinstance(body, dict) or body.get("ok") is False or body.get("status") == "failed":
+        reason = str(body.get("error") or body.get("message") or "callback explicitly reported failure") if isinstance(body, dict) else "callback response was not an object"
+        raise RuntimeError(f"Autopolis {action} was not accepted: {reason[:400]}")
+    return body
+
+
 def render_and_callback(job_id: str):
     job = get_job(job_id)
     if not job:
@@ -1018,9 +1031,9 @@ def render_and_callback(job_id: str):
         callback_body["artifact_sha256"] = qc["artifact_sha256"]
     callback = requests.post(callback_url, headers={"authorization": "Bearer " + callback_token},
                              json=callback_body, timeout=120)
-    if not callback.ok:
-        raise RuntimeError(f"Autopolis callback failed with HTTP {callback.status_code}: {callback.text[:400]}")
-    return {"video_url": media_url, "qc_report": qc, "callback_status": callback.status_code}
+    callback_result = _validate_callback_response(callback, "render callback")
+    return {"video_url": media_url, "qc_report": qc, "callback_status": callback.status_code,
+            "callback_result": callback_result}
 
 
 def retry_callback_for_job(job_id: str) -> dict:
@@ -1045,9 +1058,7 @@ def retry_callback_for_job(job_id: str) -> dict:
         callback_body["artifact_sha256"] = (qc_report or {})["artifact_sha256"]
     response = requests.post(callback_url, headers={"authorization": "Bearer " + callback_token},
                              json=callback_body, timeout=120)
-    if not response.ok:
-        raise RuntimeError(f"Autopolis callback retry failed with HTTP {response.status_code}: {response.text[:400]}")
-    return response.json() if response.content else {"status": "callback_accepted"}
+    return _validate_callback_response(response, "callback retry")
 
 
 def process_next_job():
