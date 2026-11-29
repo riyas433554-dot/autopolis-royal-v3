@@ -19,3 +19,12 @@ test('Render API authenticates owner sessions and the browser sends its Supabase
   assert.match(apiClient, /supabase\.auth\.getSession\(\)/);
   assert.match(apiClient, /Authorization: 'Bearer ' \+ session\.access_token/);
 });
+
+test('company fleet review API is registered and owner-gated', async () => {
+  const server = await readFile(new URL('../server.js', import.meta.url), 'utf8');
+  const reviewApi = await readFile(new URL('../api/company-fleet-review.js', import.meta.url), 'utf8');
+  assert.match(server, /company-fleet-review/);
+  assert.match(reviewApi, /review_company/);
+  assert.match(reviewApi, /validateCompanyReadyReview/);
+  assert.match(reviewApi, /isOwner\(req\)/);
+});
