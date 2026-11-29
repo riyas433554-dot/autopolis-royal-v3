@@ -201,3 +201,16 @@ test('binary task asset paths satisfy media input selection without textifying b
   assert.deepEqual(buildProjectFileBundle([],validated,[assetPath]),[]);
   assert.throws(()=>buildProjectFileBundle([],validated,[]),/input file not found|requires private project source/i);
 });
+
+
+test('queued Blender jobs carry exact binary asset paths without bundling them as text', async () => {
+  const task={id:81,company_id:21},profile={lifecycle_status:'company',company_id:21};
+  const assetPath='assets/00000000-0000-4000-8000-000000000081/scene.blend';
+  const env={MEDIA_TOOL_GITHUB_ACTIONS_ENABLED:'true',MEDIA_TOOL_WORKER_TOKEN:'worker-secret'};
+  let call;
+  const supabaseClient={rpc:async(name,args)=>{call={name,args};return {data:{job_id:'00000000-0000-4000-8000-000000000081'},error:null};}};
+  const result=await dispatchMediaToolJob({task,profile,args:{action:'blender_render',request:'Render uploaded Blender scene',input_paths:[assetPath]},
+    projectFiles:[],inputAssets:[{relative_path:assetPath,file_name:'scene.blend',size_bytes:123}],env,supabaseClient});
+  assert.equal(result.status,'queued');assert.equal(call.args.p_input_paths[0],assetPath);
+  assert.deepEqual(call.args.p_project_files,[]);
+});
