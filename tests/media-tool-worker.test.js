@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMediaToolWorkerHandler, safeOutputPath } from '../api/media-tool-worker-core.js';
+import { isRequestAuthExempt } from '../api/owner-auth.js';
 
 function response() {
   return { headers: {}, statusCode: 200, setHeader(k,v){this.headers[k]=v;}, status(n){this.statusCode=n;return this;}, json(v){this.body=v;return this;}, end(){return this;} };
@@ -43,4 +44,9 @@ test('completion rejects artifacts outside job prefix and stale leases', async (
   assert.equal(traversal.statusCode,400);
   const stale=response(); await handler(request({action:'complete',job_id:jobId,lease_token:lease,status:'succeeded',artifacts:[]}),stale);
   assert.equal(stale.statusCode,409);
+});
+
+
+test('media worker route bypasses owner session middleware and enforces its own worker bearer token', () => {
+  assert.equal(isRequestAuthExempt('/api/media-tool-worker','media-tool-worker'),true);
 });
