@@ -31,7 +31,7 @@ const handlers = {};
 const handlerFiles = [
   'activity', 'agents', 'agent-run', 'awards', 'bookmarks', 'bootstrap', 'buildings',
   'clients', 'comments', 'companies', 'connected', 'deliverable-files', 'download-deliverable', 'dispatch', 'eccimport', 'lifecycle', 'members',
-  'messages', 'notifications', 'outputs', 'oauth', 'posts', 'profiles', 'resources',
+  'messages', 'model-leaderboard', 'notifications', 'outputs', 'oauth', 'posts', 'profiles', 'resources',
   'reviews', 'scheduled', 'tasks', 'treasury', 'youtube-publish', 'video-render-callback', 'video-render-publish', 'video-render-retry', 'video-render-storage', 'execution-report',
 ];
 
