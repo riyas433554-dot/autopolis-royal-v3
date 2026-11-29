@@ -8,15 +8,15 @@ const env = {
   AUTOPOLIS_OPENAI_COMPAT_API_KEY: 'compat-test',
   AUTOPOLIS_OPENAI_COMPAT_BASE_URL: 'https://models.example/v1/chat/completions',
   AUTOPOLIS_OPENAI_COMPAT_MODELS: JSON.stringify([
-    { provider: 'qwen', model: 'Qwen/Qwen3-Coder', tasks: ['coding'], access: 'free-tier' },
-    { provider: 'gemma', model: 'google/gemma-3-27b-it', tasks: ['planning'], access: 'free-tier' },
+    { provider: 'qwen', model: 'Qwen/Qwen3-Coder', tasks: ['coding'], modelType: 'open-weight', access: 'configured' },
+    { provider: 'gemma', model: 'google/gemma-3-27b-it', tasks: ['planning'], modelType: 'open-weight', access: 'configured' },
   ]),
 };
 
 test('registry includes configured NVIDIA and compatible Gemma/Qwen models with declared access', () => {
   const registry = buildProviderRegistry(env);
   assert.equal(registry.length, 3);
-  assert.equal(registry.find(item => item.provider === 'qwen').access, 'free-tier');
+  assert.equal(registry.find(item => item.provider === 'qwen').modelType, 'open-weight');
   assert.equal(registry.find(item => item.provider === 'gemma').model, 'google/gemma-3-27b-it');
 });
 
@@ -75,4 +75,33 @@ test('models can use provider-specific credentials and endpoints', () => {
   });
   assert.equal(registry[0].apiKey, 'qwen-secret');
   assert.equal(registry[0].endpoint, 'https://qwen.example/v1/chat/completions');
+});
+
+test('free-quota and limited hosted models are excluded from the active open-weight registry', () => {
+  const registry = buildProviderRegistry({
+    NVIDIA_API_KEY: 'nv-key',
+    AUTOPOLIS_OPENAI_COMPAT_API_KEY: 'shared-key',
+    AUTOPOLIS_OPENAI_COMPAT_BASE_URL: 'https://hosted.example/v1/chat/completions',
+    AUTOPOLIS_OPENAI_COMPAT_MODELS: JSON.stringify([
+      { provider: 'qwen', model: 'Qwen-Open', tasks: ['coding'], modelType: 'open-weight', access: 'configured' },
+      { provider: 'hosted-free', model: 'Strong-Free-Limit-Model', tasks: ['planning'], modelType: 'open-weight', access: 'free-tier' },
+      { provider: 'hosted-limit', model: 'Quota-Limited-Model', tasks: ['video'], modelType: 'open-weight', access: 'quota-limited' },
+      { provider: 'closed', model: 'Closed-Model', tasks: ['general'], modelType: 'proprietary', access: 'configured' },
+    ]),
+  });
+  assert.deepEqual(registry.map(item => item.model), ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'Qwen-Open']);
+});
+
+test('open-weight Chinese model families can be configured without free-tier tags', () => {
+  const registry = buildProviderRegistry({
+    AUTOPOLIS_OPENAI_COMPAT_API_KEY: 'provider-key',
+    AUTOPOLIS_OPENAI_COMPAT_BASE_URL: 'https://china-models.example/v1/chat/completions',
+    AUTOPOLIS_OPENAI_COMPAT_MODELS: JSON.stringify([
+      { provider: 'qwen', model: 'Qwen-Coder', tasks: ['coding'], modelType: 'open-weight', access: 'configured' },
+      { provider: 'glm', model: 'GLM-Open', tasks: ['planning'], modelType: 'open-weight', access: 'configured' },
+      { provider: 'internlm', model: 'InternLM-Open', tasks: ['general'], modelType: 'open-weight', access: 'configured' },
+      { provider: 'yi', model: 'Yi-Open', tasks: ['general'], modelType: 'open-weight', access: 'configured' },
+    ]),
+  });
+  assert.deepEqual(registry.map(item => item.provider), ['qwen', 'glm', 'internlm', 'yi']);
 });
