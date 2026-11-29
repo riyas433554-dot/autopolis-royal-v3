@@ -9,6 +9,14 @@ const TOKEN = String(process.env.MEDIA_TOOL_WORKER_TOKEN || '');
 const IMAGE = String(process.env.MEDIA_SANDBOX_IMAGE || 'autopolis-media-sandbox:local');
 const MAX_LOG = 60000, MAX_OUTPUT_FILES = 20, MAX_OUTPUT_BYTES = 100 * 1024 * 1024;
 
+function validateStorageUrl(value, expectedPathPrefix) {
+  let parsed;
+  try { parsed = new URL(String(value || '')); } catch { throw new Error('Malformed private storage URL'); }
+  const expectedHost = String(process.env.MEDIA_WORKER_STORAGE_HOST || 'ndktfnkwghcvqpunsary.supabase.co').toLowerCase();
+  if (parsed.protocol !== 'https:' || parsed.hostname.toLowerCase() !== expectedHost ||
+      !parsed.pathname.startsWith(expectedPathPrefix)) throw new Error('Private storage URL host/path is not allowlisted');
+  return parsed.href;
+}
 function safePath(value) {
   const p = String(value || '').replaceAll('\\', '/'), segments = p.split('/');
   if (!p || p.startsWith('/') || /^[a-zA-Z]:/.test(p) || segments.some(x => !x || x === '.' || x === '..' || x.startsWith('.'))) throw new Error('Unsafe project/output path');
@@ -61,7 +69,7 @@ async function downloadInputAssets(job,root) {
     const size=Number(asset.size_bytes);
     if(!Number.isSafeInteger(size)||size<1||size>50*1024*1024)throw new Error('Private input asset exceeds 50 MB limit');
     total+=size;if(total>200*1024*1024)throw new Error('Private input assets exceed 200 MB total');
-    const url=String(asset.signed_url||'');if(!url.startsWith('https://'))throw new Error('Private input asset has no signed HTTPS URL');
+    const url=validateStorageUrl(asset.signed_url,'/storage/v1/object/sign/autopolis-media-tool-inputs/');
     const response=await fetch(url,{signal:AbortSignal.timeout(120000)});
     if(!response.ok)throw new Error('Private input asset download failed HTTP '+response.status);
     const bytes=Buffer.from(await response.arrayBuffer());
@@ -165,7 +173,8 @@ async function uploadArtifacts(job,out) {
     if(total>MAX_OUTPUT_BYTES) throw new Error('Output artifacts exceed 100 MB total');
     const digest=createHash('sha256').update(bytes).digest('hex');
     const signed=await apiJson('upload_url',{job_id:job.id,lease_token:job.lease_token,path:rel,mime_type:mime(rel)});
-    const response=await fetch(signed.signed_url,{method:'PUT',headers:{'content-type':mime(rel),'x-upsert':'false'},body:bytes,signal:AbortSignal.timeout(120000)});
+    const signedUrl=validateStorageUrl(signed.signed_url,'/storage/v1/object/upload/sign/autopolis-media-tool-artifacts/');
+    const response=await fetch(signedUrl,{method:'PUT',headers:{'content-type':mime(rel),'x-upsert':'false'},body:bytes,signal:AbortSignal.timeout(120000)});
     if(!response.ok) throw new Error('Private artifact upload failed HTTP '+response.status);
     receipts.push({object_path:signed.object_path,path:rel,mime_type:mime(rel),size_bytes:bytes.length,sha256:digest});
   }return receipts;
