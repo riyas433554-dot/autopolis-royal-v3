@@ -18,7 +18,7 @@ export default async function handler(req, res) {
     return res.status(200).json({
       items: buildModelLeaderboard(data || []),
       sampled_runs: (data || []).length,
-      metric_note: 'Success rate is completed successful runs / sampled runs. Independent verifier pass rate is not yet recorded.',
+      metric_note: 'Success rate is successful runs / completed runs in the sampled ledger. Independent verifier pass rate is not yet recorded.',
     });
   } catch (error) {
     console.error('Model leaderboard query failed:', String(error?.message || error).slice(0, 300));
