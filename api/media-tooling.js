@@ -154,6 +154,7 @@ export async function dispatchMediaToolJob({ task, profile, args, projectFiles =
   const validated = validateMediaToolRequest(args);
   const project_files = buildProjectFileBundle(projectFiles, validated);
   if (String(env.MEDIA_TOOL_GITHUB_ACTIONS_ENABLED || '').toLowerCase() === 'true') {
+    if (validated.action === 'voice_synthesize') throw new Error('Voice synthesis is not supported by the GitHub sandbox worker; use the separate Voice Studio TTS service');
     if (!env.MEDIA_TOOL_WORKER_TOKEN) throw new Error('GitHub media worker is enabled but MEDIA_TOOL_WORKER_TOKEN is not configured on the API');
     const db = supabaseClient || (await import('./db-client.js')).default;
     const { data, error } = await db.rpc('create_media_tool_job', {
