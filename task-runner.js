@@ -24,16 +24,24 @@ export function createTaskRunner({
     const controller = new AbortController();
     controllers.add(controller);
     try {
-      const response = await fetchImpl(new URL('/api/agent-run', baseUrl), {
-        method: 'POST',
-        headers: {
-          authorization: 'Bearer ' + token,
-          'content-type': 'application/json',
-        },
-        body: JSON.stringify({ action: 'run_next' }),
-        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15 * 60 * 1000)]),
-      });
-      const body = await response.json().catch(() => ({}));
+      let response;
+      let body = {};
+      // Parallel run_next workers can race for the same first idle agent/task.
+      // A claim conflict is expected contention, so immediately ask for another
+      // candidate instead of sleeping the full polling interval.
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        response = await fetchImpl(new URL('/api/agent-run', baseUrl), {
+          method: 'POST',
+          headers: {
+            authorization: 'Bearer ' + token,
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify({ action: 'run_next' }),
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15 * 60 * 1000)]),
+        });
+        body = await response.json().catch(() => ({}));
+        if (response.status !== 409 || attempt === 2) break;
+      }
       if (!response.ok) {
         const detail = body?.error || body?.message;
         throw new Error('Agent runner returned HTTP ' + response.status + (detail ? ': ' + detail : ''));
