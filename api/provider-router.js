@@ -20,7 +20,7 @@ export function buildProviderRegistry(env = process.env) {
   const nvidiaKey = env.NVIDIA_API_KEY || '';
   const configuredModel = env.AUTOPOLIS_LLM_MODEL || '';
 
-  if (customKey) {
+  if (customKey && configuredModel) {
     registry.push({
       provider: 'custom',
       apiKey: customKey,
@@ -96,8 +96,9 @@ export function routeModelForTask(task = {}, registry, assignments = {}) {
   const compatible = registry.filter(item => item.tasks.includes('*') || item.tasks.includes(taskType));
   if (!compatible.length) {
     const defaultModel = registry.find(item => item.isDefault && item.apiKey && item.model);
-    if (!defaultModel) throw new Error('No configured model supports task category: ' + taskType);
-    return { ...defaultModel, taskType, selection: 'default-fallback' };
+    const fallbackModel = defaultModel || registry.find(item => item.apiKey && item.model && item.endpoint);
+    if (!fallbackModel) throw new Error('No configured model supports task category: ' + taskType);
+    return { ...fallbackModel, taskType, selection: defaultModel ? 'default-fallback' : 'registry-fallback' };
   }
   const selected = compatible.find(item => item.isDefault) || compatible[0];
   return { ...selected, taskType, selection: 'task-route' };
