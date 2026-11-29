@@ -6,7 +6,7 @@ Agent identities and roles are independent from model weights. Many agents can s
 
 The active compatible-provider registry accepts only entries marked `modelType: "open-weight"`. Hosted free-tier, trial, rate-limited, or quota-limited entries are excluded from the active registry. Do not add them as permanent fleet models.
 
-NVIDIA's configured Nemotron default remains supported. Other open-weight model families can be configured through OpenAI-compatible inference endpoints, including:
+NVIDIA's configured Nemotron default remains supported. Set `AUTOPOLIS_NVIDIA_ACCESS` to the actual service tier; if it is a free/quota-limited tier, the NVIDIA endpoint is filtered out of the active pool. Use a dedicated or self-hosted inference endpoint for non-free-quota operation. Other open-weight model families can be configured through OpenAI-compatible inference endpoints, including:
 
 - Qwen (Alibaba)
 - Gemma (Google)
