@@ -107,9 +107,10 @@ insert into public.agent_fleet_memberships (
 )
 select a.id, p.role_template_id,
   case
-    when p.lifecycle_status = 'company' then 'active'
+    when p.lifecycle_status in ('city_staff', 'company') then 'active'
     when p.lifecycle_status = 'training' then 'training'
-    when p.lifecycle_status in ('academy', 'interview', 'graduated') then 'reserve'
+    when p.lifecycle_status = 'graduated' then 'reserve'
+    when p.lifecycle_status in ('academy', 'interview') then 'bench'
     when p.lifecycle_status in ('expelled', 'inactive') then 'inactive'
     else 'bench'
   end,
@@ -146,3 +147,74 @@ grant all on public.agent_role_templates to service_role;
 grant all on public.agent_fleet_memberships to service_role;
 grant all on public.agent_fleet_config to service_role;
 grant usage, select on sequence public.agent_role_templates_id_seq to service_role;
+
+
+-- Atomically swap a failed active agent for a trained reserve in the same
+-- building. Reserve selection is row-locked to prevent two runners promoting
+-- the same replacement. No replacement is reported if the pool is empty.
+create or replace function public.promote_agent_reserve(
+  p_building_slug text,
+  p_replacing_agent_id integer default null
+) returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_replacement_id integer;
+  v_old_agent_id integer;
+begin
+  if p_building_slug is null or length(trim(p_building_slug)) = 0 then
+    raise exception 'building_slug is required';
+  end if;
+
+  select agent_id into v_replacement_id
+  from public.agent_fleet_memberships
+  where assigned_building_slug = p_building_slug
+    and pool_status = 'reserve'
+  order by agent_id
+  for update skip locked
+  limit 1;
+
+  if v_replacement_id is null then
+    return jsonb_build_object('ok', false, 'reason', 'no_trained_reserve', 'building_slug', p_building_slug);
+  end if;
+
+  if p_replacing_agent_id is not null then
+    update public.agent_fleet_memberships
+      set pool_status = 'bench', updated_at = now()
+      where agent_id = p_replacing_agent_id
+        and assigned_building_slug = p_building_slug
+        and pool_status = 'active'
+      returning agent_id into v_old_agent_id;
+
+    if v_old_agent_id is null then
+      return jsonb_build_object('ok', false, 'reason', 'replaced_agent_not_active', 'building_slug', p_building_slug);
+    end if;
+  end if;
+
+  update public.agent_fleet_memberships
+    set pool_status = 'active', updated_at = now()
+    where agent_id = v_replacement_id and pool_status = 'reserve';
+
+  update public.agents
+    set status = 'idle', current_task = null
+    where id = v_replacement_id;
+
+  if v_old_agent_id is not null then
+    update public.agents
+      set status = 'error', current_task = 'Moved to bench after automatic reserve replacement'
+      where id = v_old_agent_id;
+  end if;
+
+  return jsonb_build_object(
+    'ok', true,
+    'building_slug', p_building_slug,
+    'replacement_agent_id', v_replacement_id,
+    'replaced_agent_id', v_old_agent_id
+  );
+end;
+$$;
+
+revoke all on function public.promote_agent_reserve(text, integer) from public, anon, authenticated;
+grant execute on function public.promote_agent_reserve(text, integer) to service_role;
