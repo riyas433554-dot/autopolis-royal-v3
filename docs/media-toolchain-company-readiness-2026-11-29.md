@@ -26,9 +26,11 @@ This branch adds a guarded company-only media worker adapter and tool schema. It
 
 Required worker contract:
 - `GET /v1/capabilities` with bearer auth returns `{ worker, features: string[], versions: object }`.
-- `POST /v1/jobs` with bearer auth accepts task/company ID, a fixed action, safe relative project/input paths, and a bounded request; returns `{ job_id, status }`.
+- `POST /v1/jobs` with bearer auth accepts task/company ID, a fixed action, safe relative project/input paths, a bounded request, and `project_files: [{ path, content, mime_type }]`; returns `{ job_id, status }`. API loads the bundle only from the same task's private artifact files, filters by `project_path`/`input_paths`, and caps it at 20 files / 500 KB. Worker must write these files into a fresh isolated job workspace before invoking its fixed adapter.
 - `GET /v1/jobs/{job_id}` with bearer auth returns the original `task_id` and `company_id`, terminal/nonterminal status, result, artifacts, and receipt. The API verifies task/company ownership before returning outputs.
 - Worker must use fixed executable adapters, not arbitrary shell/command strings; isolate jobs, limit CPU/GPU/time/disk, reject path traversal, and keep company artifacts private.
+
+- Current source writer stores text only (max 100 KB/file and 500 KB/task). Binary `.blend` scenes, textures, audio samples, video source assets and other binary inputs are **not transferred** by this bundle. A secure private object-storage upload/download path with per-task ownership and checksums is still required for those assets; do not mark those jobs complete without it.
 - A job submission is not completion. Worker must provide status/result polling and an artifact receipt with hashes, tool versions, exit code, logs, and QC. Company agents now have a scoped polling tool, but worker-side result polling is not configured or verified. Until that is implemented and connected, tool status remains not configured/unavailable.
 
 ## Company readiness and launch needs
