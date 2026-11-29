@@ -34,7 +34,8 @@ export function buildModelLeaderboard(rows = []) {
     attempts: item.attempts,
     succeeded: item.succeeded,
     failed: item.failed,
-    success_rate: item.attempts ? Math.round(item.succeeded / item.attempts * 1000) / 10 : null,
+    completed_runs: item.succeeded + item.failed,
+    success_rate: item.succeeded + item.failed ? Math.round(item.succeeded / (item.succeeded + item.failed) * 1000) / 10 : null,
     average_duration_seconds: item.durations.length
       ? Math.round(item.durations.reduce((sum, value) => sum + value, 0) / item.durations.length * 10) / 10
       : null,
