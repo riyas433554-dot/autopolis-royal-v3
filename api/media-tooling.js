@@ -58,10 +58,11 @@ async function workerRequest(url, token, fetchImpl, method = 'GET', body) {
   return payload;
 }
 
-export function buildProjectFileBundle(files, validated) {
+export function buildProjectFileBundle(files, validated, inputAssetPaths = []) {
   if (!Array.isArray(files)) throw new Error('Private project files must be an array');
   if (files.length > MAX_PROJECT_FILES) throw new Error('Project bundle exceeds 20 files');
   const requested = new Set(validated.input_paths || []);
+  const assetPaths = new Set((Array.isArray(inputAssetPaths) ? inputAssetPaths : []).map(path => normalizeArtifactPath(path)));
   const projectPath = String(validated.project_path || '').replace(/\/$/, '');
   const selected = [];
   const seen = new Set();
@@ -84,14 +85,14 @@ export function buildProjectFileBundle(files, validated) {
   }
   if (requested.size) {
     const included = new Set(selected.map(file => file.path));
-    const missing = [...requested].filter(path => !included.has(normalizeArtifactPath(path)));
+    const missing = [...requested].filter(path => !included.has(normalizeArtifactPath(path)) && !assetPaths.has(normalizeArtifactPath(path)));
     if (missing.length) throw new Error('Requested project input file not found: ' + missing.slice(0, 3).join(', '));
   }
   const totalBytes = selected.reduce((sum, file) => sum + Buffer.byteLength(file.content, 'utf8'), 0);
   if (selected.length > MAX_PROJECT_FILES || totalBytes > MAX_PROJECT_BYTES) {
     throw new Error('Project bundle exceeds limits (20 files / 500 KB total)');
   }
-  if (PROJECT_REQUIRED_ACTIONS.has(validated.action) && selected.length === 0) {
+  if (PROJECT_REQUIRED_ACTIONS.has(validated.action) && selected.length === 0 && assetPaths.size === 0) {
     throw new Error('This media action requires private project source files; write the project files first');
   }
   return selected;
@@ -173,13 +174,13 @@ async function dispatchGitHubMediaWorkflow({ env, fetchImpl }) {
   }
 }
 
-export async function dispatchMediaToolJob({ task, profile, args, projectFiles = [], env = process.env, fetchImpl = fetch, supabaseClient }) {
+export async function dispatchMediaToolJob({ task, profile, args, projectFiles = [], inputAssets = [], env = process.env, fetchImpl = fetch, supabaseClient }) {
   if (profile?.lifecycle_status !== 'company' || !Number.isInteger(Number(profile.company_id)) ||
       Number(task?.company_id) !== Number(profile.company_id)) {
     throw new Error('Media tool jobs are restricted to company agents on their assigned company task');
   }
   const validated = validateMediaToolRequest(args);
-  const project_files = buildProjectFileBundle(projectFiles, validated);
+  const project_files = buildProjectFileBundle(projectFiles, validated, inputAssets.map(asset => asset.relative_path));
   if (String(env.MEDIA_TOOL_GITHUB_ACTIONS_ENABLED || '').toLowerCase() === 'true') {
     if (validated.action === 'voice_synthesize') throw new Error('Voice synthesis is not supported by the GitHub sandbox worker; use the separate Voice Studio TTS service');
     if (!env.MEDIA_TOOL_WORKER_TOKEN) throw new Error('GitHub media worker is enabled but MEDIA_TOOL_WORKER_TOKEN is not configured on the API');
