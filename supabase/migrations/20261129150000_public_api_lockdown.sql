@@ -56,7 +56,13 @@ grant all privileges on all tables in schema public to service_role;
 grant all privileges on all sequences in schema public to service_role;
 grant execute on all functions in schema public to service_role;
 
--- Prevent new public objects from silently reopening client access.
+-- Prevent new objects from silently reopening client access. Global defaults
+-- can override a schema-only revoke, so revoke them first, then re-grant the
+-- server role only within public.
+alter default privileges revoke all on tables from anon, authenticated;
+alter default privileges revoke all on sequences from anon, authenticated;
+alter default privileges revoke execute on functions from public, anon, authenticated;
+
 alter default privileges in schema public
   revoke all on tables from anon, authenticated;
 alter default privileges in schema public
