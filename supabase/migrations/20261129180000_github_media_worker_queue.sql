@@ -101,7 +101,9 @@ returns jsonb language sql security definer set search_path=pg_catalog,autopolis
   from autopolis_private.media_tool_task_assets a
   join autopolis_private.media_tool_jobs j on j.task_id=a.task_id and j.company_id=a.company_id
   where j.id=p_job_id and j.status='running' and j.lease_token=p_lease_token and j.lease_expires_at>now()
-    and a.uploaded_at is not null;
+    and a.uploaded_at is not null
+    and (j.action like 'godot_%' or j.action like 'blender_%' or j.action in ('cgi_render','vfx_composite')
+      or (j.action in ('ffmpeg_probe','ffmpeg_transcode') and (cardinality(j.input_paths)=0 or a.relative_path=any(j.input_paths))));
 $$;
 
 revoke all on function public.create_media_tool_task_asset(integer,text,text,bigint) from public,anon,authenticated;
