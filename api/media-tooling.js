@@ -62,7 +62,7 @@ export function buildProjectFileBundle(files, validated) {
   if (!Array.isArray(files)) throw new Error('Private project files must be an array');
   if (files.length > MAX_PROJECT_FILES) throw new Error('Project bundle exceeds 20 files');
   const requested = new Set(validated.input_paths || []);
-  const projectPath = String(validated.project_path || '').replace(/\\\\/g, '/').replace(/\/$/, '');
+  const projectPath = String(validated.project_path || '').replace(/\/$/, '');
   const selected = [];
   const seen = new Set();
   for (const file of files) {
