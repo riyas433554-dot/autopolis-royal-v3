@@ -69,7 +69,7 @@ export default async function handler(req, res) {
   const adminToken = process.env.AUTOPOLIS_LIFECYCLE_ADMIN_TOKEN;
   if (!adminToken) return res.status(503).json({ error: 'Lifecycle admin token is not configured' });
   const authorization = req.headers?.authorization || '';
-  if (authorization !== 'Bearer ' + adminToken) {
+  if (!req.ownerAuthenticated && authorization !== 'Bearer ' + adminToken) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 
