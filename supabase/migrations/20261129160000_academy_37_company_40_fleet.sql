@@ -62,6 +62,26 @@ alter table public.company_fleet_roster enable row level security;
 revoke all on public.company_fleet_roster from public,anon,authenticated;
 grant all on public.company_fleet_roster to service_role;
 
+-- Refuse reconciliation if the observed fleet differs from the reviewed baseline.
+do $
+declare
+  v_company_workers integer;
+  v_surplus_seeded integer;
+  v_canonical_companies integer;
+begin
+  select count(distinct p.agent_id) into v_company_workers
+  from public.agent_lifecycle_profiles p
+  join public.company_members cm on cm.agent_id=p.agent_id and cm.is_active=true
+  where p.lifecycle_status='company';
+  select count(*) into v_surplus_seeded from public.agents
+  where code between 'ACAD-RES-2026-1500' and 'ACAD-RES-2026-1516';
+  select count(*) into v_canonical_companies from public.companies where id between 1 and 37;
+  if v_company_workers<>17 or v_surplus_seeded<>17 or v_canonical_companies<>37 then
+    raise exception 'Fleet baseline mismatch: company_workers %, surplus_seeded %, canonical_companies %; review before migration',
+      v_company_workers,v_surplus_seeded,v_canonical_companies;
+  end if;
+end $;
+
 -- Snapshot active workers and the 17 excess reserve identities before any transition.
 create table if not exists public.agent_fleet_transition_backup (
   agent_id integer primary key references public.agents(id) on delete restrict,
@@ -130,6 +150,25 @@ where p.agent_id=a.id and a.code between 'ACAD-RES-2026-1500' and 'ACAD-RES-2026
 update public.agents a set status='inactive',building_slug='agent-academy',
   current_task='Archived surplus seed identity; preserved, not deleted'
 where a.code between 'ACAD-RES-2026-1500' and 'ACAD-RES-2026-1516';
+
+-- Refuse partial company staffing: the post-transition active Academy pool must be exactly 2,000.
+do $
+declare
+  v_candidates integer;
+  v_slots integer;
+begin
+  select count(*) into v_candidates
+  from public.agent_lifecycle_profiles p
+  join public.agents a on a.id=p.agent_id
+  left join public.agent_fleet_memberships fm on fm.agent_id=p.agent_id
+  where p.lifecycle_status='academy' and a.building_slug='agent-academy'
+    and coalesce(fm.pool_status,'bench')<>'inactive';
+  select count(*) into v_slots from public.company_fleet_roster where included=true and target_agents=40;
+  if v_candidates<>2000 or v_slots<>37 then
+    raise exception 'Fleet target mismatch: Academy candidates %, company slots %; no partial assignment applied',
+      v_candidates,v_slots;
+  end if;
+end $;
 
 -- Clear stale company targeting, then assign exactly 1,480 Academy candidates to 37 x 40 seats.
 with academy_pool as (
