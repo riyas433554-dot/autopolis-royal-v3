@@ -40,3 +40,17 @@ test('task runner concurrency is configurable and capped at eight', () => {
   assert.match(server, /AUTOPOLIS_TASK_CONCURRENCY/);
   assert.match(taskRunner, /Math\.min\(8,/);
 });
+
+test('fleet replacement is constrained to the same company or city-staff pool', () => {
+  assert.match(migration, /p_company_id integer default null/);
+  assert.match(migration, /rp\.company_id = p_company_id/);
+  assert.match(migration, /rp\.lifecycle_status = 'city_staff'/);
+  assert.match(migration, /for update of fm skip locked/i);
+});
+
+test('lifecycle sync maintains global active capacity and trained reserve mapping', () => {
+  assert.match(migration, /v_active_limit := greatest\(1, v_target - ceil\(v_target \* v_reserve_percent \/ 100\.0\)/);
+  assert.match(migration, /new\.lifecycle_status in \('city_staff', 'company'\)/);
+  assert.match(migration, /new\.lifecycle_status = 'graduated'/);
+  assert.match(migration, /after insert or update of lifecycle_status, role_template_id, assigned_building_slug/i);
+});
