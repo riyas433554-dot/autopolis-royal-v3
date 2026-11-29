@@ -108,3 +108,21 @@ test('runner supports up to eight configured workers while rejecting excess tick
   }
   await Promise.all(active);
 });
+
+test('runner retries a parallel claim conflict immediately for another task', async () => {
+  let calls = 0;
+  const runner = createTaskRunner({
+    baseUrl: 'http://localhost:3201',
+    token: 'token',
+    fetchImpl: async () => {
+      calls += 1;
+      if (calls === 1) return { ok: false, status: 409, json: async () => ({ error: 'Task or agent was claimed by another runner' }) };
+      return { ok: true, status: 200, json: async () => ({ ok: true, task_id: 42 }) };
+    },
+    logger: { info() {}, warn() {}, error() {} },
+  });
+
+  const result = await runner.tick();
+  assert.equal(calls, 2);
+  assert.equal(result.task_id, 42);
+});
