@@ -24,10 +24,13 @@ test('server service_role retains backend access and future public objects defau
   assert.match(sql, /grant all privileges on all tables in schema public to service_role/);
   assert.match(sql, /grant all privileges on all sequences in schema public to service_role/);
   assert.match(sql, /grant execute on all functions in schema public to service_role/);
-  assert.match(sql, /alter default privileges revoke all on tables from anon, authenticated/);
-  assert.match(sql, /alter default privileges revoke all on sequences from anon, authenticated/);
-  assert.match(sql, /alter default privileges revoke execute on functions from public, anon, authenticated/);
-  assert.match(sql, /alter default privileges in schema public\s+grant all on tables to service_role/);
+  assert.match(sql, /alter default privileges revoke execute on functions from public/);
+  assert.match(sql, /alter default privileges in schema public\\s+revoke all on tables from anon, authenticated/);
+  assert.match(sql, /alter default privileges in schema public\\s+revoke all on sequences from anon, authenticated/);
+  assert.match(sql, /alter default privileges in schema public\\s+grant all on tables to service_role/);
+  assert.match(sql, /alter default privileges for role supabase_admin revoke execute on functions from public/);
+  assert.match(sql, /alter default privileges for role supabase_admin in schema public\\s+revoke all on tables from anon, authenticated/);
+  assert.match(sql, /alter default privileges for role supabase_admin in schema public\\s+grant all on tables to service_role/);
 });
 
 test('browser source does not query or mutate public tables directly through Supabase', async () => {
