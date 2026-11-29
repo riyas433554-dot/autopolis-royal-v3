@@ -108,7 +108,13 @@ BEGIN
   IF has_table_privilege('anon', 'public.future_admin_table', 'SELECT')
      OR has_sequence_privilege('anon', 'public.future_admin_table_id_seq', 'USAGE')
      OR has_function_privilege('anon', 'public.future_admin_rpc()', 'EXECUTE') THEN
-    RAISE EXCEPTION 'supabase_admin future objects received client privileges';
+    RAISE EXCEPTION 'supabase_admin future grants: table anon=% auth=%; sequence anon=% auth=%; function anon=% auth=%',
+      has_table_privilege('anon', 'public.future_admin_table', 'SELECT'),
+      has_table_privilege('authenticated', 'public.future_admin_table', 'SELECT'),
+      has_sequence_privilege('anon', 'public.future_admin_table_id_seq', 'USAGE'),
+      has_sequence_privilege('authenticated', 'public.future_admin_table_id_seq', 'USAGE'),
+      has_function_privilege('anon', 'public.future_admin_rpc()', 'EXECUTE'),
+      has_function_privilege('authenticated', 'public.future_admin_rpc()', 'EXECUTE');
   END IF;
   IF NOT has_table_privilege('service_role', 'public.future_admin_table', 'SELECT')
      OR NOT has_sequence_privilege('service_role', 'public.future_admin_table_id_seq', 'USAGE')
