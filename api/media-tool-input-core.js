@@ -73,7 +73,9 @@ export function createMediaToolInputHandler({supabaseClient,env=process.env,logg
     return res.status(200).json({ok:true,assets:Array.isArray(data)?data:[]});
    }
    if(action==='upload_url') {
-    const file=validateFile(body.file_name,body.mime_type,body.size_bytes);
+    let file;
+    try { file=validateFile(body.file_name,body.mime_type,body.size_bytes); }
+    catch(error) { return res.status(400).json({error:String(error?.message||error)}); }
     const {data:asset,error}=await supabaseClient.rpc('create_media_tool_task_asset',{
      p_task_id:taskId,p_file_name:file.file_name,p_mime_type:file.mime_type,p_size_bytes:file.size_bytes,
     });
@@ -90,7 +92,6 @@ export function createMediaToolInputHandler({supabaseClient,env=process.env,logg
     const assetId=validAssetId(body.asset_id);if(!assetId)return res.status(400).json({error:'Valid asset_id required'});
     const {data:asset,error:assetError}=await supabaseClient.rpc('get_media_tool_task_asset_for_owner',{p_task_id:taskId,p_asset_id:assetId});
     if(assetError)throw assetError;if(!asset)return res.status(404).json({error:'Media input asset not found for task'});
-    await ensureBucket(supabaseClient.storage);
     const folder='media-inputs/task-'+taskId+'/'+assetId;
     const {data:files,error:listError}=await supabaseClient.storage.from(BUCKET).list(folder,{search:asset.file_name});
     if(listError)throw listError;
