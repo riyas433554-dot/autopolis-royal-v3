@@ -24,15 +24,15 @@ The current Render service deployments are reported live, but the queried recent
 
 | Toolchain | Existing evidence | Missing / not verified |
 |---|---|---|
-| Godot 4 | Agents can author Godot source/project files and instructions. | No verified company-agent headless import/test/export executable path or successful output artifact. |
-| Blender | No Blender CLI/MCP execution path in company tool schema. | Worker binary, Python scripting, render/export, artifact return and smoke-test receipt. |
-| FFmpeg / ffprobe | Existing external video-renderer dispatch and callback QC exist. | This does not prove FFmpeg is available to company agents. Need worker capability response, version, probe/transcode test, output receipt. |
-| VFX / compositing | Video renderer accepts a script for a separate render service. | No verified compositor graph/asset pipeline or reproducible compositing worker. |
-| CGI | Concept and shot planning can be written. | No verified Blender/Cycles/Eevee scene render path, camera/light/material pipeline, or artifact receipt. |
-| SFX / audio | Agents can write audio briefs/scripts only. | No verified synthesis/DSP tool, audio export, waveform/loudness QC, or playback artifact. |
-| Voice / narration | Existing video renderer extracts narration text from deliverables. | No verified TTS engine/provider, voice selection, generated audio artifact, pronunciation/coverage QC. |
+| Godot 4 | Agents can author Godot source/project files and instructions. | No Godot executable/export templates in deployed worker images; no headless import/test/export receipt. |
+| Blender | No Blender CLI/MCP execution path in the company tool schema or deployed worker Dockerfiles. | Blender binary, Python scene execution, render/export, output artifact and smoke-test receipt. |
+| FFmpeg / ffprobe | Installed by the live video-worker Dockerfile; video render pipeline invokes FFmpeg/ffprobe and CI tests its QC path. | Generic company-agent probe/transcode route is not connected to that worker; no live agent media-job smoke receipt. |
+| VFX / compositing | Existing video worker performs final FFmpeg compression/subtitles. | No general compositing graph or project-asset execution route exposed to company agents. |
+| CGI | Existing video pipeline is separate AI video generation, not scene-based CGI. | No Blender/Cycles/Eevee scene render path, camera/light/material pipeline, or CGI artifact receipt. |
+| SFX / audio | Voice service image includes espeak-ng, but its API exposes speech synthesis only. | No SFX/music-generation endpoint, audio design presets, waveform/loudness QC or downloadable SFX artifact. |
+| Voice / narration | Live separate Piper ONNX CPU Voice Studio service; existing video worker integrates a VoiceStudio API and has a public Kokoro fallback. | No direct company-agent voice tool or verified live TTS request/voice artifact in this audit. |
 
-This branch adds a guarded company-only media worker adapter and tool schema. It supports capability discovery and asynchronous job submission only when `MEDIA_TOOL_WORKER_URL` and `MEDIA_TOOL_WORKER_TOKEN` point to a compatible worker. **No worker URL/token was configured or verified in this branch, and no real render/build is claimed.** The worker must advertise each feature before the agent may submit that action.
+This branch adds a guarded company-only media worker adapter and tool schema. It supports capability discovery and asynchronous job submission only when `MEDIA_TOOL_WORKER_URL` and `MEDIA_TOOL_WORKER_TOKEN` point to a compatible generic worker. The existing live video worker is not that worker: its API is video-render-specific and does not implement the `/v1/media/*` contract. **No generic worker URL/capability response or real Godot/Blender/SFX/VFX/CGI run is verified.** The worker must advertise each feature before the agent may submit that action.
 
 Required worker contract:
 - `GET /v1/media/capabilities` with bearer auth returns `{ worker, features: string[], versions: object }`.
