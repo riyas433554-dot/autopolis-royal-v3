@@ -59,9 +59,7 @@ grant execute on all functions in schema public to service_role;
 -- Prevent new objects from silently reopening client access. Global defaults
 -- can override a schema-only revoke, so revoke them first, then re-grant the
 -- server role only within public.
-alter default privileges revoke all on tables from anon, authenticated;
-alter default privileges revoke all on sequences from anon, authenticated;
-alter default privileges revoke execute on functions from public, anon, authenticated;
+alter default privileges revoke execute on functions from public;
 
 alter default privileges in schema public
   revoke all on tables from anon, authenticated;
@@ -75,6 +73,22 @@ alter default privileges in schema public
 alter default privileges in schema public
   grant all on sequences to service_role;
 alter default privileges in schema public
+  grant execute on functions to service_role;
+
+-- Supabase also creates some objects as supabase_admin. Secure that role's
+-- public-schema defaults independently; default privileges belong to creator.
+alter default privileges for role supabase_admin revoke execute on functions from public;
+alter default privileges for role supabase_admin in schema public
+  revoke all on tables from anon, authenticated;
+alter default privileges for role supabase_admin in schema public
+  revoke all on sequences from anon, authenticated;
+alter default privileges for role supabase_admin in schema public
+  revoke execute on functions from anon, authenticated;
+alter default privileges for role supabase_admin in schema public
+  grant all on tables to service_role;
+alter default privileges for role supabase_admin in schema public
+  grant all on sequences to service_role;
+alter default privileges for role supabase_admin in schema public
   grant execute on functions to service_role;
 
 commit;
