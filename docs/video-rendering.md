@@ -40,7 +40,7 @@ Set only after a renderer worker is actually deployed:
 - `AUTOPOLIS_PUBLIC_URL` — `https://autopolis-royal-v3.onrender.com`
 - `AUTOPOLIS_MEDIA_HOSTS` — optional extra HTTPS media hostnames, comma-separated
 
-The callback automatically publishes to the connected YouTube account only after `qc_passed=true`. It uses the existing encrypted OAuth tokens; it does not ask the agent to publish directly.
+The callback stores a QC-passed render as `ready` for owner review and never publishes automatically. After the owner watches the exact artifact, the owner-gated `POST /api/video-render-publish` requires `review_confirmed=true` and the matching artifact SHA-256 before uploading publicly. It uses the existing encrypted OAuth tokens; private QC/test renders are rejected.
 
 If a render or upload fails, an owner can retry the saved video task through `POST /api/video-render-retry` with `{ "task_id": <id> }` and the lifecycle admin bearer token. A completed render retries the YouTube callback without rerendering; a failed render is requeued by the worker's idempotency key.
 

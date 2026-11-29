@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createVideoRenderPublishHandler } from '../api/video-render-publish-core.js';
+
+const HASH='a'.repeat(64);
+class Query {
+  constructor(db,table){this.db=db;this.table=table;this.op='select';this.filters=[];this.values=null;this.columns='*';}
+  select(columns='*'){this.columns=columns;return this;}
+  update(values){this.op='update';this.values=values;return this;}
+  eq(k,v){this.filters.push([k,v]);return this;}
+  maybeSingle(){return this;}
+  execute(){const rows=this.db.tables[this.table]||[];const row=rows.find(r=>this.filters.every(([k,v])=>r[k]===v))||null;if(this.op==='update'){if(!row)return{data:null,error:null};Object.assign(row,this.values);}if(!row)return{data:null,error:null};return{data:this.columns==='*'?row:Object.fromEntries(String(this.columns).split(',').map(k=>k.trim()).filter(Boolean).map(k=>[k,row[k]])),error:null};}
+  then(resolve,reject){return Promise.resolve().then(()=>this.execute()).then(resolve,reject);}
+}
+class DB {constructor(job,task,account){this.tables={video_render_jobs:[job],tasks:[task],connected_accounts:[account]};}from(t){return new Query(this,t);}}
+function fixture({status='ready',privateTest=false,qc=true}={}){const job={id:7,task_id:77,provider:privateTest?'private_test':'agnes_video',status,qc_passed:qc,video_url:'https://storage.example/review.mp4',qc_report:{artifact_sha256:HASH,private_test:privateTest},provider_video_id:null,provider_url:null};const task={id:77,title:'Autopolis teaser',description:'reviewed output',status:'done',deliverable_type:'video',result:'## Title\n\nAutopolis Royal V3\n\n## Description\n\nOriginal promo'};const account={account_id:'yt-account-1',account_name:'Autopolis',status:'connected'};const db=new DB(job,task,account);let uploads=0;const handler=createVideoRenderPublishHandler({supabaseClient:db,publishHandler:async(_req,res)=>{uploads++;return res.status(200).json({ok:true,job:{status:'published',provider_video_id:'vid-1',provider_url:'https://youtube.com/watch?v=vid-1'}});},env:{AUTOPOLIS_LIFECYCLE_ADMIN_TOKEN:'owner-token'},logger:{error(){}}});return{job,db,handler,get uploads(){return uploads;}};}
+function res(){return{statusCode:200,body:null,status(c){this.statusCode=c;return this;},json(b){this.body=b;return this;},setHeader(){},end(){}};}
+async function call(f,body,auth='Bearer owner-token'){const r=res();await f.handler({method:'POST',headers:{authorization:auth},body},r);return r;}
+test('requires owner auth and explicit review confirmation before upload',async()=>{const f=fixture();let r=await call(f,{task_id:77,account_id:'yt-account-1',review_confirmed:true,artifact_sha256:HASH},'Bearer wrong');assert.equal(r.statusCode,401);r=await call(f,{task_id:77,account_id:'yt-account-1',artifact_sha256:HASH});assert.equal(r.statusCode,409);assert.equal(f.uploads,0);});
+test('rejects hash drift, non-ready and private QC jobs',async()=>{let f=fixture();let r=await call(f,{task_id:77,account_id:'yt-account-1',review_confirmed:true,artifact_sha256:'b'.repeat(64)});assert.equal(r.statusCode,409);assert.equal(f.uploads,0);f=fixture({status:'rendering'});r=await call(f,{task_id:77,account_id:'yt-account-1',review_confirmed:true,artifact_sha256:HASH});assert.equal(r.statusCode,409);f=fixture({privateTest:true});r=await call(f,{task_id:77,account_id:'yt-account-1',review_confirmed:true,artifact_sha256:HASH});assert.equal(r.statusCode,403);assert.equal(f.uploads,0);});
+test('publishes exactly once after owner confirms matching ready artifact',async()=>{const f=fixture();const r=await call(f,{task_id:77,account_id:'yt-account-1',review_confirmed:true,artifact_sha256:HASH});assert.equal(r.statusCode,200);assert.equal(r.body.status,'published');assert.equal(f.job.status,'published');assert.equal(f.job.provider_video_id,'vid-1');assert.equal(f.uploads,1);});
+test('failed upload returns render to ready instead of false published',async()=>{const f=fixture();f.handler=createVideoRenderPublishHandler({supabaseClient:f.db,publishHandler:async(_req,res)=>res.status(502).json({ok:false,error:'upload failed'}),env:{AUTOPOLIS_LIFECYCLE_ADMIN_TOKEN:'owner-token'},logger:{error(){}}});const r=await call(f,{task_id:77,account_id:'yt-account-1',review_confirmed:true,artifact_sha256:HASH});assert.equal(r.statusCode,502);assert.equal(r.body.status,'ready');assert.equal(f.job.status,'ready');});
