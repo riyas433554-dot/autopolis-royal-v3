@@ -29,6 +29,92 @@ create index if not exists media_tool_jobs_claim_idx
 revoke all on table autopolis_private.media_tool_jobs from public, anon, authenticated;
 grant select,insert,update on table autopolis_private.media_tool_jobs to service_role;
 
+
+create table if not exists autopolis_private.media_tool_task_assets (
+  id uuid primary key default gen_random_uuid(),
+  task_id integer not null references public.tasks(id) on delete cascade,
+  company_id integer not null,
+  file_name text not null,
+  relative_path text not null,
+  mime_type text not null,
+  size_bytes bigint not null check (size_bytes between 1 and 52428800),
+  object_path text not null unique,
+  uploaded_at timestamptz,
+  created_at timestamptz not null default now(),
+  unique(task_id,id)
+);
+create index if not exists media_tool_task_assets_task_idx
+  on autopolis_private.media_tool_task_assets(task_id,created_at);
+revoke all on table autopolis_private.media_tool_task_assets from public,anon,authenticated;
+grant select,insert,update on table autopolis_private.media_tool_task_assets to service_role;
+
+create or replace function public.create_media_tool_task_asset(
+  p_task_id integer,p_file_name text,p_mime_type text,p_size_bytes bigint
+) returns jsonb language plpgsql security definer set search_path=pg_catalog,autopolis_private as $$
+declare v_company integer; v_count integer; v_total bigint; v_id uuid; v_relative text; v_object text;
+begin
+  if p_file_name is null or length(p_file_name)>120 or p_file_name !~ '^[A-Za-z0-9][A-Za-z0-9._ -]{0,119}$'
+     or position('..' in p_file_name)>0 or p_file_name like '.%' then raise exception 'Invalid media asset filename'; end if;
+  if p_size_bytes is null or p_size_bytes<1 or p_size_bytes>52428800 then raise exception 'Media input must be <= 50 MB'; end if;
+  select company_id into v_company from public.tasks where id=p_task_id and company_id is not null;
+  if not found then raise exception 'Media input requires an existing company task'; end if;
+  select count(*),coalesce(sum(size_bytes),0) into v_count,v_total
+    from autopolis_private.media_tool_task_assets where task_id=p_task_id;
+  if v_count>=10 or v_total+p_size_bytes>209715200 then raise exception 'Task media inputs exceed 10 files / 200 MB'; end if;
+  v_id:=gen_random_uuid();
+  v_relative:='assets/'||v_id::text||'/'||p_file_name;
+  v_object:='media-inputs/task-'||p_task_id::text||'/'||v_id::text||'/'||p_file_name;
+  insert into autopolis_private.media_tool_task_assets(id,task_id,company_id,file_name,relative_path,mime_type,size_bytes,object_path)
+    values(v_id,p_task_id,v_company,p_file_name,v_relative,p_mime_type,p_size_bytes,v_object);
+  return jsonb_build_object('asset_id',v_id,'task_id',p_task_id,'company_id',v_company,'file_name',p_file_name,
+    'relative_path',v_relative,'object_path',v_object,'mime_type',p_mime_type,'size_bytes',p_size_bytes,'uploaded',false);
+end $$;
+
+create or replace function public.get_media_tool_task_asset_for_owner(p_task_id integer,p_asset_id uuid)
+returns jsonb language sql security definer set search_path=pg_catalog,autopolis_private as $$
+  select to_jsonb(a) from autopolis_private.media_tool_task_assets a
+  where a.task_id=p_task_id and a.id=p_asset_id;
+$$;
+
+create or replace function public.confirm_media_tool_task_asset(p_task_id integer,p_asset_id uuid,p_size_bytes bigint)
+returns boolean language plpgsql security definer set search_path=pg_catalog,autopolis_private as $$
+declare v_count integer;
+begin
+  update autopolis_private.media_tool_task_assets set uploaded_at=now()
+  where task_id=p_task_id and id=p_asset_id and size_bytes=p_size_bytes;
+  get diagnostics v_count=row_count;
+  return v_count=1;
+end $$;
+
+create or replace function public.get_media_tool_task_assets_for_company(p_task_id integer,p_company_id integer)
+returns jsonb language sql security definer set search_path=pg_catalog,autopolis_private as $$
+  select coalesce(jsonb_agg(jsonb_build_object('asset_id',a.id,'file_name',a.file_name,'relative_path',a.relative_path,
+    'mime_type',a.mime_type,'size_bytes',a.size_bytes,'uploaded_at',a.uploaded_at) order by a.created_at),'[]'::jsonb)
+  from autopolis_private.media_tool_task_assets a
+  where a.task_id=p_task_id and a.company_id=p_company_id and a.uploaded_at is not null;
+$$;
+
+create or replace function public.get_media_tool_task_assets_for_worker(p_job_id uuid,p_lease_token uuid)
+returns jsonb language sql security definer set search_path=pg_catalog,autopolis_private as $$
+  select coalesce(jsonb_agg(jsonb_build_object('asset_id',a.id,'file_name',a.file_name,'relative_path',a.relative_path,
+    'object_path',a.object_path,'mime_type',a.mime_type,'size_bytes',a.size_bytes) order by a.created_at),'[]'::jsonb)
+  from autopolis_private.media_tool_task_assets a
+  join autopolis_private.media_tool_jobs j on j.task_id=a.task_id and j.company_id=a.company_id
+  where j.id=p_job_id and j.status='running' and j.lease_token=p_lease_token and j.lease_expires_at>now()
+    and a.uploaded_at is not null;
+$$;
+
+revoke all on function public.create_media_tool_task_asset(integer,text,text,bigint) from public,anon,authenticated;
+revoke all on function public.get_media_tool_task_asset_for_owner(integer,uuid) from public,anon,authenticated;
+revoke all on function public.confirm_media_tool_task_asset(integer,uuid,bigint) from public,anon,authenticated;
+revoke all on function public.get_media_tool_task_assets_for_company(integer,integer) from public,anon,authenticated;
+revoke all on function public.get_media_tool_task_assets_for_worker(uuid,uuid) from public,anon,authenticated;
+grant execute on function public.create_media_tool_task_asset(integer,text,text,bigint) to service_role;
+grant execute on function public.get_media_tool_task_asset_for_owner(integer,uuid) to service_role;
+grant execute on function public.confirm_media_tool_task_asset(integer,uuid,bigint) to service_role;
+grant execute on function public.get_media_tool_task_assets_for_company(integer,integer) to service_role;
+grant execute on function public.get_media_tool_task_assets_for_worker(uuid,uuid) to service_role;
+
 create or replace function public.create_media_tool_job(
   p_task_id integer,p_company_id integer,p_action text,p_feature text,p_request text,
   p_project_path text,p_input_paths text[],p_project_files jsonb
