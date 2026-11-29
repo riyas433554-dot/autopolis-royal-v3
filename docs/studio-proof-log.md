@@ -55,3 +55,14 @@ Observed at commit `8cae94747d7acff33f313a479644da9c58c02fef` (feature branch on
 - Publish test fixture was corrected to include the required `provider: 'youtube'` field after the prior CI observed two 404 responses. The successful Build Verify run confirms the full Node suite is green after this correction.
 
 No install/run was performed locally. No merge, production deploy, production migration, or public media publish was performed. Real rights-cleared 13-reference media analysis and gdtoolkit runtime proof remain blocked/not run as recorded above.
+
+## 2026-11-29 YouTube metadata extraction regression — verified
+
+- Production task #31's published YouTube metadata was inspected read-only: the title was the instruction text “Purpose: Searchable, accurate title for the public launch video.” rather than the actual title. This confirmed a real output defect.
+- Regression test added in commit `0588f5ac709de03f27437867ebba59d7040b6892`; metadata cleanup implementation in `82b9540a1e0f97a72dc11ee08825788948edaf0c`; corrected newline fixture in `1a2cd3312461acd94f3a80b44be23351400b2728`.
+- Final verified branch head before this proof-log-only commit: `1a2cd3312461acd94f3a80b44be23351400b2728`.
+- Video render worker tests run [46230522268](https://github.com/riyas433554-dot/autopolis-royal-v3/actions/runs/46230522268) — **PASS**: 40 Node tests, 10 private callback E2E tests, 85 Python tests (1 warning); syntax and focused ESLint passed.
+- Autopolis Build Verify run [46230522218](https://github.com/riyas433554-dot/autopolis-royal-v3/actions/runs/46230522218) — **PASS**: 66 tests, 66 pass, 0 fail; server syntax and production build passed.
+- Autopolis CI run [46230522255](https://github.com/riyas433554-dot/autopolis-royal-v3/actions/runs/46230522255) — **PASS**. Atomic claim proof [46230522237](https://github.com/riyas433554-dot/autopolis-royal-v3/actions/runs/46230522237) — **PASS**. Verify Script [46230522219](https://github.com/riyas433554-dot/autopolis-royal-v3/actions/runs/46230522219) — **PASS**.
+- The public task #31 video remains the existing 960x540 upload; it was not replaced or republished. A high-quality Seedance 2.5 replacement could not be generated with the currently connected accounts: Magnific reports Seedance 2.5 requires Premium; Canva video generation is upgrade-gated; Lovable AI generation is disabled. No lower-quality model was silently substituted.
+- No merge, deploy, production DB mutation, or change to main.
