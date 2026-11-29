@@ -160,8 +160,20 @@ export default async function handler(req, res) {
     }
 
     let instructions;
-    if (profile.source_repo === ECC_REPO && profile.source_agent_key) {
-      instructions = await getEccInstructions(profile.source_agent_key);
+    let roleSource = profile;
+    if (profile.role_template_id) {
+      const { data: template, error: templateError } = await supabase
+        .from('agent_role_templates')
+        .select('source_repo,source_agent_key')
+        .eq('id', profile.role_template_id)
+        .maybeSingle();
+      if (templateError && !/agent_role_templates|does not exist|schema cache/i.test(String(templateError.message || templateError))) {
+        throw templateError;
+      }
+      if (template) roleSource = template;
+    }
+    if (roleSource.source_repo === ECC_REPO && roleSource.source_agent_key) {
+      instructions = await getEccInstructions(roleSource.source_agent_key);
     } else {
       instructions = 'You are ' + agentRow.name + ', a scratch city agent. Your role is ' + agentRow.role +
         '. Department: ' + (agentRow.department || 'General') + '. Follow the task and provide a useful written deliverable.';
