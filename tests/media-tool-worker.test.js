@@ -15,10 +15,10 @@ test('worker endpoint rejects missing token and non-POST requests', async () => 
 });
 
 test('claim returns lease data and ignores caller task ids', async () => {
-  let called;
-  const handler=createMediaToolWorkerHandler({supabaseClient:{rpc:async(name,args)=>{called={name,args};return {data:{id:'00000000-0000-4000-8000-000000000001',lease_token:'00000000-0000-4000-8000-000000000002',project_files:[]},error:null};}},env:{MEDIA_TOOL_WORKER_TOKEN:'worker-secret'}});
+  const calls=[];
+  const handler=createMediaToolWorkerHandler({supabaseClient:{rpc:async(name,args)=>{calls.push({name,args});return {data:name==='claim_media_tool_job'?{id:'00000000-0000-4000-8000-000000000001',lease_token:'00000000-0000-4000-8000-000000000002',project_files:[]}:[],error:null};}},env:{MEDIA_TOOL_WORKER_TOKEN:'worker-secret'}});
   const res=response(); await handler(request({action:'claim',worker_id:'runner-1',task_id:999}),res);
-  assert.equal(res.statusCode,200); assert.equal(called.name,'claim_media_tool_job'); assert.equal(called.args.p_worker_id,'runner-1');
+  assert.equal(res.statusCode,200); assert.equal(calls[0].name,'claim_media_tool_job'); assert.equal(calls[0].args.p_worker_id,'runner-1');
   assert.equal(res.body.job.id,'00000000-0000-4000-8000-000000000001');
 });
 
