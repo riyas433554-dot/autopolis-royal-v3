@@ -62,10 +62,20 @@ export function createMediaToolWorkerHandler({ supabaseClient, env = process.env
         const status = String(req.body?.status || '');
         if (!['succeeded', 'failed'].includes(status)) return res.status(400).json({ error: 'status must be succeeded or failed' });
         const artifacts = Array.isArray(req.body?.artifacts) ? req.body.artifacts.slice(0, 20) : [];
+        const artifactPrefix = 'media-tool-jobs/' + jobId + '/';
+        const seenArtifacts = new Set();
+        let totalArtifactBytes = 0;
         for (const item of artifacts) {
-          if (!item || typeof item.object_path !== 'string' || !item.object_path.startsWith('media-tool-jobs/' + jobId + '/') ||
-              !Number.isSafeInteger(Number(item.size_bytes)) || Number(item.size_bytes) < 0 || Number(item.size_bytes) > 50 * 1024 * 1024 ||
+          const objectPath = String(item?.object_path || '');
+          const suffix = objectPath.startsWith(artifactPrefix) ? objectPath.slice(artifactPrefix.length) : '';
+          let safeSuffix = '';
+          try { safeSuffix = safeOutputPath(suffix); } catch { return res.status(400).json({ error: 'Invalid artifact path' }); }
+          const size = Number(item?.size_bytes);
+          totalArtifactBytes += size;
+          if (!item || objectPath !== artifactPrefix + safeSuffix || seenArtifacts.has(objectPath) ||
+              !Number.isSafeInteger(size) || size < 0 || size > 50 * 1024 * 1024 || totalArtifactBytes > 100 * 1024 * 1024 ||
               !/^[a-f0-9]{64}$/i.test(String(item.sha256 || ''))) return res.status(400).json({ error: 'Invalid or out-of-scope artifact receipt' });
+          seenArtifacts.add(objectPath);
         }
         const { data, error } = await supabaseClient.rpc('complete_media_tool_job', {
           p_job_id: jobId, p_lease_token: leaseToken, p_status: status,
