@@ -10,16 +10,8 @@ const INTERNAL_TOKEN_ROUTES = new Set([
   'youtube-publish',
 ]);
 
-// These handlers enforce owner-token checks for private artifacts while
-// intentionally allowing explicitly public deliverable reads.
-const PUBLIC_ARTIFACT_GUARDED_ROUTES = new Set([
-  'deliverable-files',
-  'download-deliverable',
-  'outputs',
-]);
-
 export function isRequestAuthExempt(pathname, handlerName) {
-  if (INTERNAL_TOKEN_ROUTES.has(handlerName) || PUBLIC_ARTIFACT_GUARDED_ROUTES.has(handlerName)) return true;
+  if (INTERNAL_TOKEN_ROUTES.has(handlerName)) return true;
   return /^\/api\/oauth\/(?:meta|youtube)\/callback$/.test(String(pathname || ''));
 }
 
