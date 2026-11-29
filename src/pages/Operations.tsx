@@ -5,12 +5,19 @@ import { api, timeAgo, type Building, type Agent, type Task, type ActivityItem }
 import { Spinner, ErrorBox, Empty, PageHead, StatusDot, Badge } from '../components/ui';
 
 type Company = { id: number; name: string; building_slug?: string };
+type ModelLeaderboardItem = {
+  agent_id: number; agent_name: string; role: string; provider: string; model: string;
+  attempts: number; succeeded: number; failed: number; success_rate: number | null;
+  average_duration_seconds: number | null; verifier_pass_rate: number | null;
+};
 
 export default function OperationsPage({ initialTab = 'overview' }: { initialTab?: string }) {
   const [tab, setTab] = useState(initialTab);
   const [buildings, setBuildings] = useState<Building[]>([]); const [agents, setAgents] = useState<Agent[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]); const [activity, setActivity] = useState<ActivityItem[]>([]); const [companies, setCompanies] = useState<Company[]>([]);
   const [loading, setLoading] = useState(true); const [err, setErr] = useState('');
+  const [leaderboard, setLeaderboard] = useState<ModelLeaderboardItem[]>([]);
+  const [leaderboardNote, setLeaderboardNote] = useState(''); const [leaderboardLoading, setLeaderboardLoading] = useState(true);
   const [taskFilter, setTaskFilter] = useState('All'); const [actFilter, setActFilter] = useState('All');
   const [form, setForm] = useState({ title: '', description: '', building_slug: 'operations-tower', agent_name: '', priority: 'medium', company_id: '', deliverable_type: 'report', video_resolution: 'source' });
   const [saving, setSaving] = useState(false); const [note, setNote] = useState('');
@@ -34,6 +41,14 @@ export default function OperationsPage({ initialTab = 'overview' }: { initialTab
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [fetchOperationsData, applyOperationsData]);
+  useEffect(() => {
+    let active = true;
+    api<{ items: ModelLeaderboardItem[]; metric_note: string }>('/api/model-leaderboard')
+      .then(data => { if (active) { setLeaderboard(data.items || []); setLeaderboardNote(data.metric_note || ''); } })
+      .catch(() => { if (active) setLeaderboardNote('Leaderboard data is currently unavailable.'); })
+      .finally(() => { if (active) setLeaderboardLoading(false); });
+    return () => { active = false; };
+  }, []);
   const bName = useCallback((s: string) => buildings.find(b => b.slug === s)?.name || s, [buildings]);
   const alerts = useMemo(() => [...tasks.filter(t => t.status === 'blocked').map(t => ({ id: 't' + t.id, text: `Blocked task: “${t.title}” at ${bName(t.building_slug)}`, link: '/building/' + t.building_slug })), ...agents.filter(a => a.status === 'error').map(a => ({ id: 'a' + a.id, text: `Agent ${a.name} (${a.code}) flagged with error status at ${bName(a.building_slug)}`, link: '/agents' })), ...buildings.filter(b => b.status === 'maintenance').map(b => ({ id: 'b' + b.id, text: `${b.name} is under maintenance`, link: '/building/' + b.slug }))], [tasks, agents, buildings, bName]);
   const createTask = async (e: React.FormEvent) => {
@@ -61,7 +76,7 @@ export default function OperationsPage({ initialTab = 'overview' }: { initialTab
   const actTypes = ['All', ...new Set(activity.map(a => a.type))];
   const filteredAct = activity.filter(a => actFilter === 'All' || a.type === actFilter);
   const stats = [{ icon: Building2, label: 'BUILDINGS', value: buildings.length, sub: buildings.filter(b => b.status === 'operational').length + ' operational' }, { icon: Bot, label: 'AGENTS', value: agents.length, sub: agents.filter(a => a.status === 'active' || a.status === 'busy').length + ' on duty' }, { icon: ListTodo, label: 'OPEN TASKS', value: tasks.filter(t => !['completed', 'done'].includes(t.status)).length, sub: tasks.filter(t => ['completed', 'done'].includes(t.status)).length + ' completed' }, { icon: AlertTriangle, label: 'ALERTS', value: alerts.length, sub: 'derived live from records' }];
-  const tabs = [{ id: 'overview', label: 'Overview' }, { id: 'tasks', label: `Tasks (${tasks.length})` }, { id: 'activity', label: 'Activity Feed' }, { id: 'health', label: 'Building Health' }];
+  const tabs = [{ id: 'overview', label: 'Overview' }, { id: 'tasks', label: `Tasks (${tasks.length})` }, { id: 'activity', label: 'Activity Feed' }, { id: 'models', label: 'Model Leaderboard' }, { id: 'health', label: 'Building Health' }];
   return (
     <div className="mx-auto max-w-7xl px-4 py-6">
       <PageHead title="City Operations" sub="Control centre for buildings, agents, tasks, alerts and events. Every number below is computed from live Supabase records — nothing is invented." badge="live" />
@@ -120,6 +135,24 @@ export default function OperationsPage({ initialTab = 'overview' }: { initialTab
               <div className="mb-3 flex gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">{actTypes.map(t => <button key={t} onClick={() => setActFilter(t)} className={`shrink-0 rounded-full px-3.5 py-2 text-[11px] font-bold ${actFilter === t ? 'bg-amber-400 text-slate-950' : 'bg-white/5 text-slate-200'}`}>{t}</button>)}</div>
               {filteredAct.length === 0 ? <Empty>No activity of this type yet.</Empty> : <div className="space-y-2">{filteredAct.map(a => <div key={a.id} className="flex gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-3.5"><span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-amber-500/15 text-sm">{a.type === 'task' ? '📋' : a.type === 'alert' ? '🚨' : a.type === 'system' ? '⚙️' : a.type === 'social' ? '💬' : '🏙️'}</span><div className="min-w-0"><p className="text-sm font-semibold text-white">{a.title}</p><p className="text-xs text-slate-400">{a.detail}</p><p className="mt-0.5 text-[11px] text-slate-500">{bName(a.building_slug)} · {timeAgo(a.created_at)} · type: {a.type}</p></div></div>)}</div>}
             </div>
+          )}
+
+          {tab === 'models' && (
+            <section className="mt-4 space-y-3">
+              <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-3.5">
+                <h3 className="text-sm font-bold text-white">Agent × model performance</h3>
+                <p className="mt-1 text-xs text-slate-400">Actual provider/model recorded in agent_runs. Agent roles are from the agents table.</p>
+                {leaderboardNote && <p className="mt-1 text-[11px] text-amber-200">{leaderboardNote}</p>}
+              </div>
+              {leaderboardLoading ? <Spinner label="Loading model performance…" /> : leaderboard.length === 0 ? <Empty>No inference runs recorded yet. The leaderboard fills after agents execute tasks.</Empty> : leaderboard.map(item => (
+                <article key={item.agent_id + ':' + item.provider + ':' + item.model} className="rounded-2xl border border-white/10 bg-white/[0.03] p-3.5">
+                  <div className="flex flex-wrap items-center gap-2"><p className="font-bold text-white">{item.agent_name}</p><span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] text-slate-300">{item.role}</span><span className="ml-auto text-xs font-bold text-amber-200">{item.success_rate == null ? '—' : item.success_rate + '%'} success</span></div>
+                  <p className="mt-1 break-words text-xs text-slate-300">{item.provider} · {item.model}</p>
+                  <p className="mt-1 text-[11px] text-slate-500">{item.attempts} runs · {item.succeeded} succeeded · {item.failed} failed · avg {item.average_duration_seconds == null ? '—' : item.average_duration_seconds + 's'}</p>
+                  <p className="mt-1 text-[10px] text-slate-500">Independent verifier pass rate: not tracked yet.</p>
+                </article>
+              ))}
+            </section>
           )}
 
           {tab === 'health' && (
