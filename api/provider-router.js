@@ -93,7 +93,10 @@ export function routeModelForTask(task = {}, registry, assignments = {}) {
     return { ...assigned, taskType, selection: 'assigned' };
   }
 
-  const compatible = registry.filter(item => item.tasks.includes('*') || item.tasks.includes(taskType));
+  const exactMatches = registry.filter(item => item.tasks.includes(taskType));
+  const compatible = exactMatches.length
+    ? exactMatches
+    : registry.filter(item => item.tasks.includes('*'));
   if (!compatible.length) {
     const defaultModel = registry.find(item => item.isDefault && item.apiKey && item.model);
     const fallbackModel = defaultModel || registry.find(item => item.apiKey && item.model && item.endpoint);
