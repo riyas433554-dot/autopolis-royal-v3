@@ -16,6 +16,13 @@ const ACTIONS = {
 const MAX_REQUEST_CHARS = 8000;
 const MAX_PATHS = 30;
 
+function isSafeRelativePath(path) {
+  if (typeof path !== 'string' || !path.trim() || path.length > 240 || path.includes('\\0') ||
+      path.startsWith('/') || path.startsWith('\\\\') || path.startsWith('\\') ||
+      /^[a-zA-Z]:/.test(path)) return false;
+  return path.split(/[\\\\/]/).every(segment => segment && segment !== '.' && segment !== '..');
+}
+
 function requiredEnv(env) {
   const base = String(env.MEDIA_TOOL_WORKER_URL || '').trim();
   const token = String(env.MEDIA_TOOL_WORKER_TOKEN || '').trim();
@@ -61,14 +68,11 @@ export function validateMediaToolRequest(args = {}) {
     throw new Error('request must contain 1–8000 characters');
   }
   const paths = args.input_paths === undefined ? [] : args.input_paths;
-  if (!Array.isArray(paths) || paths.length > MAX_PATHS ||
-      paths.some(path => typeof path !== 'string' || !path.trim() || path.length > 240 ||
-        path.startsWith('/') || path.split(/[\\/]/).includes('..'))) {
+  if (!Array.isArray(paths) || paths.length > MAX_PATHS || paths.some(path => !isSafeRelativePath(path))) {
     throw new Error('input_paths must contain at most 30 safe relative paths');
   }
   const projectPath = args.project_path === undefined ? '' : String(args.project_path);
-  if (projectPath && (projectPath.length > 240 || projectPath.startsWith('/') ||
-      projectPath.split(/[\\/]/).includes('..'))) {
+  if (projectPath && !isSafeRelativePath(projectPath)) {
     throw new Error('project_path must be a safe relative path');
   }
   return { action, feature: ACTIONS[action], request, input_paths: paths, project_path: projectPath };
