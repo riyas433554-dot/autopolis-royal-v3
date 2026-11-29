@@ -166,14 +166,14 @@ test('removes purpose copy and separators from YouTube metadata deliverables', (
     '',
     '## [DELIVERABLE] Thumbnail Concept',
     'Not part of description.',
-  ].join('\\n');
+  ].join('\n');
   assert.equal(
     extractYoutubeTitle(result, 'fallback'),
     'Autopolis Royal V3 — City Task Queue Launch Explainer',
   );
   assert.equal(
     extractYoutubeDescription(result, 'fallback'),
-    'Autopolis Royal V3 is now live for the city.\\n\\n- Tasks are created in a queue.\\n- Task claims use database leases.',
+    'Autopolis Royal V3 is now live for the city.\n\n- Tasks are created in a queue.\n- Task claims use database leases.',
   );
 });
 
