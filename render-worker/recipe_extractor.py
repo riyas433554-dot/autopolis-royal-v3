@@ -36,7 +36,7 @@ def _redact_args(args: Sequence[str]) -> list[str]:
         redacted.append(arg)
         if arg in {"-i"}:
             hide_next = True
-    if redacted:
+    if redacted and redacted[-1] != "<local-path>":
         redacted[-1] = "<output-or-target>" if redacted[-1] and not redacted[-1].startswith("-") else redacted[-1]
     return redacted
 
@@ -212,7 +212,7 @@ def extract_recipe_card(
 ) -> dict:
     raw_input = str(input_path)
     if "://" in raw_input:
-        raise ValueError("Remote URLs are not accepted; use a local video file")
+        raise ValueError("Remote URLs are not accepted; input must be a supported local video file")
     source = Path(input_path).expanduser().resolve()
     output = Path(output_path).expanduser().resolve()
     ledger = Path(ledger_path).expanduser().resolve()
