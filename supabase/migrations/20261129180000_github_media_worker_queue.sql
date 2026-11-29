@@ -1,3 +1,7 @@
+create schema if not exists autopolis_private;
+revoke all on schema autopolis_private from public, anon, authenticated;
+grant usage on schema autopolis_private to service_role;
+
 -- GitHub-hosted ephemeral media worker queue. Private project files and job leases stay in the private schema.
 create table if not exists autopolis_private.media_tool_jobs (
   id uuid primary key default gen_random_uuid(),
