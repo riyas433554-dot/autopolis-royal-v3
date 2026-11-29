@@ -42,7 +42,7 @@ export function sanitizeMediaArtifactBundle(files = []) {
     const segments = path.split(/[\\\\/]/);
     if (segments.some(segment => ['.git','node_modules','secrets','credentials'].includes(segment.toLowerCase()) ||
         segment.toLowerCase().startsWith('.env') ||
-        /\\.(pem|key|p12|pfx|secret|token)$/i.test(segment))) {
+        /\.(pem|key|p12|pfx|secret|token)$/i.test(segment))) {
       throw new Error('Media source bundle contains a reserved file');
     }
     const bytes = Buffer.byteLength(content, 'utf8');
