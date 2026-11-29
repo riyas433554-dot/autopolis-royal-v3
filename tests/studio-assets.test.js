@@ -83,4 +83,5 @@ test('Academy checks distinguish CI-verified controls from unrun media proofs', 
   assert.equal(checks.get('gdtoolkit-tier1-fixture').execution_status, 'not_run');
   assert.equal(checks.get('recipe-extractor-tier2-13refs').execution_status, 'blocked_reference_set');
   assert.equal(checks.get('academy-reference-scoring').execution_status, 'blocked_reference_set');
+  assert.equal(checks.get('rights-and-disclosure').execution_status, 'policy_defined_not_runtime_enforced');
 });

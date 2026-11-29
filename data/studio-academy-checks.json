@@ -40,9 +40,9 @@
     {
       "id": "rights-and-disclosure",
       "tier": 0,
-      "execution_status": "ci_verified",
-      "assertion": "Unknown rights, missing asset provenance, missing required AI disclosure, non-consensual likeness or impersonation cannot pass public-release gate.",
-      "failure": "Block public release; require human review."
+      "execution_status": "policy_defined_not_runtime_enforced",
+      "assertion": "Compliance controls and human-review requirements are documented; this scope does not implement an automated public-release enforcement gate.",
+      "failure": "Keep release on human-review checklist; do not claim automated enforcement."
     },
     {
       "id": "gdtoolkit-tier1-fixture",
