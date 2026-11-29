@@ -68,9 +68,9 @@ test('public render QC only reaches ready for owner review; callback cannot publ
 });
 test('callback rejects a valid-shaped but drifted artifact hash',async()=>{
   const f=fixture();
-  const report=report();
-  report.artifact_sha256='b'.repeat(64);
-  const res=await call(f,body({artifact_sha256:HASH,qc_report:report}));
+  const qc=report();
+  qc.artifact_sha256='b'.repeat(64);
+  const res=await call(f,body({artifact_sha256:HASH,qc_report:qc}));
   assert.equal(res.statusCode,400);
   assert.match(res.body.error,/artifact hash mismatch/);
   assert.equal(f.job.status,'queued');
