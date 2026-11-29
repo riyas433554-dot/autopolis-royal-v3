@@ -1,5 +1,4 @@
 import { normalizeArtifactPath, validateArtifactContent } from './artifact-utils.js';
-import supabase from './db-client.js';
 
 const ACTIONS = {
   godot_validate: 'godot',
@@ -147,7 +146,7 @@ export async function getMediaToolchainStatus({ env = process.env, fetchImpl = f
   }
 }
 
-export async function dispatchMediaToolJob({ task, profile, args, projectFiles = [], env = process.env, fetchImpl = fetch, supabaseClient = supabase }) {
+export async function dispatchMediaToolJob({ task, profile, args, projectFiles = [], env = process.env, fetchImpl = fetch, supabaseClient }) {
   if (profile?.lifecycle_status !== 'company' || !Number.isInteger(Number(profile.company_id)) ||
       Number(task?.company_id) !== Number(profile.company_id)) {
     throw new Error('Media tool jobs are restricted to company agents on their assigned company task');
@@ -156,7 +155,8 @@ export async function dispatchMediaToolJob({ task, profile, args, projectFiles =
   const project_files = buildProjectFileBundle(projectFiles, validated);
   if (String(env.MEDIA_TOOL_GITHUB_ACTIONS_ENABLED || '').toLowerCase() === 'true') {
     if (!env.MEDIA_TOOL_WORKER_TOKEN) throw new Error('GitHub media worker is enabled but MEDIA_TOOL_WORKER_TOKEN is not configured on the API');
-    const { data, error } = await supabaseClient.rpc('create_media_tool_job', {
+    const db = supabaseClient || (await import('./db-client.js')).default;
+    const { data, error } = await db.rpc('create_media_tool_job', {
       p_task_id: Number(task.id), p_company_id: Number(profile.company_id), p_action: validated.action,
       p_feature: validated.feature, p_request: validated.request, p_project_path: validated.project_path,
       p_input_paths: validated.input_paths, p_project_files,
@@ -192,7 +192,7 @@ export async function dispatchMediaToolJob({ task, profile, args, projectFiles =
   };
 }
 
-export async function getMediaToolJobStatus({ task, profile, jobId, env = process.env, fetchImpl = fetch, supabaseClient = supabase }) {
+export async function getMediaToolJobStatus({ task, profile, jobId, env = process.env, fetchImpl = fetch, supabaseClient }) {
   if (profile?.lifecycle_status !== 'company' || !Number.isInteger(Number(profile.company_id)) ||
       Number(task?.company_id) !== Number(profile.company_id)) {
     throw new Error('Media job status is restricted to the assigned company task');
@@ -200,7 +200,8 @@ export async function getMediaToolJobStatus({ task, profile, jobId, env = proces
   const id = String(jobId || '').trim();
   if (String(env.MEDIA_TOOL_GITHUB_ACTIONS_ENABLED || '').toLowerCase() === 'true') {
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) throw new Error('Invalid media job_id');
-    const { data, error } = await supabaseClient.rpc('get_media_tool_job_for_company', {
+    const db = supabaseClient || (await import('./db-client.js')).default;
+    const { data, error } = await db.rpc('get_media_tool_job_for_company', {
       p_job_id: id, p_task_id: Number(task.id), p_company_id: Number(profile.company_id),
     });
     if (error) throw error;
