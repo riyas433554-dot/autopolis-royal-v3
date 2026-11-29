@@ -74,7 +74,8 @@ export function buildProjectFileBundle(files, validated, inputAssetPaths = []) {
     if (seen.has(path)) throw new Error('Duplicate project file path: ' + path);
     seen.add(path);
     const inProject = !projectPath || path === projectPath || path.startsWith(projectPath + '/');
-    const requestedFile = requested.size === 0 || requested.has(path);
+    const includeGodotProject = validated.action.startsWith('godot_');
+    const requestedFile = includeGodotProject || requested.size === 0 || requested.has(path);
     if (!inProject || !requestedFile) continue;
     const content = validateArtifactContent(file.content);
     selected.push({
