@@ -11,7 +11,7 @@ function parseModelList(value) {
 }
 
 function isQuotaLimited(access) {
-  return ['free', 'free-tier', 'free_quota', 'free-quota', 'quota-limited', 'limited', 'rate-limited', 'trial', 'free-api']
+  return ['free', 'free-tier', 'free-quota', 'quota-limited', 'limited', 'rate-limited', 'trial', 'free-api']
     .includes(String(access || '').trim().toLowerCase().replace(/_/g, '-'));
 }
 
