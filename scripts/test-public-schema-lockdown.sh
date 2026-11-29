@@ -21,14 +21,18 @@ BEGIN
 EXCEPTION WHEN duplicate_object THEN ALTER ROLE service_role BYPASSRLS;
 END $$;
 
--- Reproduce both global and schema-scoped legacy defaults. Schema-only
--- REVOKE cannot cancel a global default grant.
-ALTER DEFAULT PRIVILEGES GRANT ALL ON TABLES TO anon, authenticated;
-ALTER DEFAULT PRIVILEGES GRANT ALL ON SEQUENCES TO anon, authenticated;
-ALTER DEFAULT PRIVILEGES GRANT EXECUTE ON FUNCTIONS TO PUBLIC, anon, authenticated;
+-- Reproduce Supabase's public-schema table/sequence defaults and global
+-- PUBLIC function EXECUTE default, plus the second object-creator role.
+CREATE ROLE supabase_admin NOLOGIN;
+GRANT CREATE ON SCHEMA public TO supabase_admin;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO anon, authenticated;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO PUBLIC, anon, authenticated;
+ALTER DEFAULT PRIVILEGES GRANT EXECUTE ON FUNCTIONS TO PUBLIC;
+ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin GRANT EXECUTE ON FUNCTIONS TO PUBLIC;
+ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated, service_role;
+ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public GRANT ALL ON SEQUENCES TO anon, authenticated, service_role;
+ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO PUBLIC, anon, authenticated, service_role;
 
 CREATE TABLE public.tasks (id integer PRIMARY KEY);
 CREATE SEQUENCE public.tasks_id_seq;
@@ -75,9 +79,13 @@ BEGIN
 END
 $$;
 
--- Verify the default-privilege guard blocks newly created public objects too.
+-- Verify default-privilege guards for both supported object creators.
 CREATE TABLE public.future_table (id serial PRIMARY KEY);
-CREATE FUNCTION public.future_rpc() RETURNS integer LANGUAGE sql AS $$ SELECT 9 $$;
+CREATE FUNCTION public.future_rpc() RETURNS integer LANGUAGE sql AS $ SELECT 9 $;
+SET ROLE supabase_admin;
+CREATE TABLE public.future_admin_table (id serial PRIMARY KEY);
+CREATE FUNCTION public.future_admin_rpc() RETURNS integer LANGUAGE sql AS $ SELECT 11 $;
+RESET ROLE;
 
 DO $$
 BEGIN
@@ -95,7 +103,17 @@ BEGIN
   IF NOT has_table_privilege('service_role', 'public.future_table', 'SELECT')
      OR NOT has_sequence_privilege('service_role', 'public.future_table_id_seq', 'USAGE')
      OR NOT has_function_privilege('service_role', 'public.future_rpc()', 'EXECUTE') THEN
-    RAISE EXCEPTION 'service_role default privileges were not preserved';
+    RAISE EXCEPTION 'postgres service_role default privileges were not preserved';
+  END IF;
+  IF has_table_privilege('anon', 'public.future_admin_table', 'SELECT')
+     OR has_sequence_privilege('anon', 'public.future_admin_table_id_seq', 'USAGE')
+     OR has_function_privilege('anon', 'public.future_admin_rpc()', 'EXECUTE') THEN
+    RAISE EXCEPTION 'supabase_admin future objects received client privileges';
+  END IF;
+  IF NOT has_table_privilege('service_role', 'public.future_admin_table', 'SELECT')
+     OR NOT has_sequence_privilege('service_role', 'public.future_admin_table_id_seq', 'USAGE')
+     OR NOT has_function_privilege('service_role', 'public.future_admin_rpc()', 'EXECUTE') THEN
+    RAISE EXCEPTION 'supabase_admin service_role default privileges were not preserved';
   END IF;
 END
 $$;
