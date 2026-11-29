@@ -20,6 +20,15 @@ Read-only Render inspection of the user's confirmed workspace `Rykon x's workspa
 
 The current Render service deployments are reported live, but the queried recent service logs and metrics were empty and the public health endpoints were not reachable through the web inspection path. Therefore I can verify deployed configuration/code, not a successful live TTS request or FFmpeg smoke render. The deployed worker Dockerfiles contain no Godot or Blender installation. The new branch adapter is not connected to either existing service because their APIs differ.
 
+## Free-hosting fit and safe install decision
+
+- Render Free web services have 512 MB RAM, spin down after 15 idle minutes, and lose local filesystem changes on restart/redeploy/spin-down; free services cannot attach persistent disks. See [Render Free limitations](https://render.com/docs/free) and [compute plans](https://render.com/docs/compute-plans).
+- Blender's official Linux minimum is 8 GB RAM, and the current Blender 4.5.17 Linux archive is about 360 MiB compressed. See [Blender requirements](https://www.blender.org/download/requirements/) and [official release archive](https://download.blender.org/release/Blender4.5/).
+- Therefore I did **not** install Blender into the existing 512 MB free video worker: that would exceed its documented minimum and risk breaking the live FFmpeg video pipeline. A real Blender/CGI executor needs a suitable runner (e.g. GitHub-hosted standard runner for bounded CPU renders, or a dedicated 8 GB+ worker for larger scenes).
+- Godot 4 supports headless CI import/run and command-line export; export requires the editor binary plus matching export templates/presets. See [Godot 4.4 command-line docs](https://docs.godotengine.org/en/4.4/tutorials/editor/command_line_tutorial.html).
+- The free Render worker's SQLite job database lives on an ephemeral filesystem; job durability across service spin-down/restart is not guaranteed. Persistent job state and render artifacts must live in Supabase/object storage before claiming production-grade asynchronous media execution.
+
+
 ## Tool capability audit
 
 | Toolchain | Existing evidence | Missing / not verified |
