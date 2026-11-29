@@ -71,7 +71,7 @@ jobs:
       - name: Drain private media queue with four isolated slots
         env:
           MEDIA_WORKER_API: https://autopolis-royal-v3.onrender.com/api/media-tool-worker
-          MEDIA_TOOL_WORKER_TOKEN: \${{ secrets.MEDIA_TOOL_WORKER_TOKEN }}
+          MEDIA_TOOL_WORKER_TOKEN: ${{ secrets.MEDIA_TOOL_WORKER_TOKEN }}
           MEDIA_SANDBOX_IMAGE: autopolis-media-sandbox:local
           MEDIA_WORKER_SLOTS: "4"
           MEDIA_WORKER_MAX_JOBS: "3"
