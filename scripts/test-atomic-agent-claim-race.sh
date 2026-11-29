@@ -86,8 +86,8 @@ pid_b=$!
 wait "$pid_a"
 wait "$pid_b"
 
-wins="$(grep -hxc 'true' "$tmp/a" "$tmp/b" || true)"
-losses="$(grep -hxc 'false' "$tmp/a" "$tmp/b" || true)"
+wins="$(grep -hxc 'true' "$tmp/a" "$tmp/b" | awk '{sum += $1} END {print sum+0}')"
+losses="$(grep -hxc 'false' "$tmp/a" "$tmp/b" | awk '{sum += $1} END {print sum+0}')"
 [[ "$wins" == "1" && "$losses" == "1" ]] || {
   echo "FAIL: expected exactly one winner and one loser; got a=$(cat "$tmp/a") b=$(cat "$tmp/b")"
   exit 1
