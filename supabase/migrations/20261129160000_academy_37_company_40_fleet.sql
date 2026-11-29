@@ -1,5 +1,5 @@
 -- Autopolis 2,000-agent workforce: 37 companies x 40 seats + 520 Academy reserve.
--- Safe/idempotent reconciliation. Preserve legacy companies and agent identities; no deletes.
+-- Safe transactional one-time reconciliation. Preflight rejects a stale or already-transitioned baseline. Preserve legacy companies and agent identities; no deletes.
 begin;
 
 create table if not exists public.company_fleet_roster (
