@@ -173,8 +173,8 @@ begin
   where assigned_building_slug = p_building_slug
     and pool_status = 'reserve'
   order by agent_id
-  for update skip locked
-  limit 1;
+  limit 1
+  for update skip locked;
 
   if v_replacement_id is null then
     return jsonb_build_object('ok', false, 'reason', 'no_trained_reserve', 'building_slug', p_building_slug);
