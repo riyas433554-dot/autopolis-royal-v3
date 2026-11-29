@@ -25,7 +25,8 @@ export function buildProviderRegistry(env = process.env) {
   const nvidiaKey = env.NVIDIA_API_KEY || '';
   const configuredModel = env.AUTOPOLIS_LLM_MODEL || '';
 
-  if (customKey && configuredModel) {
+  const customAccess = env.AUTOPOLIS_LLM_ACCESS || 'configured';
+  if (customKey && configuredModel && !isQuotaLimited(customAccess)) {
     registry.push({
       provider: 'custom',
       apiKey: customKey,
@@ -33,7 +34,7 @@ export function buildProviderRegistry(env = process.env) {
       model: configuredModel,
       tasks: ['*'],
       modelType: env.AUTOPOLIS_LLM_MODEL_TYPE || 'configured',
-      access: env.AUTOPOLIS_LLM_ACCESS || 'configured',
+      access: customAccess,
       isDefault: true,
     });
   }
