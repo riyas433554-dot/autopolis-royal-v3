@@ -120,3 +120,31 @@ test('media job polling enforces task/company ownership and returns worker recei
   });
   await assert.rejects(() => getMediaToolJobStatus({ task, profile, jobId: 'job_9', env, fetchImpl: wrongOwnerFetch }), /ownership mismatch/);
 });
+
+
+test('GitHub Actions worker queues company media jobs when explicitly enabled', async () => {
+  const task={id:31,company_id:8},profile={lifecycle_status:'company',company_id:8};
+  const env={MEDIA_TOOL_GITHUB_ACTIONS_ENABLED:'true',MEDIA_TOOL_WORKER_TOKEN:'worker-secret'};
+  let call;
+  const supabaseClient={rpc:async(name,args)=>{call={name,args};return {data:{job_id:'00000000-0000-4000-8000-000000000031',status:'queued'},error:null};}};
+  const result=await dispatchMediaToolJob({task,profile,args:{action:'sfx_generate',request:'Create a short UI confirmation sound'},env,supabaseClient});
+  assert.equal(result.status,'queued');assert.equal(result.worker,'github-actions-ephemeral');
+  assert.equal(call.name,'create_media_tool_job');assert.equal(call.args.p_company_id,8);
+});
+
+test('GitHub worker status polling scopes job to current task and company', async () => {
+  const task={id:32,company_id:9},profile={lifecycle_status:'company',company_id:9};
+  const env={MEDIA_TOOL_GITHUB_ACTIONS_ENABLED:'true',MEDIA_TOOL_WORKER_TOKEN:'worker-secret'};
+  let args;
+  const supabaseClient={rpc:async(name,value)=>{args={name,value};return {data:{status:'succeeded',artifacts:[],receipt:{sandbox_network:'disabled'}},error:null};}};
+  const result=await getMediaToolJobStatus({task,profile,jobId:'00000000-0000-4000-8000-000000000032',env,supabaseClient});
+  assert.equal(result.status,'succeeded');assert.equal(args.name,'get_media_tool_job_for_company');
+  assert.equal(args.value.p_task_id,32);assert.equal(args.value.p_company_id,9);
+  await assert.rejects(()=>getMediaToolJobStatus({task,profile,jobId:'../other',env,supabaseClient}),/Invalid/);
+});
+
+test('GitHub worker is reported only when explicitly enabled and token exists', async () => {
+  const status=await getMediaToolchainStatus({env:{MEDIA_TOOL_GITHUB_ACTIONS_ENABLED:'true',MEDIA_TOOL_WORKER_TOKEN:'worker-secret'}});
+  assert.equal(status.status,'queued_worker');assert.ok(status.supported_actions.includes('blender_render'));
+  assert.equal(status.supported_actions.includes('voice_synthesize'),false);
+});
