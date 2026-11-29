@@ -18,6 +18,8 @@ test('media action and project paths are allowlisted and traversal-safe', () => 
   assert.throws(() => validateMediaToolRequest({ action: 'shell', request: 'rm -rf /' }), /Unsupported/);
   assert.throws(() => validateMediaToolRequest({ action: 'blender_render', request: 'render', project_path: '../secret' }), /safe relative/);
   assert.throws(() => validateMediaToolRequest({ action: 'ffmpeg_transcode', request: 'encode', input_paths: ['/etc/passwd'] }), /safe relative/);
+  assert.throws(() => validateMediaToolRequest({ action: 'godot_test', request: 'run', project_path: 'C:\\\\private' }), /safe relative/);
+  assert.throws(() => validateMediaToolRequest({ action: 'blender_render', request: 'render', input_paths: ['assets//scene.blend'] }), /safe relative/);
 });
 
 test('company media dispatch requires same-company context and advertised feature', async () => {
