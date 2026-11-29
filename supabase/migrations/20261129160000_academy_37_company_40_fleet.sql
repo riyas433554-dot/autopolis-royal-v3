@@ -138,7 +138,7 @@ where p.agent_id=a.id and p.lifecycle_status='academy'
   and exists(select 1 from public.agent_fleet_transition_backup b where b.agent_id=a.id
     and b.snapshot->'profile'->>'lifecycle_status'='company');
 
--- Archive 17 excess newly-seeded reserve records to reconcile the workforce to 2,000.
+-- Archive 16 excess newly-seeded reserve records to reconcile the workforce to 2,000.
 -- Their rows, profiles, cycles and audit history remain intact.
 update public.agent_lifecycle_profiles p
 set lifecycle_status='inactive',company_id=null,assigned_building_slug='agent-academy',
