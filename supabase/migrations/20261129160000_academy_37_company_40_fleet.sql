@@ -271,10 +271,11 @@ where p.agent_id=a.id and p.lifecycle_status='academy'
 
 -- Fleet capacity represents company+Academy workforce (city staff are outside this 2,000 target).
 alter table public.agent_fleet_config drop constraint if exists agent_fleet_config_target_capacity_check;
-alter table public.agent_fleet_config add constraint agent_fleet_config_target_capacity_check
-  check (target_capacity between 50 and 2000);
+-- Normalize the existing value before validating the tighter constraint; live legacy rows may be >2,000.
 update public.agent_fleet_config set target_capacity=2000,reserve_floor_percent=26,
   max_parallel_jobs=8,updated_at=now() where id=1;
+alter table public.agent_fleet_config add constraint agent_fleet_config_target_capacity_check
+  check (target_capacity between 50 and 2000);
 
 -- Only company workers count toward the 1,480 active-company fleet cap; 37 city staff remain active separately.
 create or replace function public.sync_agent_fleet_membership()
