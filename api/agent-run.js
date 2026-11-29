@@ -458,6 +458,7 @@ export default async function handler(req, res) {
       const { data: replacementResult, error: replacementError } = await supabase.rpc('promote_agent_reserve', {
         p_building_slug: buildingSlug,
         p_replacing_agent_id: agent.id,
+        p_company_id: claimedTask.company_id || null,
       });
       if (!replacementError && replacementResult?.ok) {
         replacement = replacementResult;
