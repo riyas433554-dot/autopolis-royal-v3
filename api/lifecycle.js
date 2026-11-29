@@ -162,9 +162,10 @@ export default async function handler(req, res) {
 
     const body = req.body || {};
     let agentId = positiveInteger(body.agent_id);
+    let nextHireCompanyId = null;
     if (body.action === 'train_next') {
       const { data: nextProfile, error: nextProfileError } = await supabase.from('agent_lifecycle_profiles')
-        .select('agent_id,completed_training_cycles,last_evaluated_at')
+        .select('agent_id,company_id,completed_training_cycles,last_evaluated_at')
         .eq('lifecycle_status', 'academy')
         .order('completed_training_cycles', { ascending: true })
         .order('last_evaluated_at', { ascending: true, nullsFirst: true })
@@ -174,9 +175,10 @@ export default async function handler(req, res) {
       if (nextProfileError) throw nextProfileError;
       if (!nextProfile) return res.status(200).json({ ok: true, no_agents: true, message: 'No Academy agents remain queued for training.' });
       agentId = Number(nextProfile.agent_id);
+      nextHireCompanyId = positiveInteger(nextProfile.company_id);
     }
     if (!agentId) return res.status(400).json({ error: 'Valid agent_id required, or action=train_next' });
-    const hireCompanyId = positiveInteger(body.company_id);
+    const hireCompanyId = positiveInteger(body.company_id) || nextHireCompanyId;
     if (body.action === 'train_next' && body.company_id !== undefined && !hireCompanyId) {
       return res.status(400).json({ error: 'company_id must be a valid company id' });
     }
