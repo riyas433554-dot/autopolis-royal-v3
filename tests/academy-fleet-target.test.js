@@ -2,20 +2,36 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-const fleetMigration = await readFile(new URL('../supabase/migrations/20261129130000_seed_500_agent_company_fleet.sql', import.meta.url), 'utf8');
+const fleetMigration = await readFile(new URL('../supabase/migrations/20261129160000_academy_37_company_40_fleet.sql', import.meta.url), 'utf8');
 const lifecycle = await readFile(new URL('../api/lifecycle.js', import.meta.url), 'utf8');
 
-test('company hiring capacity is 40 active agents, not the legacy 10-seat cap', () => {
+test('company fleet roster targets exactly 37 companies with 40 seats: 10 production and 30 specialist', () => {
+  assert.match(fleetMigration, /target_agents=40/i);
+  assert.match(fleetMigration, /target_production=10/i);
+  assert.match(fleetMigration, /target_specialists=30/i);
+  assert.match(fleetMigration, /c\.id between 1 and 37/i);
+});
+
+test('company hiring is capped at 40 and blocked until review is ready', () => {
   assert.match(fleetMigration, /v_active_count\s*>=\s*40/i);
-  assert.match(fleetMigration, /37 companies\s*[×x]\s*40/i);
+  assert.match(fleetMigration, /v_review_status is distinct from 'ready'/i);
 });
 
-test('passing Academy reserve agents advance a level and re-enter training instead of stalling at interview', () => {
+test('passing candidates either hire or advance into another evidence-backed Academy level', () => {
   assert.match(lifecycle, /promote_academy_agent_level/);
-  assert.match(lifecycle, /completion\.passed/);
+  assert.match(fleetMigration, /submission.*evaluation/i);
+  assert.match(fleetMigration, /training_level=v_next_level/i);
 });
 
-test('company assignment is limited to the canonical 37-company roster and preserves extra records', () => {
-  assert.match(fleetMigration, /company_fleet_roster/i);
-  assert.match(fleetMigration, /do not delete|preserve.*extra|archive.*extra/i);
+test('surplus identities and previous company memberships are archived, not deleted', () => {
+  assert.match(fleetMigration, /agent_fleet_transition_backup/i);
+  assert.match(fleetMigration, /company_worker_returned_to_academy/i);
+  assert.match(fleetMigration, /ACAD-RES-2026-1500.*ACAD-RES-2026-1516/s);
+  assert.doesNotMatch(fleetMigration, /\bdelete\s+from\s+public\.(agents|company_members|agent_lifecycle_profiles)/i);
+});
+
+test('the 1,480 company candidates and 520 Academy reserve are assigned deterministically', () => {
+  assert.match(fleetMigration, /where ap\.rn<=1480/i);
+  assert.match(fleetMigration, /Academy reserve.*daily new practical curriculum/i);
+  assert.match(fleetMigration, /target_capacity=2000/i);
 });
