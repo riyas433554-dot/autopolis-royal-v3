@@ -7,13 +7,24 @@ declare
   v_lease uuid;
   v_done boolean;
   v_company jsonb;
+  v_asset jsonb;
+  v_asset_id uuid;
+  v_asset_path text;
+  v_assets jsonb;
 begin
   -- Academy fleet migration deactivates all pre-existing company members; reactivate one fixture worker only for this queue test.
   update public.agent_lifecycle_profiles set lifecycle_status='company',company_id=1 where agent_id=1;
   update public.company_members set is_active=true where agent_id=1 and company_id=1;
   if public.has_pending_media_tool_jobs() then raise exception 'Preflight should be empty before queue insert'; end if;
   insert into public.tasks(company_id,status) values (1,'queued') returning id into v_task;
-  select public.create_media_tool_job(v_task,1,'sfx_generate','audio','test SFX','',array[]::text[],
+  select public.create_media_tool_task_asset(v_task,'scene.blend','application/octet-stream',123) into v_asset;
+  v_asset_id := (v_asset->>'asset_id')::uuid;
+  v_asset_path := v_asset->>'relative_path';
+  select public.confirm_media_tool_task_asset(v_task,v_asset_id,123) into v_done;
+  if not v_done then raise exception 'Test input asset confirmation failed'; end if;
+  select public.get_media_tool_task_assets_for_company(v_task,1) into v_assets;
+  if jsonb_array_length(v_assets)<>1 or v_assets->0->>'relative_path'<>v_asset_path then raise exception 'Company task asset list failed'; end if;
+  select public.create_media_tool_job(v_task,1,'blender_render','cgi','render attached scene','',array[v_asset_path]::text[],
     '[{"path":"notes.txt","content":"private test source"}]'::jsonb) into v_job;
   v_id := (v_job->>'job_id')::uuid;
   if not public.has_pending_media_tool_jobs() then raise exception 'Preflight did not detect queued media job'; end if;
@@ -22,6 +33,8 @@ begin
     raise exception 'Queue claim did not return the created job';
   end if;
   v_lease := (v_job->>'lease_token')::uuid;
+  select public.get_media_tool_task_assets_for_worker(v_id,v_lease) into v_assets;
+  if jsonb_array_length(v_assets)<>1 or v_assets->0->>'relative_path'<>v_asset_path then raise exception 'Worker lease did not include confirmed binary input'; end if;
   select public.get_media_tool_job_for_worker(v_id,v_lease) into v_job;
   if v_job is null or jsonb_array_length(v_job->'project_files') <> 1 then
     raise exception 'Worker lease did not return the private input bundle';
