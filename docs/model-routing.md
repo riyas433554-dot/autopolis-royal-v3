@@ -1,52 +1,53 @@
-# Autopolis model routing
+# Autopolis open-weight model routing
 
-The agent runner selects a model for each task. Agent identity and role remain separate from the model; many agents can share a model, while task-specialized models can be configured.
+Agent identities and roles are independent from model weights. Many agents can share the same open-weight model, while task routing and explicit agent/role assignments select the best configured model.
 
-## Providers
+## Core model pool
 
-Existing NVIDIA configuration remains supported:
+The active compatible-provider registry accepts only entries marked `modelType: "open-weight"`. Hosted free-tier, trial, rate-limited, or quota-limited entries are excluded from the active registry. Do not add them as permanent fleet models.
 
-- `NVIDIA_API_KEY`
-- Optional `AUTOPOLIS_LLM_MODEL` (otherwise the NVIDIA Nemotron default is used)
+NVIDIA's configured Nemotron default remains supported. Other open-weight model families can be configured through OpenAI-compatible inference endpoints, including:
 
-OpenAI-compatible providers can add Gemma, Qwen, or other models. Use a shared endpoint/key:
+- Qwen (Alibaba)
+- Gemma (Google)
+- GLM / ChatGLM (Zhipu)
+- InternLM (Shanghai AI Laboratory)
+- Yi (01.AI)
+
+These are model families, not a guarantee that every checkpoint or hosted endpoint is currently available. Do not add DeepSeek to this project’s routing pool unless the user explicitly changes that restriction.
+
+## Compatible providers
+
+Use a shared endpoint/key:
 
 - `AUTOPOLIS_OPENAI_COMPAT_API_KEY`
 - `AUTOPOLIS_OPENAI_COMPAT_BASE_URL` — full chat-completions endpoint
 - `AUTOPOLIS_OPENAI_COMPAT_MODELS` — JSON array
 
-Or give each provider its own secrets with `AUTOPOLIS_PROVIDER_<PROVIDER>_API_KEY` and `AUTOPOLIS_PROVIDER_<PROVIDER>_BASE_URL` (for example, `AUTOPOLIS_PROVIDER_QWEN_API_KEY`). Provider-specific settings take priority over the shared compatible endpoint/key.
+Or configure provider-specific credentials:
 
-Example value for `AUTOPOLIS_OPENAI_COMPAT_MODELS`:
+- `AUTOPOLIS_PROVIDER_<PROVIDER>_API_KEY`
+- `AUTOPOLIS_PROVIDER_<PROVIDER>_BASE_URL`
+
+Example:
 
 ```json
 [
-  { "provider": "qwen", "model": "Qwen/Qwen3-Coder", "tasks": ["coding"], "access": "free-tier" },
-  { "provider": "gemma", "model": "google/gemma-3-27b-it", "tasks": ["planning"], "access": "free-tier" },
-  { "provider": "qwen", "model": "Qwen/Qwen3-VL", "tasks": ["visual"], "access": "unknown" }
+  { "provider": "qwen", "model": "Qwen/Qwen3-Coder", "tasks": ["coding"], "modelType": "open-weight", "access": "configured" },
+  { "provider": "gemma", "model": "google/gemma-3-27b-it", "tasks": ["planning"], "modelType": "open-weight", "access": "configured" },
+  { "provider": "glm", "model": "GLM-Open-Checkpoint", "tasks": ["general"], "modelType": "open-weight", "access": "configured" },
+  { "provider": "internlm", "model": "InternLM-Open-Checkpoint", "tasks": ["visual"], "modelType": "open-weight", "access": "configured" }
 ]
 ```
 
-`tasks` accepts `coding`, `planning`, `video`, `visual`, `general`, or another task category inferred by the router. Exact task matches take priority over wildcard/default models. Models without an exact task match use a configured default/wildcard; if no wildcard is present, the first valid configured model is used for bootstrap/general fallback.
+Replace example model identifiers with the exact checkpoint names supported by the configured inference endpoint. The service must actually serve the model; listing a model does not download or host its weights.
 
-The `access` field is a configuration label, not proof of free usage. Provider quotas, account limits, licenses, and current model availability must be verified separately.
+`modelType` must be `open-weight` for compatible models to enter the active registry. `access` describes the inference service, not the model license. Avoid access values such as `free`, `free-tier`, `free-quota`, `trial`, `limited`, `rate-limited`, or `quota-limited`; these are filtered out. Open weights still require compute and may require a paid dedicated endpoint or self-hosted GPU.
 
-## Agent model assignments
+## Routing and assignments
 
-Set `AUTOPOLIS_AGENT_MODEL_ASSIGNMENTS` to a JSON object. An agent ID has highest priority, then a normalized role key, then task category:
+Task-specialized entries are preferred over wildcard/default models. An agent ID has highest assignment priority, then normalized role, then task category. Use `provider:model` to disambiguate identical model names. An assignment to a model that is not configured fails closed.
 
-```json
-{
-  "43": "qwen:Qwen/Qwen3-Coder",
-  "role:planner": "gemma:google/gemma-3-27b-it",
-  "video": "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b"
-}
-```
+## Leaderboard
 
-Use `provider:model` to disambiguate models with identical names from different providers. An assignment to an unconfigured model fails closed instead of silently changing models.
-
-## Leaderboard semantics
-
-Operations → Model Leaderboard groups real `agent_runs` by agent, provider, and model. It displays attempts, completed runs, successful/failed outcomes, completed-run success rate, and mean recorded duration. This is observed workload, not a controlled benchmark. Provider/model values come from the inference run record, not the configured preference.
-
-Independent verifier pass rate is intentionally shown as not tracked: the current run ledger does not store a separate verifier result. Do not interpret success rate as a verifier score.
+Operations → Model Leaderboard groups actual `agent_runs` by agent, provider, and model. It shows observed attempts, completed outcomes, completed-run success rate, and average recorded duration. It is not a controlled benchmark; independent verifier pass rate is not yet stored.
