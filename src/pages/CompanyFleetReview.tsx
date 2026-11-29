@@ -87,6 +87,7 @@ export default function CompanyFleetReviewPage() {
     }
   }, [user?.email]);
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- updates below occur only after the async API promise resolves.
   useEffect(() => {
     let cancelled = false;
     api('/api/company-fleet-review').then(data => {
