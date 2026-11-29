@@ -7,7 +7,7 @@ import { Spinner, ErrorBox, Empty, PageHead, StatusDot, Badge } from '../compone
 type Company = { id: number; name: string; building_slug?: string };
 type ModelLeaderboardItem = {
   agent_id: number; agent_name: string; role: string; provider: string; model: string;
-  attempts: number; succeeded: number; failed: number; success_rate: number | null;
+  attempts: number; completed_runs: number; succeeded: number; failed: number; success_rate: number | null;
   average_duration_seconds: number | null; verifier_pass_rate: number | null;
 };
 
@@ -141,14 +141,14 @@ export default function OperationsPage({ initialTab = 'overview' }: { initialTab
             <section className="mt-4 space-y-3">
               <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-3.5">
                 <h3 className="text-sm font-bold text-white">Agent × model performance</h3>
-                <p className="mt-1 text-xs text-slate-400">Actual provider/model recorded in agent_runs. Agent roles are from the agents table.</p>
+                <p className="mt-1 text-xs text-slate-400">Actual provider/model recorded in agent_runs. Agent roles are from the agents table; this is observed workload, not a controlled benchmark.</p>
                 {leaderboardNote && <p className="mt-1 text-[11px] text-amber-200">{leaderboardNote}</p>}
               </div>
               {leaderboardLoading ? <Spinner label="Loading model performance…" /> : leaderboard.length === 0 ? <Empty>No inference runs recorded yet. The leaderboard fills after agents execute tasks.</Empty> : leaderboard.map(item => (
                 <article key={item.agent_id + ':' + item.provider + ':' + item.model} className="rounded-2xl border border-white/10 bg-white/[0.03] p-3.5">
                   <div className="flex flex-wrap items-center gap-2"><p className="font-bold text-white">{item.agent_name}</p><span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] text-slate-300">{item.role}</span><span className="ml-auto text-xs font-bold text-amber-200">{item.success_rate == null ? '—' : item.success_rate + '%'} success</span></div>
                   <p className="mt-1 break-words text-xs text-slate-300">{item.provider} · {item.model}</p>
-                  <p className="mt-1 text-[11px] text-slate-500">{item.attempts} runs · {item.succeeded} succeeded · {item.failed} failed · avg {item.average_duration_seconds == null ? '—' : item.average_duration_seconds + 's'}</p>
+                  <p className="mt-1 text-[11px] text-slate-500">{item.attempts} attempts · {item.completed_runs} completed · {item.succeeded} succeeded · {item.failed} failed · avg {item.average_duration_seconds == null ? '—' : item.average_duration_seconds + 's'}</p>
                   <p className="mt-1 text-[10px] text-slate-500">Independent verifier pass rate: not tracked yet.</p>
                 </article>
               ))}
