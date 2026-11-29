@@ -206,9 +206,19 @@ export async function getMediaToolJobStatus({ task, profile, jobId, env = proces
     });
     if (error) throw error;
     if (!data) throw new Error('Media worker job was not found for this task/company');
+    const artifactRows = Array.isArray(data.artifacts) ? data.artifacts.slice(0, 20) : [];
+    const artifacts = await Promise.all(artifactRows.map(async artifact => {
+      const objectPath = String(artifact?.object_path || '');
+      if (!objectPath.startsWith('media-tool-jobs/' + id + '/') || !supabaseClient?.storage) {
+        return { ...artifact, download_url: null };
+      }
+      const { data: signed, error: signedError } = await db.storage.from('autopolis-media-tool-artifacts')
+        .createSignedUrl(objectPath, 3600);
+      return { ...artifact, download_url: signedError ? null : (signed?.signedUrl || null) };
+    }));
     return { ok: true, job_id: id, status: String(data.status || 'unknown'), result: data.result || null,
-      artifacts: Array.isArray(data.artifacts) ? data.artifacts.slice(0, 20) : [], receipt: data.receipt || null,
-      error: data.error || null, attempt_count: Number(data.attempt_count || 0) };
+      artifacts, receipt: data.receipt || null, error: data.error || null,
+      attempt_count: Number(data.attempt_count || 0) };
   }
   if (!/^[A-Za-z0-9_-]{1,160}$/.test(id)) throw new Error('Invalid media job_id');
   const config = requiredEnv(env);
