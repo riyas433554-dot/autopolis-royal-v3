@@ -58,3 +58,19 @@ test('has_work preflight reports queue state without claiming a job', async () =
   const res=response();await handler(request({action:'has_work'}),res);
   assert.equal(res.statusCode,200);assert.equal(res.body.has_work,true);assert.equal(called,1);
 });
+
+
+test('claim returns lease-scoped signed URLs for confirmed private input assets', async () => {
+  const jobId='00000000-0000-4000-8000-000000000091',lease='00000000-0000-4000-8000-000000000092';
+  const calls=[];
+  const storage={getBucket:async()=>({error:null}),from:bucket=>({createSignedUrl:async(path,ttl)=>{calls.push({bucket,path,ttl});return {data:{signedUrl:'https://private.example/input'},error:null};}})};
+  const client={storage,rpc:async(name)=> {
+    if(name==='claim_media_tool_job')return {data:{id:jobId,lease_token:lease},error:null};
+    if(name==='get_media_tool_task_assets_for_worker')return {data:[{asset_id:'00000000-0000-4000-8000-000000000093',object_path:'media-inputs/task-9/a/scene.blend',relative_path:'assets/a/scene.blend',size_bytes:100}],error:null};
+    return {data:null,error:null};
+  }};
+  const handler=createMediaToolWorkerHandler({supabaseClient:client,env:{MEDIA_TOOL_WORKER_TOKEN:'worker-secret'}});
+  const res=response();await handler(request({action:'claim'}),res);
+  assert.equal(res.statusCode,200);assert.equal(res.body.job.input_assets[0].signed_url,'https://private.example/input');
+  assert.deepEqual(calls,[{bucket:'autopolis-media-tool-inputs',path:'media-inputs/task-9/a/scene.blend',ttl:3600}]);
+});
