@@ -6,6 +6,7 @@ on:
       - "api/agent-run.js"
       - "api/agent-tools.js"
       - "api/media-tooling.js"
+      - "voice-studio-api/**"
       - "tests/media-tooling.test.js"
       - "supabase/migrations/20261129170000_company_artifact_bundle.sql"
       - "api/tasks.js"
@@ -32,6 +33,7 @@ on:
       - "api/agent-run.js"
       - "api/agent-tools.js"
       - "api/media-tooling.js"
+      - "voice-studio-api/**"
       - "tests/media-tooling.test.js"
       - "supabase/migrations/20261129170000_company_artifact_bundle.sql"
       - "api/tasks.js"
@@ -72,3 +74,6 @@ jobs:
       - run: pytest -q render-worker/tests
         env:
           PYTHONPATH: render-worker
+      - run: pytest -q voice-studio-api/test_sfx.py
+        env:
+          PYTHONPATH: voice-studio-api
