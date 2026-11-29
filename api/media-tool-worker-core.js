@@ -1,0 +1,87 @@
+import { normalizeArtifactPath } from './artifact-utils.js';
+
+const BUCKET = 'autopolis-media-tool-artifacts';
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const MIME = new Set(['application/octet-stream','application/json','image/png','image/jpeg','image/webp','video/mp4','audio/wav','audio/mpeg','text/plain','text/markdown']);
+
+function authorized(req, env) {
+  const token = String(env.MEDIA_TOOL_WORKER_TOKEN || '');
+  return Boolean(token && req.headers?.authorization === 'Bearer ' + token);
+}
+function validJobId(value) {
+  const id = String(value || '').trim();
+  return UUID.test(id) ? id : null;
+}
+function safeOutputPath(value) {
+  const path = normalizeArtifactPath(String(value || ''));
+  if (path.startsWith('source/') || path.startsWith('.')) throw new Error('Invalid output path');
+  return path;
+}
+async function ensureBucket(storage) {
+  const { error } = await storage.getBucket(BUCKET);
+  if (!error) return;
+  const { error: createError } = await storage.createBucket(BUCKET, { public: false, fileSizeLimit: '100MB' });
+  if (createError && !/already exists|duplicate/i.test(String(createError.message || createError))) throw createError;
+}
+export function createMediaToolWorkerHandler({ supabaseClient, env = process.env, logger = console } = {}) {
+  if (!supabaseClient || typeof supabaseClient.rpc !== 'function') throw new TypeError('supabaseClient with rpc() is required');
+  return async function handler(req, res) {
+    res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    if (req.method === 'OPTIONS') return res.status(204).end();
+    if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+    if (!authorized(req, env)) return res.status(401).json({ error: 'Worker token required' });
+    const action = String(req.body?.action || '');
+    try {
+      if (action === 'claim') {
+        const { data, error } = await supabaseClient.rpc('claim_media_tool_job', {
+          p_worker_id: String(req.body?.worker_id || 'github-actions').slice(0, 100),
+          p_lease_seconds: 1200,
+        });
+        if (error) throw error;
+        return res.status(200).json({ ok: true, job: data || null });
+      }
+      if (action === 'upload_url') {
+        const jobId = validJobId(req.body?.job_id), leaseToken = validJobId(req.body?.lease_token);
+        if (!jobId || !leaseToken) return res.status(400).json({ error: 'Valid job_id and lease_token are required' });
+        const path = safeOutputPath(req.body?.path), mime = String(req.body?.mime_type || 'application/octet-stream');
+        if (!MIME.has(mime)) return res.status(400).json({ error: 'Unsupported artifact MIME type' });
+        const { data: job, error: jobError } = await supabaseClient.rpc('get_media_tool_job_for_worker', { p_job_id: jobId, p_lease_token: leaseToken });
+        if (jobError) throw jobError;
+        if (!job) return res.status(409).json({ error: 'Job lease is expired or no longer owned by this worker' });
+        await ensureBucket(supabaseClient.storage);
+        const objectPath = 'media-tool-jobs/' + jobId + '/' + path;
+        const { data, error } = await supabaseClient.storage.from(BUCKET).createSignedUploadUrl(objectPath, { upsert: false });
+        if (error) throw error;
+        if (!data?.signedUrl) throw new Error('Storage did not return a signed upload URL');
+        return res.status(200).json({ ok: true, bucket: BUCKET, object_path: objectPath, signed_url: data.signedUrl, token: data.token || null });
+      }
+      if (action === 'complete') {
+        const jobId = validJobId(req.body?.job_id), leaseToken = validJobId(req.body?.lease_token);
+        if (!jobId || !leaseToken) return res.status(400).json({ error: 'Valid job_id and lease_token are required' });
+        const status = String(req.body?.status || '');
+        if (!['succeeded', 'failed'].includes(status)) return res.status(400).json({ error: 'status must be succeeded or failed' });
+        const artifacts = Array.isArray(req.body?.artifacts) ? req.body.artifacts.slice(0, 20) : [];
+        for (const item of artifacts) {
+          if (!item || typeof item.object_path !== 'string' || !item.object_path.startsWith('media-tool-jobs/' + jobId + '/') ||
+              !Number.isSafeInteger(Number(item.size_bytes)) || Number(item.size_bytes) < 0 || Number(item.size_bytes) > 100 * 1024 * 1024 ||
+              !/^[a-f0-9]{64}$/i.test(String(item.sha256 || ''))) return res.status(400).json({ error: 'Invalid or out-of-scope artifact receipt' });
+        }
+        const { data, error } = await supabaseClient.rpc('complete_media_tool_job', {
+          p_job_id: jobId, p_lease_token: leaseToken, p_status: status,
+          p_result: req.body?.result && typeof req.body.result === 'object' ? req.body.result : {},
+          p_artifacts: artifacts, p_receipt: req.body?.receipt && typeof req.body.receipt === 'object' ? req.body.receipt : {},
+          p_error: String(req.body?.error || '').slice(0, 1000),
+        });
+        if (error) throw error;
+        if (data !== true) return res.status(409).json({ error: 'Job lease lost; completion was not accepted' });
+        return res.status(200).json({ ok: true, status });
+      }
+      return res.status(400).json({ error: 'Unsupported worker action' });
+    } catch (error) {
+      logger.error('Media worker API failed:', String(error?.message || error).slice(0, 400));
+      return res.status(500).json({ error: 'Media worker operation failed' });
+    }
+  };
+}
+export { validJobId, safeOutputPath };
