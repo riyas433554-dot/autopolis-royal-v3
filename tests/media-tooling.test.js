@@ -167,3 +167,17 @@ test('GitHub media artifact links are signed only for the same job object prefix
   assert.equal(result.artifacts[1].download_url,null);
   assert.deepEqual(signedPaths,[{bucket:'autopolis-media-tool-artifacts',path:'media-tool-jobs/'+id+'/render.png',ttl:3600}]);
 });
+
+
+test('GitHub media queue dispatches a workflow immediately when a scoped Actions token is configured', async () => {
+  const task={id:52,company_id:14},profile={lifecycle_status:'company',company_id:14};
+  const env={MEDIA_TOOL_GITHUB_ACTIONS_ENABLED:'true',MEDIA_TOOL_WORKER_TOKEN:'worker-secret',MEDIA_WORKER_GITHUB_TOKEN:'actions-token',MEDIA_WORKER_GITHUB_REF:'main'};
+  let requestInfo;
+  const supabaseClient={rpc:async()=>({data:{job_id:'00000000-0000-4000-8000-000000000052',status:'queued'},error:null})};
+  const fetchImpl=async(url,options)=>{requestInfo={url,options};return {ok:true,status:204,text:async()=>''};};
+  const result=await dispatchMediaToolJob({task,profile,args:{action:'sfx_generate',request:'Generate notification SFX'},env,supabaseClient,fetchImpl});
+  assert.equal(result.status,'queued');assert.equal(result.dispatch_requested,true);
+  assert.equal(requestInfo.url,'https://api.github.com/repos/riyas433554-dot/autopolis-royal-v3/actions/workflows/ephemeral-media-worker.yml/dispatches');
+  assert.equal(requestInfo.options.method,'POST');
+  assert.deepEqual(JSON.parse(requestInfo.options.body),{ref:'main'});
+});
