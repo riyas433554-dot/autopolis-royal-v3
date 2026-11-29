@@ -4,6 +4,7 @@ import {
   dispatchMediaToolJob,
   getMediaToolchainStatus,
   getMediaToolJobStatus,
+  sanitizeMediaArtifactBundle,
   validateMediaToolRequest,
 } from '../api/media-tooling.js';
 
@@ -79,4 +80,14 @@ test('media job polling enforces task/company ownership and returns worker recei
     json: async () => ({ task_id: 9, company_id: 5, status: 'succeeded' }),
   });
   await assert.rejects(() => getMediaToolJobStatus({ task, profile, jobId: 'job_9', env, fetchImpl: wrongOwnerFetch }), /ownership mismatch/);
+});
+
+test('private source bundle is bounded and rejects secret paths', () => {
+  assert.deepEqual(sanitizeMediaArtifactBundle([{ path: 'project/main.gd', content: 'extends Node' }]), [
+    { path: 'project/main.gd', content: 'extends Node' },
+  ]);
+  assert.throws(() => sanitizeMediaArtifactBundle([{ path: '.env', content: 'TOKEN=x' }]), /reserved file/);
+  assert.throws(() => sanitizeMediaArtifactBundle([{ path: 'keys/signing.pem', content: 'secret' }]), /reserved file/);
+  assert.throws(() => sanitizeMediaArtifactBundle([{ path: 'large.txt', content: 'x'.repeat(100001) }]), /100 KB/);
+  assert.throws(() => sanitizeMediaArtifactBundle(Array.from({ length: 101 }, (_, i) => ({ path: 'a' + i + '.txt', content: '' }))), /100 files/);
 });
