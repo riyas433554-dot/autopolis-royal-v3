@@ -137,7 +137,7 @@ function mistakeValue(value) {
 
 function isOwner(req) {
   const token = process.env.AUTOPOLIS_LIFECYCLE_ADMIN_TOKEN;
-  return Boolean(token && req.headers?.authorization === `Bearer ${token}`);
+  return Boolean(req.ownerAuthenticated || (token && req.headers?.authorization === `Bearer ${token}`));
 }
 
 export default async function handler(req, res) {
