@@ -44,8 +44,8 @@ test('Academy worker treats evidence-backed level promotion as a successful pass
 });
 
 test('fleet SQL migration has balanced named DO-block delimiters and a transaction', () => {
-  assert.equal((fleetMigration.match(/do \\$fleet\\$/g) || []).length, 2);
-  assert.equal((fleetMigration.match(/end \\$fleet\\$;/g) || []).length, 2);
+  assert.equal((fleetMigration.match(/do \$fleet\$/g) || []).length, 2);
+  assert.equal((fleetMigration.match(/end \$fleet\$;/g) || []).length, 2);
   assert.match(fleetMigration, /^begin;/m);
-  assert.match(fleetMigration, /commit;\\s*$/);
+  assert.match(fleetMigration, /commit;\s*$/);
 });
