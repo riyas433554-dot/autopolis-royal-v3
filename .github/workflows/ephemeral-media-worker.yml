@@ -41,13 +41,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          docker run --rm --network none --memory 3g --cpus 1.5 \
+          docker run --rm --network none --memory 3g --cpus 1.5 --user "$(id -u):$(id -g)" \
             -v "$GITHUB_WORKSPACE/scripts/media-smoke/godot:/work/godot:rw" \
             autopolis-media-sandbox:local godot --headless --path /work/godot --editor --quit
-          docker run --rm --network none --memory 3g --cpus 1.5 \
+          docker run --rm --network none --memory 3g --cpus 1.5 --user "$(id -u):$(id -g)" \
             autopolis-media-sandbox:local blender --background --factory-startup \
             --python-expr "import bpy; bpy.ops.mesh.primitive_cube_add(); print('BLENDER_SANDBOX_PASS')"
-          docker run --rm --network none --memory 3g --cpus 1.5 \
+          docker run --rm --network none --memory 3g --cpus 1.5 --user "$(id -u):$(id -g)" \
             autopolis-media-sandbox:local ffmpeg -hide_banner -loglevel error -f lavfi \
             -i color=c=black:s=640x360:d=1 -c:v libx264 -pix_fmt yuv420p -f mp4 /tmp/sandbox-smoke.mp4
           echo "EPHEMERAL_MEDIA_SANDBOX_SMOKE_PASS"
