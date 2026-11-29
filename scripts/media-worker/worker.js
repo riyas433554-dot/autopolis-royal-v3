@@ -50,6 +50,25 @@ async function writeProject(job,root) {
     await mkdir(path.dirname(target),{recursive:true});await writeFile(target,content,{encoding:'utf8',mode:0o600});
   }
 }
+async function downloadInputAssets(job,root) {
+  const assets=Array.isArray(job.input_assets)?job.input_assets:[];
+  if(assets.length>10)throw new Error('Input asset count exceeds 10');
+  const projectPrefix=job.project_path?safePath(job.project_path)+'/':'';
+  let total=0;
+  for(const asset of assets) {
+    const rel=safePath(projectPrefix+safePath(asset.relative_path)),target=path.resolve(root,rel);
+    if(!target.startsWith(root+path.sep))throw new Error('Input asset path escaped workspace');
+    const size=Number(asset.size_bytes);
+    if(!Number.isSafeInteger(size)||size<1||size>50*1024*1024)throw new Error('Private input asset exceeds 50 MB limit');
+    total+=size;if(total>200*1024*1024)throw new Error('Private input assets exceed 200 MB total');
+    const url=String(asset.signed_url||'');if(!url.startsWith('https://'))throw new Error('Private input asset has no signed HTTPS URL');
+    const response=await fetch(url,{signal:AbortSignal.timeout(120000)});
+    if(!response.ok)throw new Error('Private input asset download failed HTTP '+response.status);
+    const bytes=Buffer.from(await response.arrayBuffer());
+    if(bytes.length!==size)throw new Error('Private input asset size mismatch for '+String(asset.file_name||'asset'));
+    await mkdir(path.dirname(target),{recursive:true});await writeFile(target,bytes,{mode:0o600});
+  }
+}
 async function docker(job,root,out,args,timeoutMs=600000) {
   const dockerArgs=['run','--rm','--network','none','--memory','3g','--cpus','1.5','--pids-limit','256',
     '--security-opt','no-new-privileges','--cap-drop','ALL','--read-only',
@@ -105,8 +124,19 @@ async function execute(job,root,out) {
     return {message:'Blender frame render completed',logs:(result.stdout+result.stderr).slice(-MAX_LOG)};
   }
   if(action==='ffmpeg_probe'||action==='ffmpeg_transcode') {
-    const candidates=await collectFiles(root),input=candidates.find(f=>!/\.(json|txt|gd|tscn|tres|md|cfg)$/i.test(f));
-    if(!input) throw new Error('FFmpeg action requires a media input file; the current task file bundle is text-only and capped at 500 KB');
+    const candidates=await collectFiles(root),mediaExts=new Set(['.mp4','.mov','.mkv','.webm','.wav','.mp3','.ogg','.flac','.aac','.m4a','.avi','.mpeg','.mpg']);
+    const requested=Array.isArray(job.input_paths)?job.input_paths:[];
+    let input=null;
+    for(const raw of requested) {
+      const rel=safePath(raw),projectPrefix=job.project_path?safePath(job.project_path)+'/':'';
+      for(const candidate of [path.resolve(root,projectPrefix+rel),path.resolve(root,rel)]) {
+        if(!candidate.startsWith(root+path.sep))continue;
+        try{if((await stat(candidate)).isFile()){input=candidate;break;}}catch{}
+      }
+      if(input)break;
+    }
+    if(!input)input=candidates.find(f=>mediaExts.has(path.extname(f).toLowerCase()));
+    if(!input) throw new Error('FFmpeg action requires a private uploaded media input asset; attach a video/audio file to the task and set its exact input_path');
     const rel='/work/'+path.relative(root,input).split(path.sep).join('/');
     if(action==='ffmpeg_probe') {
       const result=await docker(job,root,out,['ffprobe','-v','error','-show_streams','-show_format','-of','json',rel]);
@@ -146,7 +176,7 @@ async function processOne(workerIndex) {
   const base=await mkdtemp(path.join(tmpdir(),'autopolis-media-')),root=path.join(base,'work'),out=path.join(base,'out');
   await mkdir(root);await mkdir(out);
   let status='failed',result={},artifacts=[],error='';const start=Date.now();
-  try {await writeProject(job,root);result=await execute(job,root,out);artifacts=await uploadArtifacts(job,out);status='succeeded';}
+  try {await writeProject(job,root);await downloadInputAssets(job,root);result=await execute(job,root,out);artifacts=await uploadArtifacts(job,out);status='succeeded';}
   catch(e){error=String(e?.message||e).slice(0,1000);result={message:'Sandbox job failed',logs:error};}
   const receipt={runner:'github-actions-ephemeral',sandbox_image:IMAGE,action:job.action,elapsed_ms:Date.now()-start,
     sandbox_network:'disabled',container_memory_limit_bytes:3*1024*1024*1024,artifact_count:artifacts.length};
