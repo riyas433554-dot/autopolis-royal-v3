@@ -33,13 +33,13 @@ The current Render service deployments are reported live, but the queried recent
 
 | Toolchain | Existing evidence | Missing / not verified |
 |---|---|---|
-| Godot 4 | Agents can author Godot source/project files and instructions. | No Godot executable/export templates in deployed worker images; no headless import/test/export receipt. |
-| Blender | No Blender CLI/MCP execution path in the company tool schema or deployed worker Dockerfiles. | Blender binary, Python scene execution, render/export, output artifact and smoke-test receipt. |
-| FFmpeg / ffprobe | Installed by the live video-worker Dockerfile; video render pipeline invokes FFmpeg/ffprobe and CI tests its QC path. | Generic company-agent probe/transcode route is not connected to that worker; no live agent media-job smoke receipt. |
-| VFX / compositing | Existing video worker performs final FFmpeg compression/subtitles. | No general compositing graph or project-asset execution route exposed to company agents. |
-| CGI | Existing video pipeline is separate AI video generation, not scene-based CGI. | No Blender/Cycles/Eevee scene render path, camera/light/material pipeline, or CGI artifact receipt. |
-| SFX / audio | Branch adds a deterministic procedural WAV endpoint in Voice Studio (`/v1/audio/sfx`) with UI click, confirm, error, whoosh, impact, riser and ambient presets plus tests. | Not deployed and not connected to company-agent tool; no music generation, waveform/loudness QC or private artifact delivery. |
-| Voice / narration | Live separate Piper ONNX CPU Voice Studio service; existing video worker integrates a VoiceStudio API and has a public Kokoro fallback. | No direct company-agent voice tool or verified live TTS request/voice artifact in this audit. |
+| Godot 4 | CI runner Godot 4.4.1 headless project import + script/scene-tree smoke passed. | Godot/export templates not installed in deployed Render worker; company-agent job dispatch and export-template build remain unconnected. |
+| Blender | CI runner Blender 4.0.2 Eevee procedural cube scene rendered PNG successfully. | Blender not installed in deployed Render worker; full project/asset pipeline and company-agent job dispatch remain unconnected. |
+| FFmpeg / ffprobe | Installed by live video-worker Dockerfile; CI FFmpeg 6.1.1 composite + H.264 640×360 encode and ffprobe QC passed. | Generic company-agent probe/transcode route is not connected to the existing worker; no live agent media-job receipt. |
+| VFX / compositing | CI validated a basic FFmpeg drawbox compositing filter over a Blender render. | No full compositor graph, alpha/EXR, color-managed multi-layer shot pipeline or company-agent route. |
+| CGI | CI Blender Eevee smoke created camera/light/cube and rendered a PNG. | No deployed Blender scene pipeline for full CGI assets, animation, scene files or production render artifact delivery. |
+| SFX / audio | Branch procedural WAV endpoint; 9 unit tests passed and smoke workflow verified preset output. | Endpoint not deployed or exposed to company agents; no music generation, waveform/loudness QC or private artifact delivery. |
+| Voice / narration | Existing separate Piper ONNX CPU Voice Studio; CI downloaded `en_US-lessac-medium` and generated/validated a 102,444-byte WAV using Piper 1.8.0. | No direct company-agent voice tool or verified live request to the deployed Render service in this audit. |
 
 This branch adds a guarded company-only media worker adapter and tool schema. It supports capability discovery and asynchronous job submission only when `MEDIA_TOOL_WORKER_URL` and `MEDIA_TOOL_WORKER_TOKEN` point to a compatible generic worker. The existing live video worker is not that worker: its API is video-render-specific and does not implement the `/v1/media/*` contract. **No generic worker URL/capability response or real Godot/Blender/SFX/VFX/CGI run is verified.** The worker must advertise each feature before the agent may submit that action.
 
@@ -54,9 +54,9 @@ Required worker contract:
 
 ## Verified isolated CI smoke — 2026-11-29
 
-GitHub Actions workflow `.github/workflows/media-toolchain-smoke.yml` completed successfully on PR head `e44e364d99d7b86d294f5a3c33230ab5b670464b`.
+GitHub Actions workflow `.github/workflows/media-toolchain-smoke.yml` completed successfully on PR head `f3635b7e6ed660d776b6cada899ae83cb23ad102`.
 
-Run: https://github.com/riyas433554-dot/autopolis-royal-v3/actions/runs/46283874831
+Run: https://github.com/riyas433554-dot/autopolis-royal-v3/actions/runs/46284092122
 Artifact: https://github.com/riyas433554-dot/autopolis-royal-v3/actions/runs/46283874831/artifacts/15319790447
 
 Verified outputs:
