@@ -93,8 +93,9 @@ test('worker missing feature and non-HTTPS remote endpoint fail closed', async (
   const fetchImpl = async () => ({ ok: true, status: 200, json: async () => ({ features: ['ffmpeg'] }) });
   await assert.rejects(() => dispatchMediaToolJob({
     task, profile, fetchImpl,
+    projectFiles: [{ path: 'scene/main.py', content: 'import bpy' }],
     env: { MEDIA_TOOL_WORKER_URL: 'https://worker.example', MEDIA_TOOL_WORKER_TOKEN: 'x' },
-    args: { action: 'blender_render', request: 'render scene' },
+    args: { action: 'blender_render', request: 'render scene', project_path: 'scene' },
   }), /does not advertise/);
   await assert.rejects(() => getMediaToolchainStatus({
     env: { MEDIA_TOOL_WORKER_URL: 'http://remote.example', MEDIA_TOOL_WORKER_TOKEN: 'x' },
