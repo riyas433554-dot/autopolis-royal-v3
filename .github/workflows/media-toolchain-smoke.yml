@@ -25,7 +25,7 @@ jobs:
       - name: Install Blender, FFmpeg and probe tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends blender ffmpeg unzip
+          sudo apt-get install -y --no-install-recommends blender ffmpeg unzip libegl1 libgl1 libxkbcommon0 libxrender1 libxi6 libxfixes3 libxext6 libx11-6 libsm6 libice6
           blender --version | head -n 2
           ffmpeg -version | head -n 1
           ffprobe -version | head -n 1
