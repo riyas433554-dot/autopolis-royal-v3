@@ -158,9 +158,11 @@ const server = createServer(async (req, res) => {
 });
 
 const taskRunnerToken = process.env.AUTOPOLIS_LIFECYCLE_ADMIN_TOKEN || '';
+const configuredTaskConcurrency = Number.parseInt(process.env.AUTOPOLIS_TASK_CONCURRENCY || '2', 10);
 const taskRunner = taskRunnerToken ? createTaskRunner({
   baseUrl: 'http://127.0.0.1:' + PORT,
   token: taskRunnerToken,
+  concurrency: Number.isFinite(configuredTaskConcurrency) ? configuredTaskConcurrency : 2,
 }) : null;
 
 server.listen(PORT, '0.0.0.0', () => {
