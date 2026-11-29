@@ -1,0 +1,184 @@
+{
+  "schema_version": "1.0",
+  "studio_key": "animation",
+  "title": "Animation Studio",
+  "building_slugs": [
+    "animation-anime",
+    "animation-cartoon",
+    "animation-movie",
+    "vfx-editing-co"
+  ],
+  "purpose": "Original anime, cartoon and animated-film production with original character designs and licensed/CC0 assets.",
+  "workflow": [
+    "originality_and_rights_gate",
+    "script",
+    "storyboards",
+    "animatic",
+    "animation",
+    "voice_and_composite",
+    "qc"
+  ],
+  "roles": [
+    {
+      "role_key": "animation_director",
+      "building_slug": "animation-anime",
+      "tool_tier": 1,
+      "inputs": [
+        "brief",
+        "original character bible"
+      ],
+      "outputs": [
+        "episode/sequence plan",
+        "direction notes"
+      ],
+      "acceptance_criteria": [
+        "original IP documented",
+        "story beats and runtime aligned"
+      ],
+      "score_weights": {
+        "story": 35,
+        "coherence": 30,
+        "originality": 20,
+        "compliance": 15
+      }
+    },
+    {
+      "role_key": "storyboard_artist",
+      "building_slug": "animation-anime",
+      "tool_tier": 2,
+      "inputs": [
+        "script",
+        "character bible"
+      ],
+      "outputs": [
+        "storyboard frames",
+        "shot timing"
+      ],
+      "acceptance_criteria": [
+        "every scene covered",
+        "no trace/copy of protected reference frames"
+      ],
+      "score_weights": {
+        "storytelling": 35,
+        "readability": 25,
+        "coverage": 25,
+        "originality": 15
+      }
+    },
+    {
+      "role_key": "cartoon_timing_artist",
+      "building_slug": "animation-cartoon",
+      "tool_tier": 2,
+      "inputs": [
+        "boards",
+        "dialogue timing"
+      ],
+      "outputs": [
+        "timing charts",
+        "gag beats"
+      ],
+      "acceptance_criteria": [
+        "timing supports intended comedy",
+        "no copied character identity"
+      ],
+      "score_weights": {
+        "timing": 35,
+        "clarity": 25,
+        "originality": 25,
+        "technical": 15
+      }
+    },
+    {
+      "role_key": "feature_layout_artist",
+      "building_slug": "animation-movie",
+      "tool_tier": 2,
+      "inputs": [
+        "animatic",
+        "scene design"
+      ],
+      "outputs": [
+        "layout",
+        "camera blocking"
+      ],
+      "acceptance_criteria": [
+        "screen direction consistent",
+        "shot scale and camera continuity"
+      ],
+      "score_weights": {
+        "continuity": 35,
+        "composition": 30,
+        "coverage": 20,
+        "feasibility": 15
+      }
+    },
+    {
+      "role_key": "character_animator",
+      "building_slug": "animation-anime",
+      "tool_tier": 2,
+      "inputs": [
+        "approved model sheet",
+        "key poses"
+      ],
+      "outputs": [
+        "animation pass",
+        "motion notes"
+      ],
+      "acceptance_criteria": [
+        "motion follows approved original model",
+        "no unauthorized likeness"
+      ],
+      "score_weights": {
+        "motion_quality": 35,
+        "character_consistency": 30,
+        "acting": 20,
+        "technical": 15
+      }
+    },
+    {
+      "role_key": "animation_compositor",
+      "building_slug": "vfx-editing-co",
+      "tool_tier": 2,
+      "inputs": [
+        "render layers",
+        "color script"
+      ],
+      "outputs": [
+        "composited shots",
+        "QC notes"
+      ],
+      "acceptance_criteria": [
+        "layer edges clean",
+        "color continuity",
+        "assets licensed"
+      ],
+      "score_weights": {
+        "integration": 35,
+        "color": 25,
+        "cleanliness": 25,
+        "rights": 15
+      }
+    },
+    {
+      "role_key": "compliance_reviewer",
+      "building_slug": "operations-tower",
+      "tool_tier": 1,
+      "inputs": [
+        "character bible",
+        "asset manifest",
+        "voice consent"
+      ],
+      "outputs": [
+        "pass_or_block report"
+      ],
+      "acceptance_criteria": [
+        "no copyrighted/branded characters without rights",
+        "no impersonation or unauthorized likeness"
+      ],
+      "score_weights": {
+        "risk_detection": 50,
+        "evidence_quality": 30,
+        "remediation_clarity": 20
+      }
+    }
+  ]
+}

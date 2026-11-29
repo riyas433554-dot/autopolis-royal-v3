@@ -1,0 +1,223 @@
+{
+  "schema_version": "1.0",
+  "mapping_status": "proposed_static_mapping",
+  "building_slug_is_stable_id": true,
+  "roles": [
+    {
+      "studio_key": "realism",
+      "role_key": "realism_director",
+      "building_slug": "media-studio",
+      "tool_tier": 1,
+      "existing_building": true,
+      "display_binding": "existing building slug; no 3D label/geometry edits"
+    },
+    {
+      "studio_key": "realism",
+      "role_key": "realism_scriptwriter",
+      "building_slug": "media-studio",
+      "tool_tier": 1,
+      "existing_building": true,
+      "display_binding": "existing building slug; no 3D label/geometry edits"
+    },
+    {
+      "studio_key": "realism",
+      "role_key": "cinematography_planner",
+      "building_slug": "media-studio",
+      "tool_tier": 2,
+      "existing_building": true,
+      "display_binding": "existing building slug; no 3D label/geometry edits"
+    },
+    {
+      "studio_key": "realism",
+      "role_key": "shortform_editor",
+      "building_slug": "creator-hub",
+      "tool_tier": 2,
+      "existing_building": true,
+      "display_binding": "existing building slug; no 3D label/geometry edits"
+    },
+    {
+      "studio_key": "realism",
+      "role_key": "sound_designer",
+      "building_slug": "vfx-editing-co",
+      "tool_tier": 2,
+      "existing_building": true,
+      "display_binding": "existing building slug; no 3D label/geometry edits"
+    },
+    {
+      "studio_key": "realism",
+      "role_key": "compliance_reviewer",
+      "building_slug": "operations-tower",
+      "tool_tier": 1,
+      "existing_building": true,
+      "display_binding": "existing building slug; no 3D label/geometry edits"
+    },
+    {
+      "studio_key": "animation",
+      "role_key": "animation_director",
+      "building_slug": "animation-anime",
+      "tool_tier": 1,
+      "existing_building": true,
+      "display_binding": "existing building slug; no 3D label/geometry edits"
+    },
+    {
+      "studio_key": "animation",
+      "role_key": "storyboard_artist",
+      "building_slug": "animation-anime",
+      "tool_tier": 2,
+      "existing_building": true,
+      "display_binding": "existing building slug; no 3D label/geometry edits"
+    },
+    {
+      "studio_key": "animation",
+      "role_key": "cartoon_timing_artist",
+      "building_slug": "animation-cartoon",
+      "tool_tier": 2,
+      "existing_building": true,
+      "display_binding": "existing building slug; no 3D label/geometry edits"
+    },
+    {
+      "studio_key": "animation",
+      "role_key": "feature_layout_artist",
+      "building_slug": "animation-movie",
+      "tool_tier": 2,
+      "existing_building": true,
+      "display_binding": "existing building slug; no 3D label/geometry edits"
+    },
+    {
+      "studio_key": "animation",
+      "role_key": "character_animator",
+      "building_slug": "animation-anime",
+      "tool_tier": 2,
+      "existing_building": true,
+      "display_binding": "existing building slug; no 3D label/geometry edits"
+    },
+    {
+      "studio_key": "animation",
+      "role_key": "animation_compositor",
+      "building_slug": "vfx-editing-co",
+      "tool_tier": 2,
+      "existing_building": true,
+      "display_binding": "existing building slug; no 3D label/geometry edits"
+    },
+    {
+      "studio_key": "animation",
+      "role_key": "compliance_reviewer",
+      "building_slug": "operations-tower",
+      "tool_tier": 1,
+      "existing_building": true,
+      "display_binding": "existing building slug; no 3D label/geometry edits"
+    },
+    {
+      "studio_key": "vfx",
+      "role_key": "vfx_supervisor",
+      "building_slug": "vfx-editing-co",
+      "tool_tier": 1,
+      "existing_building": true,
+      "display_binding": "existing building slug; no 3D label/geometry edits"
+    },
+    {
+      "studio_key": "vfx",
+      "role_key": "matchmove_artist",
+      "building_slug": "vfx-editing-co",
+      "tool_tier": 2,
+      "existing_building": true,
+      "display_binding": "existing building slug; no 3D label/geometry edits"
+    },
+    {
+      "studio_key": "vfx",
+      "role_key": "roto_artist",
+      "building_slug": "vfx-editing-co",
+      "tool_tier": 2,
+      "existing_building": true,
+      "display_binding": "existing building slug; no 3D label/geometry edits"
+    },
+    {
+      "studio_key": "vfx",
+      "role_key": "compositor",
+      "building_slug": "vfx-editing-co",
+      "tool_tier": 2,
+      "existing_building": true,
+      "display_binding": "existing building slug; no 3D label/geometry edits"
+    },
+    {
+      "studio_key": "vfx",
+      "role_key": "portal_matchcut_artist",
+      "building_slug": "media-studio",
+      "tool_tier": 2,
+      "existing_building": true,
+      "display_binding": "existing building slug; no 3D label/geometry edits"
+    },
+    {
+      "studio_key": "vfx",
+      "role_key": "ar_tracking_artist",
+      "building_slug": "creator-hub",
+      "tool_tier": 3,
+      "existing_building": true,
+      "display_binding": "existing building slug; no 3D label/geometry edits"
+    },
+    {
+      "studio_key": "vfx",
+      "role_key": "compliance_reviewer",
+      "building_slug": "operations-tower",
+      "tool_tier": 1,
+      "existing_building": true,
+      "display_binding": "existing building slug; no 3D label/geometry edits"
+    },
+    {
+      "studio_key": "game_publisher",
+      "role_key": "game_director",
+      "building_slug": "innovation-garage",
+      "tool_tier": 1,
+      "existing_building": true,
+      "display_binding": "existing building slug; no 3D label/geometry edits"
+    },
+    {
+      "studio_key": "game_publisher",
+      "role_key": "gameplay_designer",
+      "building_slug": "innovation-garage",
+      "tool_tier": 1,
+      "existing_building": true,
+      "display_binding": "existing building slug; no 3D label/geometry edits"
+    },
+    {
+      "studio_key": "game_publisher",
+      "role_key": "godot_engineer",
+      "building_slug": "game-studio-b",
+      "tool_tier": 2,
+      "existing_building": true,
+      "display_binding": "existing building slug; no 3D label/geometry edits"
+    },
+    {
+      "studio_key": "game_publisher",
+      "role_key": "game_feel_tester",
+      "building_slug": "game-center",
+      "tool_tier": 2,
+      "existing_building": true,
+      "display_binding": "existing building slug; no 3D label/geometry edits"
+    },
+    {
+      "studio_key": "game_publisher",
+      "role_key": "qa_release_engineer",
+      "building_slug": "game-studio-b",
+      "tool_tier": 2,
+      "existing_building": true,
+      "display_binding": "existing building slug; no 3D label/geometry edits"
+    },
+    {
+      "studio_key": "game_publisher",
+      "role_key": "store_listing_editor",
+      "building_slug": "social-nexus",
+      "tool_tier": 1,
+      "existing_building": true,
+      "display_binding": "existing building slug; no 3D label/geometry edits"
+    },
+    {
+      "studio_key": "game_publisher",
+      "role_key": "publishing_compliance_reviewer",
+      "building_slug": "operations-tower",
+      "tool_tier": 1,
+      "existing_building": true,
+      "display_binding": "existing building slug; no 3D label/geometry edits"
+    }
+  ]
+}

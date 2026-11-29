@@ -1,0 +1,116 @@
+{
+  "schema_version": "1.0",
+  "notice": "Not legal advice. Human review needed before release or collection of personal data.",
+  "controls": [
+    {
+      "id": "DPDP-AGE-CONSENT",
+      "area": "DPDP / age and consent",
+      "requirement": "Collect only necessary personal data; age-gate where required; record clear purpose-specific consent and withdrawal.",
+      "evidence": [
+        "consent version",
+        "timestamp",
+        "purpose",
+        "withdrawal path"
+      ],
+      "block_if_missing": true
+    },
+    {
+      "id": "GDPR-DATA-MINIMIZATION",
+      "area": "GDPR / privacy",
+      "requirement": "Document lawful basis, data minimization, retention, deletion, access and processor review where applicable.",
+      "evidence": [
+        "data map",
+        "retention schedule",
+        "processor list"
+      ],
+      "block_if_missing": true
+    },
+    {
+      "id": "FONTS-SELF-HOST",
+      "area": "Fonts and web assets",
+      "requirement": "Prefer self-hosted fonts; record font license and source. Do not load third-party fonts without privacy and license review.",
+      "evidence": [
+        "font file hash",
+        "license URL",
+        "license checked date"
+      ],
+      "block_if_missing": true
+    },
+    {
+      "id": "CIPA-REPLAY-CHAT",
+      "area": "Replay and chat consent",
+      "requirement": "Do not record/replay chat or session content without required notice and consent; provide opt-out/delete path.",
+      "evidence": [
+        "notice text",
+        "consent record",
+        "retention/delete control"
+      ],
+      "block_if_missing": true
+    },
+    {
+      "id": "CAN-SPAM-UNSUBSCRIBE",
+      "area": "Email marketing",
+      "requirement": "Marketing email requires accurate sender/subject, postal/contact details as applicable, and a working unsubscribe mechanism.",
+      "evidence": [
+        "unsubscribe URL test",
+        "sender identity",
+        "suppression record"
+      ],
+      "block_if_missing": true
+    },
+    {
+      "id": "AI-DISCLOSURE",
+      "area": "AI-generated media",
+      "requirement": "Disclose AI-generated or materially AI-altered content where required and in the project brief/platform metadata.",
+      "evidence": [
+        "disclosure text",
+        "placement check"
+      ],
+      "block_if_missing": true
+    },
+    {
+      "id": "ASSET-LICENSE-METADATA",
+      "area": "Media and code assets",
+      "requirement": "Use CC0, public-domain, owner-created or properly licensed assets; store provenance, license, attribution and checked date.",
+      "evidence": [
+        "asset manifest",
+        "license URL",
+        "sha256",
+        "attribution"
+      ],
+      "block_if_missing": true
+    },
+    {
+      "id": "NO-LIKENESS-DEEPFAKE",
+      "area": "Identity safety",
+      "requirement": "No non-consensual likeness, deepfake, voice clone or impersonation; require documented permission for identifiable real people.",
+      "evidence": [
+        "consent/permission record",
+        "identity review"
+      ],
+      "block_if_missing": true
+    },
+    {
+      "id": "NO-COPYRIGHTED-CHARACTERS",
+      "area": "Originality",
+      "requirement": "Do not generate or reproduce copyrighted/branded characters or logos without documented rights; reference study must remain abstract.",
+      "evidence": [
+        "originality review",
+        "asset provenance"
+      ],
+      "block_if_missing": true
+    },
+    {
+      "id": "HUMAN-RELEASE-GATE",
+      "area": "Publishing",
+      "requirement": "A human reviewer must approve final legal/privacy/rights checklist before public release.",
+      "evidence": [
+        "reviewer",
+        "decision",
+        "timestamp",
+        "artifact hash"
+      ],
+      "block_if_missing": true
+    }
+  ]
+}
