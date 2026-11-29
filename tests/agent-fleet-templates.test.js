@@ -51,7 +51,7 @@ test('fleet replacement is constrained to the same company or city-staff pool', 
 test('lifecycle sync maintains global active capacity and trained reserve mapping', () => {
   assert.match(migration, /v_active_limit := greatest\(1, v_target - ceil\(v_target \* v_reserve_percent \/ 100\.0\)/);
   assert.match(migration, /new\.lifecycle_status in \('city_staff', 'company'\)/);
-  assert.match(migration, /new\.lifecycle_status = 'graduated'/);
+  assert.match(migration, /when p\.lifecycle_status = 'graduated' then 'reserve'/);
   assert.match(migration, /after insert or update of lifecycle_status, role_template_id, assigned_building_slug/i);
 });
 
