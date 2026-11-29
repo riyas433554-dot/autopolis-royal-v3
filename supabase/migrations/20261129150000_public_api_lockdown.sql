@@ -56,9 +56,9 @@ grant all privileges on all tables in schema public to service_role;
 grant all privileges on all sequences in schema public to service_role;
 grant execute on all functions in schema public to service_role;
 
--- Prevent new objects from silently reopening client access. Global defaults
--- can override a schema-only revoke, so revoke them first, then re-grant the
--- server role only within public.
+-- Prevent new objects from silently reopening client access. PostgreSQL's
+-- built-in global function EXECUTE default is revoked; schema-specific grants
+-- are then narrowed for each object creator.
 alter default privileges revoke execute on functions from public;
 
 alter default privileges in schema public
@@ -83,7 +83,7 @@ alter default privileges for role supabase_admin in schema public
 alter default privileges for role supabase_admin in schema public
   revoke all on sequences from anon, authenticated;
 alter default privileges for role supabase_admin in schema public
-  revoke execute on functions from anon, authenticated;
+  revoke execute on functions from public, anon, authenticated;
 alter default privileges for role supabase_admin in schema public
   grant all on tables to service_role;
 alter default privileges for role supabase_admin in schema public
