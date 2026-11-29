@@ -34,7 +34,7 @@ async function parseJsonBody(req) {
 const handlers = {};
 const handlerFiles = [
   'activity', 'agents', 'agent-run', 'awards', 'bookmarks', 'bootstrap', 'buildings',
-  'clients', 'comments', 'companies', 'company-fleet-review', 'connected', 'deliverable-files', 'download-deliverable', 'dispatch', 'eccimport', 'lifecycle', 'media-tool-worker', 'members',
+  'clients', 'comments', 'companies', 'company-fleet-review', 'connected', 'deliverable-files', 'download-deliverable', 'dispatch', 'eccimport', 'lifecycle', 'media-tool-input', 'media-tool-worker', 'members',
   'messages', 'model-leaderboard', 'notifications', 'outputs', 'oauth', 'posts', 'profiles', 'resources',
   'reviews', 'scheduled', 'tasks', 'treasury', 'youtube-publish', 'video-render-callback', 'video-render-publish', 'video-render-retry', 'video-render-storage', 'execution-report',
 ];
