@@ -33,7 +33,9 @@ Evidence is never inferred from a planned command. Empty references, unavailable
 - Step 4 private callback E2E: run #501 — PASS with environment stripped (`SUPABASE_*`, `HERMES_*`, `VIDEO_RENDERER_*`, `AUTOPOLIS_*`, `NEXT_PUBLIC_SUPABASE_URL`). Output: `8 tests, 8 pass, 0 fail`. Includes auth-before-DB, task/provider/marker binding, wrong task/provider, missing marker, invalid hash/size, unsafe media host, QC failure, replay/idempotency and no-publish private path.
 - Node suite: Build Verify #352 — `59 tests, 59 pass, 0 fail`.
 - Render-worker suite: Video render worker tests run #268 (`46222885578`) — PASS; `80 passed, 1 skipped`.
-- **Actual MP4 ffprobe/contact-sheet test skipped** because ffmpeg/ffprobe were not preinstalled on the runner. No installation was attempted. Thus synthetic MP4 evidence is still NOT RUN.
+- **GitHub actual-MP4 test skipped** because ffmpeg/ffprobe were not preinstalled on the runner. No installation was attempted there.
+- A separate sandbox smoke proof used preinstalled `/usr/bin/ffmpeg` + `/usr/bin/ffprobe` on a generated synthetic MP4 (not a user reference): `SYNTHETIC_MP4_FFPROBE_PASS=1`, duration 1.200s, MPEG-4 320x180 @24/1, AAC audio, SHA-256 `c9d040541d08a5be6839bc8ce4f2cc072bd19da72eaf5bedabe8bd275b42200e`, contact sheet 5,621 bytes, scene-cut count 0. Exact commands/output are in the attached proof log `autopolis_step4_mp4_proof.txt`.
+- This proves the ffprobe/ffmpeg command path on a synthetic fixture only; it is not a production render or proof for the 13-reference set.
 - The requested 13-reference set is not identified. Library inventory found four video files, but none is verified as the complete rights-cleared set; no substitutes were analyzed.
 - Tier-1 gdtoolkit fixture remains NOT RUN; no gdtoolkit install or invocation was performed.
 - Proposal registry SQL remains under `supabase/proposals/`; it was not applied. No merge, deploy, production DB mutation, or `main` change.
