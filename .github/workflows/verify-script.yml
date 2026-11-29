@@ -1,5 +1,17 @@
 name: Verify Script
 on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - scripts/verify.sh
+      - .github/workflows/verify-script.yml
+      - package.json
+      - package-lock.json
+      - tsconfig*.json
+      - src/**
+      - api/**
+      - tests/**
   push:
     branches:
       - feat/autopolis-studio-implementation-order
