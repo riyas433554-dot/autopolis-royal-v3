@@ -22,12 +22,13 @@ This is a repository/production-data audit, not a claim that a workstation or re
 | SFX / audio | Agents can write audio briefs/scripts only. | No verified synthesis/DSP tool, audio export, waveform/loudness QC, or playback artifact. |
 | Voice / narration | Existing video renderer extracts narration text from deliverables. | No verified TTS engine/provider, voice selection, generated audio artifact, pronunciation/coverage QC. |
 
-This branch adds a guarded company-only media worker adapter and tool schema. It supports capability discovery and asynchronous job submission only when `MEDIA_TOOL_WORKER_URL` and `MEDIA_TOOL_WORKER_TOKEN` point to a compatible worker. **No worker URL/token was configured or verified in this branch, and no real render/build is claimed.** The worker must advertise each feature before the agent may submit that action.
+This branch adds a guarded company-only media worker adapter, private source bundle transfer, result polling and tool schema. It supports capability discovery and asynchronous job submission only when `MEDIA_TOOL_WORKER_URL` and `MEDIA_TOOL_WORKER_TOKEN` point to a compatible worker. **No worker URL/token was configured or verified in this branch, and no real render/build is claimed.** The worker must advertise each feature before the agent may submit that action.
 
 Required worker contract:
 - `GET /v1/capabilities` with bearer auth returns `{ worker, features: string[], versions: object }`.
 - `POST /v1/jobs` with bearer auth accepts task/company ID, a fixed action, safe relative project/input paths, and a bounded request; returns `{ job_id, status }`.
 - `GET /v1/jobs/{job_id}` with bearer auth returns the original `task_id` and `company_id`, terminal/nonterminal status, result, artifacts, and receipt. The API verifies task/company ownership before returning outputs.
+- API reads the task's private source files through the branch-only service-role RPC `read_company_artifact_files_for_media_worker`, sanitizes paths/reserved files, and sends a bounded text bundle (≤100 files, ≤5 MB; each ≤100 KB) with the job. The migration is not applied in production.
 - Worker must use fixed executable adapters, not arbitrary shell/command strings; isolate jobs, limit CPU/GPU/time/disk, reject path traversal, and keep company artifacts private.
 - A job submission is not completion. Worker must provide status/result polling and an artifact receipt with hashes, tool versions, exit code, logs, and QC. Company agents now have a scoped polling tool, but worker-side result polling is not configured or verified. Until that is implemented and connected, tool status remains not configured/unavailable.
 
@@ -109,3 +110,8 @@ Use a separate, isolated media worker rather than putting large binaries in the 
 - **CGI/VFX:** Blender for scene/asset creation and render passes, FFmpeg for assembly/audio/mux, with explicit alpha/color-space handling and per-shot QC. Do not claim cinematic quality from a successful CLI render alone; quality needs reference-based review.
 
 These are recommended building blocks, not evidence they are installed or enabled in production. Feature flags must remain absent until each worker smoke test passes.
+
+
+## Private artifact bundle migration
+
+The branch adds `20261129173000_company_artifact_files_read_for_media_worker.sql`. It exposes a service-role-only reader over `autopolis_private.company_deliverable_files` so the company agent API can send its own task's private source files to the isolated worker. This migration has not been applied to production. It must be reviewed and applied only with explicit production migration approval; without it, media dispatch fails closed rather than running against missing source.
