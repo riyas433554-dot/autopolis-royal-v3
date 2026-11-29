@@ -8,10 +8,12 @@ declare
   v_done boolean;
   v_company jsonb;
 begin
+  if public.has_pending_media_tool_jobs() then raise exception 'Preflight should be empty before queue insert'; end if;
   insert into public.tasks(company_id,status) values (1,'queued') returning id into v_task;
   select public.create_media_tool_job(v_task,1,'sfx_generate','audio','test SFX','',array[]::text[],
     '[{"path":"notes.txt","content":"private test source"}]'::jsonb) into v_job;
   v_id := (v_job->>'job_id')::uuid;
+  if not public.has_pending_media_tool_jobs() then raise exception 'Preflight did not detect queued media job'; end if;
   select public.claim_media_tool_job('test-worker',1200) into v_job;
   if (v_job->>'id')::uuid <> v_id or v_job->>'status' <> 'running' then
     raise exception 'Queue claim did not return the created job';
@@ -26,6 +28,7 @@ begin
   if not v_done then raise exception 'Lease-owned completion was rejected'; end if;
   select public.get_media_tool_job_for_company(v_id,v_task,1) into v_company;
   if v_company->>'status' <> 'succeeded' then raise exception 'Company job status not visible to owning task'; end if;
+  if public.has_pending_media_tool_jobs() then raise exception 'Preflight should be empty after job completion'; end if;
   if public.get_media_tool_job_for_company(v_id,v_task,2) is not null then
     raise exception 'Job status leaked to another company';
   end if;
