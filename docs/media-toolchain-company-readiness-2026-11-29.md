@@ -18,7 +18,7 @@ Read-only Render inspection of the user's confirmed workspace `Rykon x's workspa
 - `autopolis-voice-studio` (`srv-dc4sd4u1egvs739ldsc0`): Docker web service, free plan, auto-deploy off, live deployment commit `e582bb10f056ed6cd17329e7f5a087404fe7d743`. Its API implements Piper ONNX CPU speech synthesis and the image downloads `en_US-lessac-medium`. No SFX/music-generation endpoint exists in this service.
 - `autopolis-royal-v3` remains on its production `main` service; PR #39 and its generic media adapter are not deployed.
 
-The current Render service deployments are reported live, but the queried recent service logs and metrics were empty and the public health endpoints were not reachable through the web inspection path. Therefore I can verify deployed configuration/code, not a successful live TTS request or FFmpeg smoke render. The deployed worker Dockerfiles contain no Godot or Blender installation. The new branch adapter is not connected to either existing service because their APIs differ.
+Render service inspection and log retrieval now provide additional live evidence (2026-11-29): Voice Studio's live deployment is commit `e582bb10f056ed6cd17329e7f5a087404fe7d743`; Render logs recorded several `POST /v1/audio/speech` requests with HTTP 200. The same logs recorded `POST /v1/audio/transcriptions` HTTP 404 because this deployed service exposes TTS but no ASR endpoint. Render events recorded two OOM kills at the free service's `512Mi` memory limit (2026-11-27 18:31:32Z and 19:06:24Z), followed by `server_available` events. Thus live TTS has successful request evidence but service memory stability is not established; current health endpoints were not reachable through the web inspection path. The video worker's live deployment is commit `1a150b6c62aa91cf1fc8f9f9a221af24d95dec8f` and remains video-render-only. The deployed worker Dockerfiles contain no Godot or Blender installation. The new branch adapter is not connected to either existing service because their APIs differ.
 
 ## Free-hosting fit and safe install decision
 
@@ -152,3 +152,11 @@ Live database snapshot: canonical companies 1–37; 1–17 have 19 tasks total, 
 - No Render environment variables or service configuration changed.
 - No company readiness status was changed.
 - No claim that Godot/Blender/FFmpeg/audio/voice binaries ran successfully.
+
+
+## Render runtime follow-up and caption fallback — 2026-11-29
+
+- Voice Studio live logs: TTS endpoint returned HTTP 200; standard ASR requests returned HTTP 404. The branch render worker now falls back to approximate SRT timing generated from the exact narration script when ASR fails or returns no captions. The callback QC receipt records `caption_source=script_fallback` and preserves `caption_error`; it does not label the generated timings as an ASR transcript. This code is branch-only and not deployed.
+- The fallback is deterministic and word-count timed, not speech-aligned. It improves caption availability but is not a substitute for a real ASR service; production subtitle timing still needs a verified ASR provider or a proper forced-alignment pipeline.
+- Render workspace configuration confirms voice and video services are on Free plans, auto-deploy is off, and the video worker follows `feat/autopolis-studio-implementation-order`. No Render settings, environment variables, service code or deployments were changed during this check.
+- Caption fallback tests were first observed failing because `_script_captions` and `_caption_with_fallback` did not exist; the implementation was then added. Latest branch HEAD `f2ca6b7ede51ff702f515f2862b81f24c5010081` passed Autopolis CI run `46286913394`, video worker tests + disposable PostgreSQL migration run `46286917133`, and media toolchain smoke run `46286917124`.
