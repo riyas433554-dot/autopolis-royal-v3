@@ -25,7 +25,7 @@ jobs:
       - name: Install Blender, FFmpeg and probe tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends blender ffmpeg ffprobe unzip
+          sudo apt-get install -y --no-install-recommends blender ffmpeg unzip
           blender --version | head -n 2
           ffmpeg -version | head -n 1
           ffprobe -version | head -n 1
@@ -69,11 +69,15 @@ jobs:
           jq -e '.streams[0].codec_name == "h264" and .streams[0].width == 640 and .streams[0].height == 360' "$RUNNER_TEMP/ffprobe-receipt.json"
           cat "$RUNNER_TEMP/ffprobe-receipt.json"
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
       - name: Generate deterministic SFX and run SFX tests
         env:
           PYTHONPATH: voice-studio-api
         run: |
-          python -m pip install --disable-pip-version-check -r voice-studio-api/requirements.txt
+          python -m pip install --disable-pip-version-check fastapi pytest
           pytest -q voice-studio-api/test_sfx.py
 
       - name: Upload smoke outputs and receipts
