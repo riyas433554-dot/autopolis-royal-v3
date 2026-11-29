@@ -8,7 +8,8 @@ export function createTaskRunner({
 }) {
   if (!baseUrl) throw new Error('Task runner baseUrl is required');
   if (!token) throw new Error('Task runner owner token is required');
-  const workerCount = Math.max(1, Math.min(4, Math.floor(Number(concurrency) || 1)));
+  // Keep concurrency bounded: agent count is a roster size, not a provider quota.
+  const workerCount = Math.max(1, Math.min(8, Math.floor(Number(concurrency) || 1)));
 
   let stopped = false;
   let activeTicks = 0;
