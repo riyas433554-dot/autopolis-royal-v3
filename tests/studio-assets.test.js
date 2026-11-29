@@ -64,7 +64,7 @@ test('compliance controls include consent, disclosure, asset provenance and iden
 });
 
 test('registry seed remains proposal-only, inert, RLS-protected and unverified', () => {
-  const sql = readFileSync('supabase/migrations/20261129000200_studio_tool_registry_proposal_seed.sql', 'utf8');
+  const sql = readFileSync('supabase/proposals/studio_tool_registry_proposal_seed.sql', 'utf8');
   assert.match(sql, /enable row level security/i);
   assert.match(sql, /revoke all .* from anon, authenticated/i);
   assert.match(sql, /owner_verified,pinned_ref,license_checked_at,enabled/i);
