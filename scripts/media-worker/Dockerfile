@@ -9,7 +9,6 @@ RUN mkdir -p /opt/godot && curl --fail --location --retry 3 \
     -o /tmp/godot.zip && unzip -q /tmp/godot.zip -d /opt/godot && rm /tmp/godot.zip \
     && chmod +x /opt/godot/Godot_v4.4.1-stable_linux.x86_64 \
     && ln -s /opt/godot/Godot_v4.4.1-stable_linux.x86_64 /usr/local/bin/godot
-RUN useradd --uid 1000 --create-home --shell /usr/sbin/nologin worker \
-    && mkdir -p /work /out && chown -R worker:worker /work /out
-ENV HOME=/tmp USER=worker
+RUN mkdir -p /work /out
+ENV HOME=/tmp
 WORKDIR /work
