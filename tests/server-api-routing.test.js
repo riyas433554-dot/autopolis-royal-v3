@@ -9,3 +9,13 @@ test('Render HTTP server registers the model leaderboard endpoint used by Operat
   assert.match(operations, /\/api\/model-leaderboard/);
   assert.match(server, /['"]model-leaderboard['"]/);
 });
+
+test('Render API authenticates owner sessions and the browser sends its Supabase access token', async () => {
+  const server = await readFile(new URL('../server.js', import.meta.url), 'utf8');
+  const apiClient = await readFile(new URL('../src/lib/api.ts', import.meta.url), 'utf8');
+
+  assert.match(server, /authorizeOwnerRequest\(mockReq, supabase\)/);
+  assert.match(server, /!authExempt/);
+  assert.match(apiClient, /supabase\.auth\.getSession\(\)/);
+  assert.match(apiClient, /Authorization: 'Bearer ' \+ session\.access_token/);
+});
