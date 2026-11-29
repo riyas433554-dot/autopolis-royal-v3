@@ -48,7 +48,7 @@ test('compatible-only registry can bootstrap config before task-specific routing
     AUTOPOLIS_OPENAI_COMPAT_API_KEY: 'key',
     AUTOPOLIS_OPENAI_COMPAT_BASE_URL: 'https://compatible.example/v1/chat/completions',
     AUTOPOLIS_OPENAI_COMPAT_MODELS: JSON.stringify([
-      { provider: 'qwen', model: 'Qwen-Coder', tasks: ['coding'] },
+      { provider: 'qwen', model: 'Qwen-Coder', tasks: ['coding'], modelType: 'open-weight', access: 'configured' },
     ]),
   };
   const registry = buildProviderRegistry(compatibleOnly);
@@ -68,7 +68,7 @@ test('an incomplete custom provider does not shadow a usable NVIDIA model', () =
 test('models can use provider-specific credentials and endpoints', () => {
   const registry = buildProviderRegistry({
     AUTOPOLIS_OPENAI_COMPAT_MODELS: JSON.stringify([
-      { provider: 'qwen', model: 'Qwen-Coder', tasks: ['coding'] },
+      { provider: 'qwen', model: 'Qwen-Coder', tasks: ['coding'], modelType: 'open-weight', access: 'configured' },
     ]),
     AUTOPOLIS_PROVIDER_QWEN_API_KEY: 'qwen-secret',
     AUTOPOLIS_PROVIDER_QWEN_BASE_URL: 'https://qwen.example/v1/chat/completions',
