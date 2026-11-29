@@ -10,6 +10,11 @@ function parseModelList(value) {
   return parsed;
 }
 
+function isQuotaLimited(access) {
+  return ['free', 'free-tier', 'free_quota', 'free-quota', 'quota-limited', 'limited', 'rate-limited', 'trial', 'free-api']
+    .includes(String(access || '').trim().toLowerCase().replace(/_/g, '-'));
+}
+
 function normalizeTasks(value) {
   return Array.isArray(value) && value.length ? value.map(String) : ['general'];
 }
@@ -27,7 +32,8 @@ export function buildProviderRegistry(env = process.env) {
       endpoint: env.AUTOPOLIS_LLM_BASE_URL || DEFAULT_OPENAI_ENDPOINT,
       model: configuredModel,
       tasks: ['*'],
-      access: 'configured',
+      modelType: env.AUTOPOLIS_LLM_MODEL_TYPE || 'configured',
+      access: env.AUTOPOLIS_LLM_ACCESS || 'configured',
       isDefault: true,
     });
   }
@@ -38,6 +44,7 @@ export function buildProviderRegistry(env = process.env) {
       endpoint: env.AUTOPOLIS_LLM_BASE_URL || DEFAULT_NVIDIA_ENDPOINT,
       model: configuredModel || DEFAULT_NVIDIA_MODEL,
       tasks: ['*'],
+      modelType: 'open-weight',
       access: 'configured',
       isDefault: !customKey,
     });
@@ -47,6 +54,9 @@ export function buildProviderRegistry(env = process.env) {
   const compatibleEndpoint = env.AUTOPOLIS_OPENAI_COMPAT_BASE_URL || '';
   for (const item of parseModelList(env.AUTOPOLIS_OPENAI_COMPAT_MODELS)) {
     if (!item || typeof item.provider !== 'string' || typeof item.model !== 'string' || !item.provider.trim() || !item.model.trim()) continue;
+    const modelType = String(item.modelType || item.model_type || '').trim().toLowerCase();
+    const access = String(item.access || '').trim().toLowerCase();
+    if (modelType !== 'open-weight' || isQuotaLimited(access)) continue;
     const providerName = item.provider.trim().toLowerCase();
     const providerEnv = providerName.toUpperCase().replace(/[^A-Z0-9]/g, '_');
     const providerKey = env['AUTOPOLIS_PROVIDER_' + providerEnv + '_API_KEY'] || compatibleKey;
@@ -58,7 +68,8 @@ export function buildProviderRegistry(env = process.env) {
       endpoint: providerEndpoint,
       model: item.model.trim(),
       tasks: normalizeTasks(item.tasks),
-      access: typeof item.access === 'string' ? item.access : 'unknown',
+      modelType,
+      access: access || 'configured',
       isDefault: item.default === true,
     });
   }
