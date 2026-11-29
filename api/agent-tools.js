@@ -54,6 +54,9 @@ export async function executeAgentTool(name, args = {}, context) {
 
   if (name === 'run_media_tool') {
     requireCompanyContext(task, profile);
+    const toolchain = await getMediaToolchainStatus();
+    if (toolchain.status !== 'online') throw new Error('Media tool worker status: ' + toolchain.status + (toolchain.error ? ' — ' + toolchain.error : ''));
+    if (!toolchain.supported_actions?.includes(args.action)) throw new Error('Media worker does not support action: ' + String(args.action));
     const { data: files, error: filesError } = await supabase.rpc('read_company_artifact_files_for_media_worker', { p_task_id: task.id });
     if (filesError) throw filesError;
     return dispatchMediaToolJob({ task, profile, args, files: files || [] });
