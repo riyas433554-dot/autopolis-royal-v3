@@ -85,3 +85,17 @@ def test_callback_non_2xx_and_invalid_json_fail_closed():
             raise ValueError("invalid")
     with pytest.raises(RuntimeError, match="invalid JSON"):
         main._validate_callback_response(InvalidJson(), "render callback")
+
+
+def test_script_caption_fallback_writes_timed_srt(tmp_path):
+    script = "This is one sentence. This is another sentence."
+    target = tmp_path / "fallback.srt"
+
+    result = main._script_captions(script, duration_seconds=4.0, target=str(target))
+
+    assert result == str(target)
+    captions = target.read_text(encoding="utf-8")
+    assert "This is one sentence." in captions
+    assert "This is another sentence." in captions
+    assert "00:00:00,000 -->" in captions
+    assert "--> 00:00:04,000" in captions
