@@ -1,6 +1,13 @@
+import supabase from './supabase';
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- legacy call sites rely on contextual response typing
 export async function api<T = any>(path: string, opts?: RequestInit): Promise<T> {
-  const res = await fetch(path, { ...opts, headers: { 'Content-Type': 'application/json', ...(opts?.headers || {}) } });
+  const { data: { session } } = await supabase.auth.getSession();
+  const res = await fetch(path, { ...opts, headers: {
+    'Content-Type': 'application/json',
+    ...(session?.access_token ? { Authorization: 'Bearer ' + session.access_token } : {}),
+    ...(opts?.headers || {}),
+  } });
   const ct = res.headers.get('content-type') || '';
   if (!ct.includes('application/json')) throw new Error('City API unavailable (unexpected response). The database may be waking up — please retry.');
   const data = await res.json().catch(() => ({}));
