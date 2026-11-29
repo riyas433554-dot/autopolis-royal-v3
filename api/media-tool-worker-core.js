@@ -36,7 +36,7 @@ export function createMediaToolWorkerHandler({ supabaseClient, env = process.env
       if (action === 'claim') {
         const { data, error } = await supabaseClient.rpc('claim_media_tool_job', {
           p_worker_id: String(req.body?.worker_id || 'github-actions').slice(0, 100),
-          p_lease_seconds: 1200,
+          p_lease_seconds: 3600,
         });
         if (error) throw error;
         return res.status(200).json({ ok: true, job: data || null });
