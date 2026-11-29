@@ -41,3 +41,17 @@ Evidence is never inferred from a planned command. Empty references, unavailable
 - Proposal registry SQL remains under `supabase/proposals/`; it was not applied. No merge, deploy, production DB mutation, or `main` change.
 
 Callback E2E and artifact-hash drift checks are covered by CI. The real 720p provider artifact gate remains open; synthetic MP4 tests verify the QC pipeline only. The user's previously supplied reference videos are available in Library (two 720p vertical social videos plus two lower-resolution clips); they are style references, not media to reuse.
+
+
+## 2026-11-29 branch verification update
+
+Observed at commit `8cae94747d7acff33f313a479644da9c58c02fef` (feature branch only):
+
+- Atomic Agent Claim Race Proof run [46226656202](https://github.com/riyas433554-dot/autopolis-royal-v3/actions/runs/46226656202) — **PASS**. Job log: `ATOMIC_CLAIM_RACE_PASS winner_count=1 loser_count=1 task_attempts=1`.
+- Autopolis Build Verify run [46226656123](https://github.com/riyas433554-dot/autopolis-royal-v3/actions/runs/46226656123) — **PASS**. `npm test`: 65 tests, 65 pass, 0 fail. Studio blueprint shape, Recipe Card contract, inert registry seed and Academy evidence-status tests passed; owner-verification/license/pinning/enabled defaults remain false/TBD/null/false.
+- Autopolis CI run [46226656135](https://github.com/riyas433554-dot/autopolis-royal-v3/actions/runs/46226656135) — **PASS**.
+- Verify Script run [46226656222](https://github.com/riyas433554-dot/autopolis-royal-v3/actions/runs/46226656222) — **PASS**.
+- Video render worker tests run [46226656108](https://github.com/riyas433554-dot/autopolis-royal-v3/actions/runs/46226656108) — **IN PROGRESS at time of this note**; no pass claim. It includes provider-router pytest and publish/callback checks.
+- Publish test fixture was corrected to include the required `provider: 'youtube'` field after the prior CI observed two 404 responses. The successful Build Verify run confirms the full Node suite is green after this correction.
+
+No install/run was performed locally. No merge, production deploy, production migration, or public media publish was performed. Real rights-cleared 13-reference media analysis and gdtoolkit runtime proof remain blocked/not run as recorded above.
