@@ -41,6 +41,7 @@ export default function AgentTaskRunner() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const [assetUploadStatus, setAssetUploadStatus] = useState<Record<number, string>>({});
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -82,6 +83,43 @@ export default function AgentTaskRunner() {
     if (selectedId) return available.find(agent => agent.id === selectedId);
     if (task.assigned_agent_id) return undefined;
     return available.find(agent => agent.building_slug === task.building_slug) || available[0];
+  };
+
+  const attachMediaAssets = async (task: CityTask, files: FileList | null) => {
+    if (!files?.length) return;
+    if (!token.trim()) { setError('Enter the owner lifecycle token before uploading task assets.'); return; }
+    if (!task.company_id) { setError('Binary media assets can currently be attached to company tasks only.'); return; }
+    const selected = Array.from(files);
+    setAssetUploadStatus(prev => ({ ...prev, [task.id]: 'Uploading ' + selected.length + ' asset(s)…' }));
+    setError('');
+    try {
+      for (const file of selected) {
+        const signed = await api<{ signed_url: string; asset_id: string; relative_path: string }>('/api/media-tool-input', {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + token.trim() },
+          body: JSON.stringify({
+            action: 'upload_url', task_id: task.id, file_name: file.name,
+            mime_type: file.type || 'application/octet-stream', size_bytes: file.size,
+          }),
+        });
+        const uploaded = await fetch(signed.signed_url, {
+          method: 'PUT',
+          headers: { 'content-type': file.type || 'application/octet-stream', 'x-upsert': 'false' },
+          body: file,
+        });
+        if (!uploaded.ok) throw new Error('Storage upload failed for ' + file.name + ' (HTTP ' + uploaded.status + ')');
+        await api('/api/media-tool-input', {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + token.trim() },
+          body: JSON.stringify({ action: 'confirm_upload', task_id: task.id, asset_id: signed.asset_id }),
+        });
+        setAssetUploadStatus(prev => ({ ...prev, [task.id]: 'Attached ' + file.name + ' · ' + signed.relative_path }));
+      }
+      setAssetUploadStatus(prev => ({ ...prev, [task.id]: 'Attached ' + selected.length + ' asset(s). Agent can inspect task assets and select exact input_paths.' }));
+    } catch (err) {
+      const failure = err instanceof Error ? err.message : 'Task asset upload failed';
+      setAssetUploadStatus(prev => ({ ...prev, [task.id]: 'Upload failed: ' + failure }));
+    }
   };
 
   const runTask = async (task: CityTask) => {
@@ -165,6 +203,13 @@ export default function AgentTaskRunner() {
               <option value="">Choose ECC agent…</option>
               {(task.company_id ? eligible.filter(option => option.lifecycle_status === 'company' && Number(option.company_id) === Number(task.company_id)) : eligible).map(option => <option key={option.id} value={option.id}>{option.name} — {option.role} · {option.building_slug}</option>)}
             </select>
+            {task.company_id && <label className="mt-2 block rounded-xl border border-dashed border-white/15 bg-white/[0.03] px-3 py-2 text-[10px] text-slate-300">
+              Attach binary project/media assets (max 50 MB each)
+              <input type="file" multiple accept=".blend,.mp4,.mov,.mkv,.webm,.wav,.mp3,.ogg,.flac,.aac,.m4a,.avi,.mpeg,.mpg,.png,.jpg,.jpeg,.webp,.tif,.tiff,.exr,.glb,.gltf,.zip,.svg,.obj,.mtl,.gd,.tscn,.tres,.py,.godot"
+                onChange={e => { const input = e.currentTarget; void attachMediaAssets(task, input.files).finally(() => { input.value = ''; }); }}
+                className="mt-1 block w-full text-[10px] text-slate-400 file:mr-2 file:rounded-full file:border-0 file:bg-emerald-400/15 file:px-3 file:py-1.5 file:text-[10px] file:font-bold file:text-emerald-200" />
+              {assetUploadStatus[task.id] && <span role="status" className="mt-1 block break-all text-[10px] text-emerald-200">{assetUploadStatus[task.id]}</span>}
+            </label>}
           </article>;
         })}
       </div>}
