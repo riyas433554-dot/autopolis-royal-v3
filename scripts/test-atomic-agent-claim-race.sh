@@ -8,18 +8,18 @@ MIGRATION_2="$ROOT/supabase/migrations/20261129000100_fix_atomic_claim_missing_t
 
 # This test owns a disposable database. Never point DATABASE_URL at production.
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
-do $ begin
+DO $role$ begin
   create role anon;
 exception when duplicate_object then null;
-end $;
-do $ begin
+end $role$;
+DO $role$ begin
   create role authenticated;
 exception when duplicate_object then null;
-end $;
-do $ begin
+end $role$;
+DO $role$ begin
   create role service_role;
 exception when duplicate_object then null;
-end $;
+end $role$;
 
 drop table if exists public.agent_runs cascade;
 drop table if exists public.tasks cascade;
