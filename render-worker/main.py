@@ -18,6 +18,7 @@ import requests
 from gradio_client import Client
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field, HttpUrl, field_validator
+from provider_router import resolve_render_provider
 
 DB_PATH = os.getenv("RENDER_WORKER_DB", "/data/render-worker.sqlite")
 AI_STUDIO_URL = os.getenv("AI_VIDEO_STUDIO_URL", "http://127.0.0.1:7860").rstrip("/")
@@ -49,30 +50,13 @@ class RenderJobRequest(BaseModel):
         provider = os.getenv("VIDEO_RENDER_PROVIDER", "hf_zerogpu").strip().lower()
         ltx_enabled = os.getenv("LTX_ZEROGPU_ENABLED", "false").strip().lower() in {"1", "true", "yes"}
         agnes_enabled = os.getenv("AGNES_VIDEO_ENABLED", "false").strip().lower() in {"1", "true", "yes"}
-        if provider == "auto":
-            if value == "source":
-                provider = "hf_zerogpu"
-            elif value == "720p":
-                if not os.getenv("AGNES_API_KEY", "").strip():
-                    raise ValueError("AGNES_API_KEY is required for automatic 720p video rendering")
-                if not agnes_enabled:
-                    raise ValueError("AGNES_VIDEO_ENABLED must be true to opt in to hosted Agnes video processing")
-                provider = "agnes_video"
-            elif ltx_enabled:
-                provider = "ltx_zerogpu"
-            else:
-                raise ValueError("Auto provider has no verified 1080p/1440p backend; configure AI Video Studio or enable a reviewed LTX provider")
-        if provider == "ltx_zerogpu" and not ltx_enabled:
-            raise ValueError("LTX ZeroGPU is disabled; enable it only after license and quota review")
-        if provider == "agnes_video" and value in {"1080p", "1440p"}:
-            raise ValueError("Agnes Video Flash only supports 720p; 1080p/1440p require a paid or separately verified provider")
-        if provider == "agnes_video":
-            if not os.getenv("AGNES_API_KEY", "").strip():
-                raise ValueError("AGNES_API_KEY is required for the Agnes Video provider")
-            if not agnes_enabled:
-                raise ValueError("AGNES_VIDEO_ENABLED must be true to opt in to hosted Agnes video processing")
-        if value != "source" and provider not in {"ai_video_studio", "agnes_video"} and not ltx_enabled:
-            raise ValueError("LTX ZeroGPU is disabled; high-resolution rendering is unavailable until license and quota review")
+        resolve_render_provider(
+            provider,
+            value,
+            ltx_enabled=ltx_enabled,
+            agnes_enabled=agnes_enabled,
+            agnes_api_key_present=bool(os.getenv("AGNES_API_KEY", "").strip()),
+        )
         return value
 
 
@@ -481,37 +465,16 @@ def _select_render_source(configured_provider: str, resolution: str,
     if ltx_enabled is None:
         ltx_enabled = os.getenv("LTX_ZEROGPU_ENABLED", "false").strip().lower() in {"1", "true", "yes"}
     agnes_enabled = os.getenv("AGNES_VIDEO_ENABLED", "false").strip().lower() in {"1", "true", "yes"}
-    if configured_provider == "auto":
-        if resolution == "source":
-            configured_provider = "hf_zerogpu"
-        elif resolution == "720p":
-            if not os.getenv("AGNES_API_KEY", "").strip():
-                raise RuntimeError("AGNES_API_KEY is required for automatic 720p video rendering")
-            if not agnes_enabled:
-                raise RuntimeError("AGNES_VIDEO_ENABLED must be true to opt in to hosted Agnes video processing")
-            configured_provider = "agnes_video"
-        elif ltx_enabled:
-            configured_provider = "ltx_zerogpu"
-        else:
-            raise RuntimeError("Auto provider has no verified 1080p/1440p backend; configure AI Video Studio or enable a reviewed LTX provider")
-    allowed = {"hf_zerogpu", "ai_video_studio", "ltx_zerogpu", "agnes_video"}
-    if configured_provider not in allowed:
-        raise RuntimeError("VIDEO_RENDER_PROVIDER must be hf_zerogpu, ai_video_studio, ltx_zerogpu, agnes_video, or auto")
-    if configured_provider == "ltx_zerogpu" and not ltx_enabled:
-        raise RuntimeError("LTX ZeroGPU is disabled; enable it only after license and quota review")
-    if configured_provider == "agnes_video" and resolution in {"1080p", "1440p"}:
-        raise RuntimeError("Agnes Video Flash only supports 720p; 1080p/1440p require a paid or separately verified provider")
-    if configured_provider == "agnes_video":
-        if not os.getenv("AGNES_API_KEY", "").strip():
-            raise RuntimeError("AGNES_API_KEY is required for the Agnes Video provider")
-        if not agnes_enabled:
-            raise RuntimeError("AGNES_VIDEO_ENABLED must be true to opt in to hosted Agnes video processing")
-        return "agnes_video"
-    if resolution != "source" and configured_provider != "ai_video_studio":
-        if not ltx_enabled:
-            raise RuntimeError("LTX ZeroGPU is disabled; high-resolution rendering is unavailable until license and quota review")
-        return "ltx_zerogpu"
-    return configured_provider
+    try:
+        return resolve_render_provider(
+            configured_provider,
+            resolution,
+            ltx_enabled=ltx_enabled,
+            agnes_enabled=agnes_enabled,
+            agnes_api_key_present=bool(os.getenv("AGNES_API_KEY", "").strip()),
+        )
+    except ValueError as exc:
+        raise RuntimeError(str(exc)) from exc
 
 def _studio_render_options(resolution: str) -> dict:
     """Request provider-side model upscaling for a named output profile."""
