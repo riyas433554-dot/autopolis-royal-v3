@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ClipboardCheck, RefreshCw, ShieldCheck, AlertTriangle, CheckCircle2, Building2 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAuth } from '../contexts/AuthContext';
@@ -10,7 +10,7 @@ type FleetCompany = {
   target_production: number;
   target_specialists: number;
   review_status: string;
-  review: Record<string, any>;
+  review: Record<string, unknown>;
   reviewed_at: string | null;
   active_members: number;
   tasks: { total: number; done: number; errors: number };
@@ -55,19 +55,21 @@ export default function CompanyFleetReviewPage() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
-  const load = async () => {
-    setLoading(true);
-    setError('');
+  const load = useCallback(async (showLoading = false) => {
+    if (showLoading) {
+      setLoading(true);
+      setError('');
+    }
     try {
       const data = await api('/api/company-fleet-review');
       const canonical = (data as FleetCompany[]).filter(row => row.included).sort((a, b) => a.company_id - b.company_id);
       setRows(canonical);
       setDrafts(current => {
-        const next = { ...current };
+        const nextDrafts = { ...current };
         for (const row of canonical) {
-          if (!next[row.company_id]) {
+          if (!nextDrafts[row.company_id]) {
             const saved = row.review || {};
-            next[row.company_id] = {
+            nextDrafts[row.company_id] = {
               ...EMPTY_DRAFT,
               gap_summary: String(saved.gap_summary || ''),
               remediation: Array.isArray(saved.remediation) ? saved.remediation.join('\n') : '',
@@ -76,16 +78,16 @@ export default function CompanyFleetReviewPage() {
             };
           }
         }
-        return next;
+        return nextDrafts;
       });
-    } catch (e: any) {
-      setError(e?.message || 'Could not load company review roster. Sign in with the owner account and retry.');
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Could not load company review roster. Sign in with the owner account and retry.');
     } finally {
       setLoading(false);
     }
-  };
+  }, [user?.email]);
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => { void load(false); }, [load]);
 
   const patch = (id: number, changes: Partial<Draft>) => {
     setDrafts(current => ({ ...current, [id]: { ...(current[id] || EMPTY_DRAFT), ...changes } }));
@@ -97,7 +99,7 @@ export default function CompanyFleetReviewPage() {
     setError('');
     setNotice('');
     try {
-      let review: Record<string, any>;
+      let review: Record<string, unknown>;
       if (status === 'ready') {
         const evidence_refs = draft.evidence_refs.split('\n').map(value => value.trim()).filter(Boolean);
         if (!draft.reviewer.trim() || evidence_refs.length === 0 || !draft.checks.every(Boolean)) {
@@ -126,8 +128,8 @@ export default function CompanyFleetReviewPage() {
         ? row.company?.name + ' marked ready. Hiring can proceed only for Academy-qualified candidates.'
         : row.company?.name + ' gap review saved; hiring remains blocked until remediation is verified.');
       await load();
-    } catch (e: any) {
-      setError(e?.message || 'Review could not be saved.');
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Review could not be saved.');
     } finally {
       setSavingId(null);
     }
@@ -144,7 +146,7 @@ export default function CompanyFleetReviewPage() {
           <h1 className="mt-2 font-display text-2xl font-black text-white sm:text-3xl">Company Readiness Review</h1>
           <p className="mt-1 max-w-3xl text-sm text-slate-400">Review the canonical 37 companies, record gaps, and verify evidence before opening hiring. A saved review does not automatically hire or activate agents.</p>
         </div>
-        <button onClick={load} disabled={loading} className="flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-xs font-bold text-white disabled:opacity-50"><RefreshCw size={13} className={loading ? 'animate-spin' : ''} /> Refresh</button>
+        <button onClick={() => void load(true)} disabled={loading} className="flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-xs font-bold text-white disabled:opacity-50"><RefreshCw size={13} className={loading ? 'animate-spin' : ''} /> Refresh</button>
       </div>
 
       <div className="mb-5 grid gap-3 sm:grid-cols-3">
