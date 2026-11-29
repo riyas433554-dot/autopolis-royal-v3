@@ -1,0 +1,49 @@
+name: Public schema security migration test
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "supabase/migrations/20261129150000_public_api_lockdown.sql"
+      - "scripts/test-public-schema-lockdown.sh"
+      - "tests/public-api-lockdown-migration.test.js"
+      - ".github/workflows/public-schema-lockdown.yml"
+  push:
+    branches: [feat/autopolis-studio-implementation-order]
+    paths:
+      - "supabase/migrations/20261129150000_public_api_lockdown.sql"
+      - "scripts/test-public-schema-lockdown.sh"
+      - "tests/public-api-lockdown-migration.test.js"
+      - ".github/workflows/public-schema-lockdown.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  migration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: lockdown_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d lockdown_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/lockdown_test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends postgresql-client
+      - name: Execute migration and verify client/server privileges
+        run: bash scripts/test-public-schema-lockdown.sh
+      - name: Run static migration regression tests
+        run: node --test tests/public-api-lockdown-migration.test.js
