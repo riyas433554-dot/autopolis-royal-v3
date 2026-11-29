@@ -2,6 +2,16 @@
 
 Status is evidence-driven. A tool is not marked Adopt because it appears in a plan or blueprint. Record exact version/ref, license, benchmark, owner, date and rollback before changing status.
 
+## Tool tiers
+
+| Tier | Permission boundary | Typical candidates | Gate |
+|---|---|---|---|
+| 1 | Read-only or deterministic lint/metadata; no network writes or publish actions | gdtoolkit, ffprobe, blueprint/schema checks | Pinned version + fixture output |
+| 2 | Bounded local artifact creation; explicit input/output paths; command allowlist; `shell:false`; timeout; JSONL ledger | ffmpeg contact sheet/scene cuts, Recipe Extractor, isolated Godot prototype/test | Isolated workspace + hash + deterministic acceptance |
+| 3 | Privileged or environment-capable tools; network/secrets disabled by default | private Blender MCP / production worker | Owner approval, isolated worker, capability allowlist, audit and rollback proof |
+
+A role's tier is a maximum permission ceiling, not automatic permission to run every tool in that tier.
+
 ## Workflow
 
 1. Capture a candidate with source URL/ref, maintainer, current version, license text/hash, data handling and intended studio.

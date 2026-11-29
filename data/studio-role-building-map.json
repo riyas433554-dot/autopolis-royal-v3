@@ -218,6 +218,14 @@
       "tool_tier": 1,
       "existing_building": true,
       "display_binding": "existing building slug; no 3D label/geometry edits"
+    },
+    {
+      "studio_key": "game_publisher",
+      "role_key": "vibe_code_prototyper",
+      "building_slug": "innovation-garage",
+      "tool_tier": 2,
+      "existing_building": true,
+      "display_binding": "existing building slug; no 3D label/geometry edits"
     }
   ]
 }

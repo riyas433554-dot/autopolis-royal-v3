@@ -67,6 +67,34 @@
       }
     },
     {
+      "role_key": "vibe_code_prototyper",
+      "building_slug": "innovation-garage",
+      "tool_tier": 2,
+      "inputs": [
+        "approved game brief",
+        "mechanics spec",
+        "existing branch context",
+        "acceptance tests"
+      ],
+      "outputs": [
+        "isolated prototype branch",
+        "small implementation diff",
+        "test and change log"
+      ],
+      "acceptance_criteria": [
+        "prototype stays on isolated feature branch",
+        "no main/production writes or secret access",
+        "diff is reviewable and scoped",
+        "tests and known limitations are recorded"
+      ],
+      "score_weights": {
+        "iteration_speed": 25,
+        "correctness": 30,
+        "scope_control": 20,
+        "proof_quality": 25
+      }
+    },
+    {
       "role_key": "godot_engineer",
       "building_slug": "game-studio-b",
       "tool_tier": 2,
