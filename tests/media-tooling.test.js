@@ -1,0 +1,60 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  dispatchMediaToolJob,
+  getMediaToolchainStatus,
+  validateMediaToolRequest,
+} from '../api/media-tooling.js';
+
+test('toolchain status clearly reports missing worker configuration', async () => {
+  const status = await getMediaToolchainStatus({ env: {} });
+  assert.equal(status.status, 'not_configured');
+  assert.deepEqual(status.missing, ['MEDIA_TOOL_WORKER_URL', 'MEDIA_TOOL_WORKER_TOKEN']);
+});
+
+test('media action and project paths are allowlisted and traversal-safe', () => {
+  assert.equal(validateMediaToolRequest({ action: 'godot_test', request: 'run project tests' }).feature, 'godot');
+  assert.throws(() => validateMediaToolRequest({ action: 'shell', request: 'rm -rf /' }), /Unsupported/);
+  assert.throws(() => validateMediaToolRequest({ action: 'blender_render', request: 'render', project_path: '../secret' }), /safe relative/);
+  assert.throws(() => validateMediaToolRequest({ action: 'ffmpeg_transcode', request: 'encode', input_paths: ['/etc/passwd'] }), /safe relative/);
+});
+
+test('company media dispatch requires same-company context and advertised feature', async () => {
+  const task = { id: 7, company_id: 12 };
+  const profile = { lifecycle_status: 'company', company_id: 12 };
+  const env = { MEDIA_TOOL_WORKER_URL: 'https://worker.example', MEDIA_TOOL_WORKER_TOKEN: 'test-token' };
+  let jobBody;
+  const fetchImpl = async (url, options) => {
+    if (url.endsWith('/v1/capabilities')) {
+      return { ok: true, status: 200, json: async () => ({ features: ['godot'] }) };
+    }
+    jobBody = JSON.parse(options.body);
+    return { ok: true, status: 202, json: async () => ({ job_id: 'job-123', status: 'queued' }) };
+  };
+  const result = await dispatchMediaToolJob({
+    task, profile, env, fetchImpl,
+    args: { action: 'godot_test', request: 'Run import and headless tests', project_path: 'game' },
+  });
+  assert.equal(result.job_id, 'job-123');
+  assert.equal(jobBody.task_id, 7);
+  assert.equal(jobBody.company_id, 12);
+  assert.equal(jobBody.action, 'godot_test');
+  await assert.rejects(() => dispatchMediaToolJob({
+    task, profile: { ...profile, company_id: 3 }, env, fetchImpl,
+    args: { action: 'godot_test', request: 'run tests' },
+  }), /assigned company task/);
+});
+
+test('worker missing feature and non-HTTPS remote endpoint fail closed', async () => {
+  const task = { id: 1, company_id: 2 };
+  const profile = { lifecycle_status: 'company', company_id: 2 };
+  const fetchImpl = async () => ({ ok: true, status: 200, json: async () => ({ features: ['ffmpeg'] }) });
+  await assert.rejects(() => dispatchMediaToolJob({
+    task, profile, fetchImpl,
+    env: { MEDIA_TOOL_WORKER_URL: 'https://worker.example', MEDIA_TOOL_WORKER_TOKEN: 'x' },
+    args: { action: 'blender_render', request: 'render scene' },
+  }), /does not advertise/);
+  await assert.rejects(() => getMediaToolchainStatus({
+    env: { MEDIA_TOOL_WORKER_URL: 'http://remote.example', MEDIA_TOOL_WORKER_TOKEN: 'x' },
+  }), /must use HTTPS/);
+});
