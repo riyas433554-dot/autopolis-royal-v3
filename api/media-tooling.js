@@ -209,7 +209,7 @@ export async function getMediaToolJobStatus({ task, profile, jobId, env = proces
     const artifactRows = Array.isArray(data.artifacts) ? data.artifacts.slice(0, 20) : [];
     const artifacts = await Promise.all(artifactRows.map(async artifact => {
       const objectPath = String(artifact?.object_path || '');
-      if (!objectPath.startsWith('media-tool-jobs/' + id + '/') || !supabaseClient?.storage) {
+      if (!objectPath.startsWith('media-tool-jobs/' + id + '/') || !db?.storage) {
         return { ...artifact, download_url: null };
       }
       const { data: signed, error: signedError } = await db.storage.from('autopolis-media-tool-artifacts')
