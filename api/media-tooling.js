@@ -128,7 +128,7 @@ export async function getMediaToolchainStatus({ env = process.env, fetchImpl = f
   const config = requiredEnv(env);
   if (!config.configured) return { status: 'not_configured', missing: config.missing, features: [] };
   try {
-    const payload = await workerRequest(config.baseUrl + '/v1/capabilities', config.token, fetchImpl);
+    const payload = await workerRequest(config.baseUrl + '/v1/media/capabilities', config.token, fetchImpl);
     const features = Array.isArray(payload.features) ? payload.features.filter(value => typeof value === 'string') : [];
     return {
       status: 'online',
@@ -151,12 +151,12 @@ export async function dispatchMediaToolJob({ task, profile, args, projectFiles =
   const project_files = buildProjectFileBundle(projectFiles, validated);
   const config = requiredEnv(env);
   if (!config.configured) throw new Error('Media tool worker is not configured: ' + config.missing.join(', '));
-  const capabilities = await workerRequest(config.baseUrl + '/v1/capabilities', config.token, fetchImpl);
+  const capabilities = await workerRequest(config.baseUrl + '/v1/media/capabilities', config.token, fetchImpl);
   const features = Array.isArray(capabilities.features) ? capabilities.features : [];
   if (!features.includes(validated.feature)) {
     throw new Error('Media tool worker does not advertise required feature: ' + validated.feature);
   }
-  const payload = await workerRequest(config.baseUrl + '/v1/jobs', config.token, fetchImpl, 'POST', {
+  const payload = await workerRequest(config.baseUrl + '/v1/media/jobs', config.token, fetchImpl, 'POST', {
     task_id: Number(task.id),
     company_id: Number(profile.company_id),
     action: validated.action,
@@ -184,7 +184,7 @@ export async function getMediaToolJobStatus({ task, profile, jobId, env = proces
   if (!/^[A-Za-z0-9_-]{1,160}$/.test(id)) throw new Error('Invalid media job_id');
   const config = requiredEnv(env);
   if (!config.configured) throw new Error('Media tool worker is not configured: ' + config.missing.join(', '));
-  const payload = await workerRequest(config.baseUrl + '/v1/jobs/' + encodeURIComponent(id), config.token, fetchImpl);
+  const payload = await workerRequest(config.baseUrl + '/v1/media/jobs/' + encodeURIComponent(id), config.token, fetchImpl);
   if (Number(payload.task_id) !== Number(task.id) || Number(payload.company_id) !== Number(profile.company_id)) {
     throw new Error('Media worker job ownership mismatch');
   }
