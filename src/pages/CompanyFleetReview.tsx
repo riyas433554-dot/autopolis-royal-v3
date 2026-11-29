@@ -46,6 +46,23 @@ function statusStyle(status: string) {
   return 'border-white/10 bg-white/5 text-slate-300';
 }
 
+function draftFromRow(row: FleetCompany, reviewer: string): Draft {
+  const saved = row.review || {};
+  return {
+    ...EMPTY_DRAFT,
+    gap_summary: String(saved.gap_summary || ''),
+    remediation: Array.isArray(saved.remediation) ? saved.remediation.join('\n') : '',
+    reviewer,
+    evidence_refs: Array.isArray(saved.evidence_refs) ? saved.evidence_refs.join('\n') : '',
+    checks: [
+      saved.tools_verified === true,
+      saved.launch_backlog_complete === true,
+      saved.acceptance_tests_passed === true,
+      saved.deliverables_verified === true,
+    ],
+  };
+}
+
 export default function CompanyFleetReviewPage() {
   const { user } = useAuth();
   const [rows, setRows] = useState<FleetCompany[]>([]);
@@ -68,14 +85,7 @@ export default function CompanyFleetReviewPage() {
         const nextDrafts = { ...current };
         for (const row of canonical) {
           if (!nextDrafts[row.company_id]) {
-            const saved = row.review || {};
-            nextDrafts[row.company_id] = {
-              ...EMPTY_DRAFT,
-              gap_summary: String(saved.gap_summary || ''),
-              remediation: Array.isArray(saved.remediation) ? saved.remediation.join('\n') : '',
-              reviewer: user?.email || '',
-              evidence_refs: Array.isArray(saved.evidence_refs) ? saved.evidence_refs.join('\n') : '',
-            };
+            nextDrafts[row.company_id] = draftFromRow(row, user?.email || '');
           }
         }
         return nextDrafts;
@@ -98,14 +108,7 @@ export default function CompanyFleetReviewPage() {
         const nextDrafts = { ...current };
         for (const row of canonical) {
           if (!nextDrafts[row.company_id]) {
-            const saved = row.review || {};
-            nextDrafts[row.company_id] = {
-              ...EMPTY_DRAFT,
-              gap_summary: String(saved.gap_summary || ''),
-              remediation: Array.isArray(saved.remediation) ? saved.remediation.join('\n') : '',
-              reviewer: user?.email || '',
-              evidence_refs: Array.isArray(saved.evidence_refs) ? saved.evidence_refs.join('\n') : '',
-            };
+            nextDrafts[row.company_id] = draftFromRow(row, user?.email || '');
           }
         }
         return nextDrafts;
