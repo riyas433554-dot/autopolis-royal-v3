@@ -193,3 +193,11 @@ test('GitHub media dispatch refuses unapproved workflow refs', async () => {
   assert.equal(result.status,'queued');assert.equal(result.dispatch_requested,false);
   assert.match(result.dispatch_error,/invalid/);assert.equal(calls,0);
 });
+
+
+test('binary task asset paths satisfy media input selection without textifying binary bytes', () => {
+  const assetPath='assets/00000000-0000-4000-8000-000000000081/scene.blend';
+  const validated=validateMediaToolRequest({action:'blender_render',request:'Render attached Blender scene',input_paths:[assetPath]});
+  assert.deepEqual(buildProjectFileBundle([],validated,[assetPath]),[]);
+  assert.throws(()=>buildProjectFileBundle([],validated,[]),/input file not found|requires private project source/i);
+});
