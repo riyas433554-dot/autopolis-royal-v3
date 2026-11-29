@@ -52,6 +52,22 @@ Required worker contract:
 - Current source writer stores text only (max 100 KB/file and 500 KB/task). Binary `.blend` scenes, textures, audio samples, video source assets and other binary inputs are **not transferred** by this bundle. A secure private object-storage upload/download path with per-task ownership and checksums is still required for those assets; do not mark those jobs complete without it.
 - A job submission is not completion. Worker must provide status/result polling and an artifact receipt with hashes, tool versions, exit code, logs, and QC. Company agents now have a scoped polling tool, but worker-side result polling is not configured or verified. Until that is implemented and connected, tool status remains not configured/unavailable.
 
+## Verified isolated CI smoke — 2026-11-29
+
+GitHub Actions workflow `.github/workflows/media-toolchain-smoke.yml` completed successfully on PR head `e44e364d99d7b86d294f5a3c33230ab5b670464b`.
+
+Run: https://github.com/riyas433554-dot/autopolis-royal-v3/actions/runs/46283874831
+Artifact: https://github.com/riyas433554-dot/autopolis-royal-v3/actions/runs/46283874831/artifacts/15319790447
+
+Verified outputs:
+- Godot **4.4.1 stable**: headless project import and script execution; `GODOT_SMOKE_PASS`.
+- Blender **4.0.2**, Eevee: generated a cube/camera/light scene and rendered a 320×240 PNG. Receipt SHA-256: `8a491ab7e47209a461c99a944be954d385b236f22bb9098214cbe4d28984904b`; PNG size 38,578 bytes.
+- FFmpeg **6.1.1**: composited the Blender frame with a drawbox filter and encoded H.264 640×360 MP4; ffprobe assertions passed.
+- Procedural SFX: **9 tests passed**; presets produce deterministic PCM WAV.
+- Piper **1.8.0** CPU TTS: downloaded `en_US-lessac-medium`, synthesized narration and validated a non-empty WAV (102,444 bytes).
+
+This proves these binaries/engines can execute on a disposable GitHub-hosted Ubuntu runner. It does **not** prove they are installed on Render, that a company agent can submit a job to this runner, or that private binary assets/results are transferred through the production task system. The generic media adapter remains unconfigured; no live Render service or production task was changed.
+
 ## Company readiness and launch needs
 
 Live database snapshot: canonical companies 1–37; 1–17 have 19 tasks total, 11 done and 8 errors; companies 18–37 have **0 tasks**. “Done” is only task status and may represent written planning, not a built/tested product. Existing task errors include failed final deliverable, worker lease expiry, and timeout.
