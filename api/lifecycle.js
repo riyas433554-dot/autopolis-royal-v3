@@ -164,18 +164,13 @@ export default async function handler(req, res) {
     let agentId = positiveInteger(body.agent_id);
     let nextHireCompanyId = null;
     if (body.action === 'train_next') {
-      const { data: nextProfile, error: nextProfileError } = await supabase.from('agent_lifecycle_profiles')
-        .select('agent_id,company_id,completed_training_cycles,last_evaluated_at')
-        .eq('lifecycle_status', 'academy')
-        .order('completed_training_cycles', { ascending: true })
-        .order('last_evaluated_at', { ascending: true, nullsFirst: true })
-        .order('agent_id', { ascending: true })
-        .limit(1)
-        .maybeSingle();
-      if (nextProfileError) throw nextProfileError;
-      if (!nextProfile) return res.status(200).json({ ok: true, no_agents: true, message: 'No Academy agents remain queued for training.' });
-      agentId = Number(nextProfile.agent_id);
-      nextHireCompanyId = positiveInteger(nextProfile.company_id);
+      const { data: claim, error: claimError } = await supabase.rpc('claim_next_academy_agent');
+      if (claimError) throw claimError;
+      if (!claim || claim.no_agents) {
+        return res.status(200).json({ ok: true, no_agents: true, message: 'No Academy agents remain queued for training.' });
+      }
+      agentId = Number(claim.agent_id);
+      nextHireCompanyId = positiveInteger(claim.company_id);
     }
     if (!agentId) return res.status(400).json({ error: 'Valid agent_id required, or action=train_next' });
     const hireCompanyId = positiveInteger(body.company_id) || nextHireCompanyId;
@@ -197,9 +192,24 @@ export default async function handler(req, res) {
       } catch (trainingError) {
         const statusCode = Number(trainingError?.statusCode) || 502;
         const message = String(trainingError?.message || trainingError).slice(0, 500);
-        const { data: currentProfile } = await supabase.from('agent_lifecycle_profiles').select('lifecycle_status').eq('agent_id', agentId).maybeSingle();
+        const { data: currentProfile } = await supabase.from('agent_lifecycle_profiles')
+          .select('id,lifecycle_status,training_level').eq('agent_id', agentId).maybeSingle();
         if (currentProfile?.lifecycle_status === 'training') {
-          await supabase.from('agents').update({ status: 'idle', current_task: 'AI Academy run failed; retry training' }).eq('id', agentId);
+          const now = new Date().toISOString();
+          await supabase.from('agent_training_cycles').update({
+            status: 'failed', feedback: ('Training runtime error: ' + message).slice(0, 3500), completed_at: now,
+          }).eq('agent_id', agentId).eq('status', 'in_progress');
+          await supabase.from('agent_lifecycle_profiles').update({
+            lifecycle_status: 'academy', training_track: 'foundation-practical', updated_at: now,
+          }).eq('agent_id', agentId).eq('lifecycle_status', 'training');
+          await supabase.from('agent_lifecycle_events').insert({
+            agent_id: agentId, profile_id: currentProfile.id, event_type: 'training_runtime_failed',
+            from_status: 'training', to_status: 'academy', training_level: currentProfile.training_level,
+            details: { message },
+          });
+          await supabase.from('agents').update({
+            status: 'idle', current_task: 'AI Academy run failed; candidate returned to training queue',
+          }).eq('id', agentId);
         }
         console.error('AI Academy training failed:', message);
         return res.status(statusCode).json({ error: message });
