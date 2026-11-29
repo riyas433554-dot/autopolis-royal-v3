@@ -417,9 +417,13 @@ begin
     raise exception 'Candidate is assigned to a different company';
   end if;
   select exists(
-    select 1 from public.agent_training_cycles tc
-    where tc.agent_id=p_agent_id and tc.status='passed' and tc.score>=80 and tc.mistakes<10
-      and nullif(trim(tc.submission),'') is not null and tc.evaluation is not null
+    select 1 from (
+      select tc.status,tc.score,tc.mistakes,tc.submission,tc.evaluation
+      from public.agent_training_cycles tc where tc.agent_id=p_agent_id
+      order by tc.cycle_number desc limit 1
+    ) latest
+    where latest.status='passed' and latest.score>=80 and latest.mistakes<10
+      and nullif(trim(latest.submission),'') is not null and latest.evaluation is not null
   ) into v_evidence;
   if not v_evidence then raise exception 'Hiring requires passed practical submission and evaluation evidence'; end if;
   select * into v_company from public.companies where id=p_company_id for update;
