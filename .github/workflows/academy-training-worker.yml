@@ -47,11 +47,14 @@ jobs:
               fi
               echo "$response" | jq -e '.ok == true' >/dev/null
               if echo "$response" | jq -e '.completion.passed == true' >/dev/null; then
-                echo "$response" | jq -e '.hiring.ok == true' >/dev/null || {
-                  echo "::error::Candidate passed training but company hire did not confirm"
+                if echo "$response" | jq -e '.hiring.ok == true' >/dev/null; then
+                  echo "Candidate passed practical evaluation and was hired into a ready company."
+                elif echo "$response" | jq -e '.promotion.ok == true' >/dev/null; then
+                  echo "Candidate passed practical evaluation and advanced to the next Academy level; company is not ready or has no seat."
+                else
+                  echo "::error::Candidate passed but neither hiring nor evidence-backed Academy promotion completed"
                   exit 1
-                }
-                echo "Candidate passed independent evaluation and was hired."
+                fi
               else
                 echo "Candidate did not pass; remains in Academy for retraining."
               fi
