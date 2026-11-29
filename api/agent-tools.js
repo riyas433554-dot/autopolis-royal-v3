@@ -18,6 +18,14 @@ function requiredText(value, name, maxLength) {
   return value.trim();
 }
 
+async function getTaskMediaAssets(task, profile) {
+  const { data, error } = await supabase.rpc('get_media_tool_task_assets_for_company', {
+    p_task_id: Number(task.id), p_company_id: Number(profile.company_id),
+  });
+  if (error) throw error;
+  return Array.isArray(data) ? data : [];
+}
+
 export async function executeAgentTool(name, args = {}, context) {
   const { task, profile } = context;
   if (name === 'write_artifact_file') {
@@ -49,7 +57,11 @@ export async function executeAgentTool(name, args = {}, context) {
 
   if (name === 'inspect_media_toolchain') {
     requireCompanyContext(task, profile);
-    return getMediaToolchainStatus();
+    const status = await getMediaToolchainStatus();
+    if (status.status !== 'queued_worker') return status;
+    const taskAssets = await getTaskMediaAssets(task, profile);
+    return { ...status, task_assets: taskAssets, input_limits: { max_files: 10, max_file_bytes: 52428800, max_total_bytes: 209715200 },
+      note: 'Attach binary project/media files in the task runner UI. Use the exact relative_path from task_assets in input_paths.' };
   }
 
   if (name === 'run_media_tool') {
@@ -58,7 +70,9 @@ export async function executeAgentTool(name, args = {}, context) {
       p_task_id: task.id,
     });
     if (filesError) throw filesError;
-    return dispatchMediaToolJob({ task, profile, args, projectFiles: projectFiles || [] });
+    const queueEnabled = String(process.env.MEDIA_TOOL_GITHUB_ACTIONS_ENABLED || '').toLowerCase() === 'true';
+    const inputAssets = queueEnabled ? await getTaskMediaAssets(task, profile) : [];
+    return dispatchMediaToolJob({ task, profile, args, projectFiles: projectFiles || [], inputAssets });
   }
 
   if (name === 'get_media_tool_job') {
