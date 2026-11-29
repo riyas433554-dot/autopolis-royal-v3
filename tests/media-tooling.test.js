@@ -64,7 +64,7 @@ test('company media dispatch requires same-company context and advertised featur
   const env = { MEDIA_TOOL_WORKER_URL: 'https://worker.example', MEDIA_TOOL_WORKER_TOKEN: 'test-token' };
   let jobBody;
   const fetchImpl = async (url, options) => {
-    if (url.endsWith('/v1/capabilities')) {
+    if (url.endsWith('/v1/media/capabilities')) {
       return { ok: true, status: 200, json: async () => ({ features: ['godot'] }) };
     }
     jobBody = JSON.parse(options.body);
