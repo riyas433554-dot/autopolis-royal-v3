@@ -4,11 +4,15 @@ import { readFile } from 'node:fs/promises';
 
 const membersApi = await readFile(new URL('../api/members.js', import.meta.url), 'utf8');
 const companyUi = await readFile(new URL('../src/pages/Economy.tsx', import.meta.url), 'utf8');
+const fleetMigration = await readFile(new URL('../supabase/migrations/20261129160000_academy_37_company_40_fleet.sql', import.meta.url), 'utf8');
 
-test('manual roster activation requires a lifecycle-qualified agent and ready company', () => {
-  assert.match(membersApi, /lifecycle_status !== 'company'/);
-  assert.match(membersApi, /Number\(profile\.company_id\) !== Number\(member\.company_id\)/);
-  assert.match(membersApi, /review\.review_status !== 'ready'/);
+test('manual roster activation uses an atomic RPC with lifecycle and company readiness gates', () => {
+  assert.match(membersApi, /set_company_member_active/);
+  assert.match(fleetMigration, /v_profile\.lifecycle_status<>'company'/);
+  assert.match(fleetMigration, /v_profile\.company_id is distinct from v_member\.company_id/);
+  assert.match(fleetMigration, /v_review_status is distinct from 'ready'/);
+  assert.match(fleetMigration, /v_company_active>=40/);
+  assert.match(fleetMigration, /v_global_active>=v_active_limit/);
 });
 
 test('company roster activation cap and UI agree on 40 seats', () => {
