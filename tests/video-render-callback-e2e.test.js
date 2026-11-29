@@ -54,3 +54,25 @@ test('private callback rejects unsafe media host and failed QC',async()=>{let f=
 test('private published replay is revalidated and routed only to ready',async()=>{const f=fixture({status:'published'});const res=await call(f,body());assert.equal(res.body.status,'ready');assert.equal(f.job.status,'ready');assert.equal(f.publishCalls,0);});
 test('public published/publishing replay is idempotent and never repeats publish',async()=>{let f=fixture({provider:'external',status:'published',marker:false});f.job.provider_url='https://youtube.example/watch/88';let res=await call(f,body({provider:'external',private_test:false,artifact_sha256:undefined,qc_report:undefined}));assert.equal(res.body.already_published,true);assert.equal(f.publishCalls,0);f=fixture({provider:'external',status:'publishing',marker:false});res=await call(f,body({provider:'external',private_test:false,artifact_sha256:undefined,qc_report:undefined}));assert.equal(res.statusCode,202);assert.equal(res.body.status,'publishing');assert.equal(f.publishCalls,0);});
 test('public job rejects private marker/provider mismatch',async()=>{const f=fixture({provider:'external',marker:false});const res=await call(f,body({provider:'private_test',private_test:true}));assert.equal(res.statusCode,400);assert.equal(f.publishCalls,0);});
+
+test('public render QC only reaches ready for owner review; callback cannot publish',async()=>{
+  const f=fixture({provider:'external',marker:false});
+  const res=await call(f,body({provider:'external',private_test:false}));
+  assert.equal(res.statusCode,200);
+  assert.equal(res.body.status,'ready');
+  assert.equal(res.body.review_required,true);
+  assert.equal(f.job.status,'ready');
+  assert.equal(f.job.qc_passed,true);
+  assert.equal(f.db.reads.includes('connected_accounts'),false);
+  assert.equal(f.publishCalls,0);
+});
+test('callback rejects a valid-shaped but drifted artifact hash',async()=>{
+  const f=fixture();
+  const report=report();
+  report.artifact_sha256='b'.repeat(64);
+  const res=await call(f,body({artifact_sha256:HASH,qc_report:report}));
+  assert.equal(res.statusCode,400);
+  assert.match(res.body.error,/artifact hash mismatch/);
+  assert.equal(f.job.status,'queued');
+  assert.equal(f.publishCalls,0);
+});

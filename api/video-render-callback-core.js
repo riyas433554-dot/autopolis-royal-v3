@@ -1,4 +1,4 @@
-import { extractYoutubeDescription, extractYoutubeTitle, validateVideoDuration, validateRendererQcReport, classifyVideoRenderCallback, getRenderCallbackReplayDisposition } from './video-renderer.js';
+import { validateVideoDuration, validateRendererQcReport, classifyVideoRenderCallback, getRenderCallbackReplayDisposition } from './video-renderer.js';
 
 function isRenderer(req, env) {
   const token = env.VIDEO_RENDERER_CALLBACK_TOKEN;
@@ -18,9 +18,8 @@ function safeMediaUrl(value, env) {
   return url.toString();
 }
 
-export function createVideoRenderCallbackHandler({ supabaseClient, publishHandler, env = process.env, logger = console } = {}) {
+export function createVideoRenderCallbackHandler({ supabaseClient, env = process.env, logger = console } = {}) {
   if (!supabaseClient || typeof supabaseClient.from !== 'function') throw new TypeError('supabaseClient with from() is required');
-  if (typeof publishHandler !== 'function') throw new TypeError('publishHandler is required');
   return async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
@@ -118,71 +117,27 @@ export function createVideoRenderCallbackHandler({ supabaseClient, publishHandle
       return res.status(200).json({ ok: true, status: 'ready', private_test: true, video_url: videoUrl });
     }
 
-    const { data: publicClaim, error: claimError } = await supabaseClient.from('video_render_jobs').update({
-      status: 'publishing', video_url: videoUrl, qc_passed: true,
+    const { data: readyJob, error: readyError } = await supabaseClient.from('video_render_jobs').update({
+      status: 'ready',
+      video_url: videoUrl,
+      qc_passed: true,
       qc_report: req.body?.qc_report && typeof req.body.qc_report === 'object' ? req.body.qc_report : {},
-      rendered_at: new Date().toISOString(), updated_at: new Date().toISOString(), error: null,
-    }).eq('id', job.id).eq('status', job.status).select('id').maybeSingle();
-    if (claimError) throw claimError;
-    if (!publicClaim) {
-      return res.status(202).json({ ok: true, status: 'already_processing' });
-    }
-
-    const { data: account, error: accountError } = await supabaseClient.from('connected_accounts')
-      .select('account_id,account_name').eq('provider', 'youtube').eq('status', 'connected').limit(1).maybeSingle();
-    if (accountError) throw accountError;
-    if (!account) {
-      const { error: readyError } = await supabaseClient.from('video_render_jobs').update({
-        status: 'ready', error: 'QC passed; no connected YouTube account found', updated_at: new Date().toISOString(),
-      }).eq('id', job.id).eq('status', 'publishing');
-      if (readyError) throw readyError;
-      return res.status(200).json({ ok: true, status: 'ready', video_url: videoUrl });
-    }
-
-    const ownerToken = env.AUTOPOLIS_LIFECYCLE_ADMIN_TOKEN || '';
-    let uploadResult;
-    let uploadStatus = 500;
-    const uploadRes = {
-      status(code) { uploadStatus = code; return this; },
-      json(data) { uploadResult = data; return this; },
-      setHeader() {},
-      end() {},
-    };
-    if (callbackMode.mode !== 'public') {
-      throw new Error('Non-public render callback reached public publisher guard');
-    }
-    await publishHandler({
-      method: 'POST',
-      headers: { authorization: 'Bearer ' + ownerToken },
-      body: {
-        task_id: job.task_id,
-        account_id: account.account_id,
-        title: extractYoutubeTitle(task.result, task.title),
-        description: extractYoutubeDescription(task.result, task.description || ''),
-        video_url: videoUrl,
-        privacy_status: 'public',
-      },
-    }, uploadRes);
-
-    if (uploadStatus < 200 || uploadStatus >= 300 || uploadResult?.ok !== true) {
-      const message = String(uploadResult?.error || 'YouTube publisher did not confirm upload').slice(0, 500);
-      await supabaseClient.from('video_render_jobs').update({
-        status: 'ready', error: message, updated_at: new Date().toISOString(),
-      }).eq('id', job.id);
-      return res.status(200).json({ ok: true, status: 'ready', upload_error: message, video_url: videoUrl });
-    }
-
-    const published = uploadResult.job;
-    const { error: publishedError } = await supabaseClient.from('video_render_jobs').update({
-      status: 'published',
-      provider_video_id: published?.provider_video_id || null,
-      provider_url: published?.provider_url || null,
-      published_at: new Date().toISOString(),
+      rendered_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
       error: null,
-    }).eq('id', job.id);
-    if (publishedError) throw publishedError;
-    return res.status(200).json({ ok: true, status: 'published', video_url: published?.provider_url || null });
+    }).eq('id', job.id).eq('status', job.status).select('id').maybeSingle();
+    if (readyError) throw readyError;
+    if (!readyJob) return res.status(202).json({ ok: true, status: 'already_processing' });
+
+    // Rendering and QC never imply publication approval. The owner must review
+    // the ready artifact and explicitly call the owner-gated YouTube publisher.
+    return res.status(200).json({
+      ok: true,
+      status: 'ready',
+      review_required: true,
+      video_url: videoUrl,
+      artifact_sha256: req.body?.artifact_sha256 || req.body?.qc_report?.artifact_sha256 || null,
+    });
   } catch (error) {
     logger.error('Video render callback failed:', String(error?.message || error).slice(0, 500));
     return res.status(500).json({ error: 'Could not finalize video render callback' });
