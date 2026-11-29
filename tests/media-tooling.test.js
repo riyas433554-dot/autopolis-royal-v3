@@ -181,3 +181,15 @@ test('GitHub media queue dispatches a workflow immediately when a scoped Actions
   assert.equal(requestInfo.options.method,'POST');
   assert.deepEqual(JSON.parse(requestInfo.options.body),{ref:'main'});
 });
+
+
+test('GitHub media dispatch refuses unapproved workflow refs', async () => {
+  const task={id:53,company_id:14},profile={lifecycle_status:'company',company_id:14};
+  const env={MEDIA_TOOL_GITHUB_ACTIONS_ENABLED:'true',MEDIA_TOOL_WORKER_TOKEN:'worker-secret',MEDIA_WORKER_GITHUB_TOKEN:'actions-token',MEDIA_WORKER_GITHUB_REF:'pull/39/head'};
+  let calls=0;
+  const supabaseClient={rpc:async()=>({data:{job_id:'00000000-0000-4000-8000-000000000053'},error:null})};
+  const fetchImpl=async()=>{calls++;return {ok:true,status:204};};
+  const result=await dispatchMediaToolJob({task,profile,args:{action:'sfx_generate',request:'Generate sound'},env,supabaseClient,fetchImpl});
+  assert.equal(result.status,'queued');assert.equal(result.dispatch_requested,false);
+  assert.match(result.dispatch_error,/invalid/);assert.equal(calls,0);
+});
