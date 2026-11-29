@@ -99,3 +99,23 @@ def test_script_caption_fallback_writes_timed_srt(tmp_path):
     assert "This is another sentence." in captions
     assert "00:00:00,000 -->" in captions
     assert "--> 00:00:04,000" in captions
+
+
+def test_caption_generation_falls_back_when_asr_endpoint_fails(monkeypatch, tmp_path):
+    def fail_asr(audio_path, target):
+        raise RuntimeError("VoiceStudio ASR failed with HTTP 404")
+
+    monkeypatch.setattr(main, "_transcribe_voice_studio_audio", fail_asr)
+    target = tmp_path / "captions.srt"
+
+    path, error, source = main._caption_with_fallback(
+        "Autopolis builds reliable creative tools.",
+        audio_path="voice.wav",
+        target=str(target),
+        duration_seconds=3.0,
+    )
+
+    assert path == str(target)
+    assert "HTTP 404" in error
+    assert source == "script_fallback"
+    assert "Autopolis builds reliable creative tools." in target.read_text(encoding="utf-8")
