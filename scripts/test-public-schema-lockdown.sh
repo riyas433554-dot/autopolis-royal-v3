@@ -81,10 +81,10 @@ $$;
 
 -- Verify default-privilege guards for both supported object creators.
 CREATE TABLE public.future_table (id serial PRIMARY KEY);
-CREATE FUNCTION public.future_rpc() RETURNS integer LANGUAGE sql AS $ SELECT 9 $;
+CREATE FUNCTION public.future_rpc() RETURNS integer LANGUAGE sql AS $$ SELECT 9 $$;
 SET ROLE supabase_admin;
 CREATE TABLE public.future_admin_table (id serial PRIMARY KEY);
-CREATE FUNCTION public.future_admin_rpc() RETURNS integer LANGUAGE sql AS $ SELECT 11 $;
+CREATE FUNCTION public.future_admin_rpc() RETURNS integer LANGUAGE sql AS $$ SELECT 11 $$;
 RESET ROLE;
 
 DO $$
