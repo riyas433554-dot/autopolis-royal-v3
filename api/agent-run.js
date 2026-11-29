@@ -76,20 +76,27 @@ export default async function handler(req, res) {
   let taskId = positiveInteger(req.body?.task_id);
   let agentId = positiveInteger(req.body?.agent_id);
   if (req.body?.action === 'run_next') {
-    const [{ data: queuedTasks, error: queueError }, { data: profiles, error: profilesError }, { data: memberships, error: membershipsError }] = await Promise.all([
+    const [{ data: queuedTasks, error: queueError }, { data: profiles, error: profilesError }, { data: memberships, error: membershipsError }, { data: fleetRows, error: fleetError }] = await Promise.all([
       supabase.from('tasks').select('*').eq('status', 'queued').order('created_at', { ascending: true }).limit(100),
       supabase.from('agent_lifecycle_profiles').select('*,agent:agents(*)').in('lifecycle_status', ['city_staff', 'company']).limit(200),
       supabase.from('company_members').select('agent_id,company_id').eq('is_active', true),
+      supabase.from('agent_fleet_memberships').select('agent_id,pool_status').eq('pool_status', 'active'),
     ]);
     if (queueError) throw queueError;
     if (profilesError) throw profilesError;
     if (membershipsError) throw membershipsError;
+    const fleetEnabled = !fleetError;
+    if (fleetError && !/agent_fleet_memberships|does not exist|schema cache/i.test(String(fleetError.message || fleetError))) {
+      throw fleetError;
+    }
+    const activeFleetIds = new Set((fleetRows || []).map(row => Number(row.agent_id)));
     const priorityRank = { critical: 0, high: 1, medium: 2, low: 3 };
     const orderedTasks = (queuedTasks || []).slice().sort((a, b) =>
       (priorityRank[a.priority] ?? 2) - (priorityRank[b.priority] ?? 2) ||
       String(a.created_at || '').localeCompare(String(b.created_at || '')));
     const activeProfiles = (profiles || []).filter(profile => profile.agent &&
-      !['busy', 'working'].includes(String(profile.agent.status).toLowerCase()));
+      !['busy', 'working', 'error'].includes(String(profile.agent.status).toLowerCase()) &&
+      (!fleetEnabled || activeFleetIds.has(Number(profile.agent_id))));
     for (const queuedTask of orderedTasks) {
       let candidates = activeProfiles.filter(profile => {
         if (queuedTask.assigned_agent_id && Number(profile.agent_id) !== Number(queuedTask.assigned_agent_id)) return false;
@@ -117,6 +124,7 @@ export default async function handler(req, res) {
   if (!taskId || !agentId) return res.status(400).json({ error: 'Valid task_id and agent_id are required, or action=run_next' });
 
   let claimedTask = null;
+  let taskAttemptCount = 0;
   let runId = null;
   let agent = null;
   let leaseToken = '';
@@ -132,6 +140,7 @@ export default async function handler(req, res) {
     if (!task) return res.status(404).json({ error: 'Task not found' });
     if (!agentRow) return res.status(404).json({ error: 'Agent not found' });
     if (task.status !== 'queued') return res.status(409).json({ error: 'Task must be queued before it can run' });
+    taskAttemptCount = Number(task.attempts || 0);
     if (['busy', 'working'].includes(String(agentRow.status).toLowerCase())) {
       return res.status(409).json({ error: 'Agent is already busy' });
     }
@@ -443,7 +452,30 @@ export default async function handler(req, res) {
         current_task: 'Task #' + taskId + ' failed: ' + message.slice(0, 180),
       }).eq('id', agent.id).eq('status', 'busy').eq('current_task', busyMarker);
     }
+    let replacement = null;
+    const buildingSlug = claimedTask?.building_slug || agent?.building_slug;
+    if (claimedTask && agent?.id && buildingSlug && taskAttemptCount < 1) {
+      const { data: replacementResult, error: replacementError } = await supabase.rpc('promote_agent_reserve', {
+        p_building_slug: buildingSlug,
+        p_replacing_agent_id: agent.id,
+      });
+      if (!replacementError && replacementResult?.ok) {
+        replacement = replacementResult;
+        await supabase.from('tasks').update({
+          status: 'queued', progress: 0, error: null, completed_at: null,
+          claimed_agent_id: null, lease_expires_at: null, lease_token: null,
+        }).eq('id', taskId).eq('status', 'error');
+      } else if (replacementError) {
+        console.error('Automatic reserve replacement failed:', String(replacementError.message || replacementError).slice(0, 300));
+      }
+    }
     console.error('Autopolis agent run failed:', message);
+    if (replacement) {
+      return res.status(200).json({
+        ok: true, task_id: taskId, requeued_for_replacement: true,
+        replacement_agent_id: replacement.replacement_agent_id,
+      });
+    }
     return res.status(502).json({ error: 'Agent run failed; inspect the task error after refresh', task_id: taskId });
   }
 }
