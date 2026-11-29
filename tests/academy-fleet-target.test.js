@@ -28,7 +28,7 @@ test('passing candidates either hire or advance into another evidence-backed Aca
 test('surplus identities and previous company memberships are archived, not deleted', () => {
   assert.match(fleetMigration, /agent_fleet_transition_backup/i);
   assert.match(fleetMigration, /company_worker_returned_to_academy/i);
-  assert.match(fleetMigration, /ACAD-RES-2026-1500.*ACAD-RES-2026-1516/s);
+  assert.match(fleetMigration, /ACAD-RES-2026-1501.*ACAD-RES-2026-1516/s);
   assert.doesNotMatch(fleetMigration, /\bdelete\s+from\s+public\.(agents|company_members|agent_lifecycle_profiles)/i);
 });
 
