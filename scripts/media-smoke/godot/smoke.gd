@@ -10,6 +10,12 @@ func _initialize() -> void:
 	var root := Node2D.new()
 	root.name = "SmokeRoot"
 	root.add_child(Node2D.new())
+	if root.get_child_count() != 1:
+		push_error("Scene tree construction failed")
+		root.free()
+		quit(2)
+		return
+	root.free()
 
 	var receipt := {
 		"tool": "godot",
