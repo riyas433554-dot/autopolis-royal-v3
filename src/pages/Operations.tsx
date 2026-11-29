@@ -146,9 +146,9 @@ export default function OperationsPage({ initialTab = 'overview' }: { initialTab
               </div>
               {leaderboardLoading ? <Spinner label="Loading model performance…" /> : leaderboard.length === 0 ? <Empty>No inference runs recorded yet. The leaderboard fills after agents execute tasks.</Empty> : leaderboard.map(item => (
                 <article key={item.agent_id + ':' + item.provider + ':' + item.model} className="rounded-2xl border border-white/10 bg-white/[0.03] p-3.5">
-                  <div className="flex flex-wrap items-center gap-2"><p className="font-bold text-white">{item.agent_name}</p><span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] text-slate-300">{item.role}</span><span className="ml-auto text-xs font-bold text-amber-200">{item.success_rate == null ? '—' : item.success_rate + '%'} success</span></div>
+                  <div className="flex flex-wrap items-center gap-2"><p className="font-bold text-white">{item.agent_name}</p><span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] text-slate-300">{item.role}</span><span className="ml-auto text-xs font-bold text-amber-200">{item.success_rate === null ? '—' : item.success_rate + '%'} success</span></div>
                   <p className="mt-1 break-words text-xs text-slate-300">{item.provider} · {item.model}</p>
-                  <p className="mt-1 text-[11px] text-slate-500">{item.attempts} attempts · {item.completed_runs} completed · {item.succeeded} succeeded · {item.failed} failed · avg {item.average_duration_seconds == null ? '—' : item.average_duration_seconds + 's'}</p>
+                  <p className="mt-1 text-[11px] text-slate-500">{item.attempts} attempts · {item.completed_runs} completed · {item.succeeded} succeeded · {item.failed} failed · avg {item.average_duration_seconds === null ? '—' : item.average_duration_seconds + 's'}</p>
                   <p className="mt-1 text-[10px] text-slate-500">Independent verifier pass rate: not tracked yet.</p>
                 </article>
               ))}
