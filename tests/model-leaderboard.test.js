@@ -26,5 +26,7 @@ test('leaderboard excludes incomplete durations and does not invent verifier pas
   ]);
   assert.equal(result[0].attempts, 1);
   assert.equal(result[0].average_duration_seconds, null);
+  assert.equal(result[0].success_rate, null);
+  assert.equal(result[0].completed_runs, 0);
   assert.equal(result[0].verifier_pass_rate, null);
 });
