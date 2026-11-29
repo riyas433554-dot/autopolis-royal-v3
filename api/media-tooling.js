@@ -122,3 +122,26 @@ export async function dispatchMediaToolJob({ task, profile, args, env = process.
     note: 'Job was submitted to the configured worker. This response is not proof of a successful render/build; verify the worker result and output artifact.',
   };
 }
+
+export async function getMediaToolJobStatus({ task, profile, jobId, env = process.env, fetchImpl = fetch }) {
+  if (profile?.lifecycle_status !== 'company' || !Number.isInteger(Number(profile.company_id)) ||
+      Number(task?.company_id) !== Number(profile.company_id)) {
+    throw new Error('Media job status is restricted to the assigned company task');
+  }
+  const id = String(jobId || '').trim();
+  if (!/^[A-Za-z0-9_-]{1,160}$/.test(id)) throw new Error('Invalid media job_id');
+  const config = requiredEnv(env);
+  if (!config.configured) throw new Error('Media tool worker is not configured: ' + config.missing.join(', '));
+  const payload = await workerRequest(config.baseUrl + '/v1/jobs/' + encodeURIComponent(id), config.token, fetchImpl);
+  if (Number(payload.task_id) !== Number(task.id) || Number(payload.company_id) !== Number(profile.company_id)) {
+    throw new Error('Media worker job ownership mismatch');
+  }
+  return {
+    ok: true,
+    job_id: id,
+    status: String(payload.status || 'unknown').slice(0, 40),
+    result: payload.result && typeof payload.result === 'object' ? payload.result : null,
+    artifacts: Array.isArray(payload.artifacts) ? payload.artifacts.slice(0, 30) : [],
+    receipt: payload.receipt && typeof payload.receipt === 'object' ? payload.receipt : null,
+  };
+}
