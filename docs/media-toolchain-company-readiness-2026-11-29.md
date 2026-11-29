@@ -27,8 +27,9 @@ This branch adds a guarded company-only media worker adapter and tool schema. It
 Required worker contract:
 - `GET /v1/capabilities` with bearer auth returns `{ worker, features: string[], versions: object }`.
 - `POST /v1/jobs` with bearer auth accepts task/company ID, a fixed action, safe relative project/input paths, and a bounded request; returns `{ job_id, status }`.
+- `GET /v1/jobs/{job_id}` with bearer auth returns the original `task_id` and `company_id`, terminal/nonterminal status, result, artifacts, and receipt. The API verifies task/company ownership before returning outputs.
 - Worker must use fixed executable adapters, not arbitrary shell/command strings; isolate jobs, limit CPU/GPU/time/disk, reject path traversal, and keep company artifacts private.
-- A job submission is not completion. Worker must provide a later status/result endpoint and artifact receipt with hashes, tool versions, exit code, logs, and QC. Until that is implemented and connected, tool status remains not configured/unavailable.
+- A job submission is not completion. Worker must provide status/result polling and an artifact receipt with hashes, tool versions, exit code, logs, and QC. Company agents now have a scoped polling tool, but worker-side result polling is not configured or verified. Until that is implemented and connected, tool status remains not configured/unavailable.
 
 ## Company readiness and launch needs
 
