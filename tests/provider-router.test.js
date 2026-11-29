@@ -42,3 +42,15 @@ test('unknown task category falls back to configured default model', () => {
 test('no configured provider fails closed rather than inventing a free model', () => {
   assert.throws(() => buildProviderRegistry({}), /No LLM provider configured/);
 });
+
+test('compatible-only registry can bootstrap config before task-specific routing', () => {
+  const compatibleOnly = {
+    AUTOPOLIS_OPENAI_COMPAT_API_KEY: 'key',
+    AUTOPOLIS_OPENAI_COMPAT_BASE_URL: 'https://compatible.example/v1/chat/completions',
+    AUTOPOLIS_OPENAI_COMPAT_MODELS: JSON.stringify([
+      { provider: 'qwen', model: 'Qwen-Coder', tasks: ['coding'] },
+    ]),
+  };
+  const registry = buildProviderRegistry(compatibleOnly);
+  assert.equal(routeModelForTask({ taskType: 'general' }, registry).model, 'Qwen-Coder');
+});
