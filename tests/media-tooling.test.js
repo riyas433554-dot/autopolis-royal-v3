@@ -1,11 +1,41 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildProjectFileBundle,
   dispatchMediaToolJob,
   getMediaToolchainStatus,
   getMediaToolJobStatus,
   validateMediaToolRequest,
 } from '../api/media-tooling.js';
+
+
+test('bundles only task-private files under the requested project path', () => {
+  const validated = validateMediaToolRequest({
+    action: 'godot_test', request: 'Run headless tests', project_path: 'game',
+  });
+  const files = [
+    { path: 'game/project.godot', content: 'config', mime_type: 'text/plain' },
+    { path: 'game/main.tscn', content: '[gd_scene]', mime_type: 'text/plain' },
+    { path: 'other/secret.txt', content: 'not part of project', mime_type: 'text/plain' },
+  ];
+  const bundle = buildProjectFileBundle(files, validated);
+  assert.deepEqual(bundle.map(file => file.path), ['game/project.godot', 'game/main.tscn']);
+  assert.equal(bundle[0].content, 'config');
+});
+
+test('project bundle rejects missing requested files, traversal, and excessive bundle size', () => {
+  const validated = validateMediaToolRequest({
+    action: 'blender_render', request: 'Render scene', project_path: 'scene',
+    input_paths: ['scene/main.py'],
+  });
+  assert.throws(() => buildProjectFileBundle([], validated), /input file not found/);
+  assert.throws(() => validateMediaToolRequest({
+    action: 'godot_test', request: 'run', input_paths: ['../secret'],
+  }), /safe relative/);
+  assert.throws(() => buildProjectFileBundle(Array.from({ length: 21 }, (_, i) => ({
+    path: 'src/file' + i + '.gd', content: 'x',
+  })), validateMediaToolRequest({ action: 'sfx_generate', request: 'make sound' })), /20 files/);
+});
 
 test('toolchain status clearly reports missing worker configuration', async () => {
   const status = await getMediaToolchainStatus({ env: {} });
@@ -34,12 +64,14 @@ test('company media dispatch requires same-company context and advertised featur
   };
   const result = await dispatchMediaToolJob({
     task, profile, env, fetchImpl,
+    projectFiles: [{ path: 'game/project.godot', content: 'config', mime_type: 'text/plain' }],
     args: { action: 'godot_test', request: 'Run import and headless tests', project_path: 'game' },
   });
   assert.equal(result.job_id, 'job-123');
   assert.equal(jobBody.task_id, 7);
   assert.equal(jobBody.company_id, 12);
   assert.equal(jobBody.action, 'godot_test');
+  assert.deepEqual(jobBody.project_files.map(file => file.path), ['game/project.godot']);
   await assert.rejects(() => dispatchMediaToolJob({
     task, profile: { ...profile, company_id: 3 }, env, fetchImpl,
     args: { action: 'godot_test', request: 'run tests' },
