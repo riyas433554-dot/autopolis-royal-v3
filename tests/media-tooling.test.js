@@ -148,3 +148,22 @@ test('GitHub worker is reported only when explicitly enabled and token exists', 
   assert.equal(status.status,'queued_worker');assert.ok(status.supported_actions.includes('blender_render'));
   assert.equal(status.supported_actions.includes('voice_synthesize'),false);
 });
+
+
+test('GitHub media artifact links are signed only for the same job object prefix', async () => {
+  const id='00000000-0000-4000-8000-000000000041';
+  const task={id:41,company_id:11},profile={lifecycle_status:'company',company_id:11};
+  const env={MEDIA_TOOL_GITHUB_ACTIONS_ENABLED:'true',MEDIA_TOOL_WORKER_TOKEN:'worker-secret'};
+  const signedPaths=[];
+  const supabaseClient={
+    rpc:async()=>({data:{status:'succeeded',artifacts:[
+      {object_path:'media-tool-jobs/'+id+'/render.png',path:'render.png',size_bytes:12,sha256:'b'.repeat(64)},
+      {object_path:'media-tool-jobs/another-job/private.png',path:'private.png',size_bytes:3,sha256:'c'.repeat(64)}
+    ]},error:null}),
+    storage:{from:bucket=>({createSignedUrl:async(path,ttl)=>{signedPaths.push({bucket,path,ttl});return {data:{signedUrl:'https://private.example/signed'},error:null};}})}
+  };
+  const result=await getMediaToolJobStatus({task,profile,jobId:id,env,supabaseClient});
+  assert.equal(result.artifacts[0].download_url,'https://private.example/signed');
+  assert.equal(result.artifacts[1].download_url,null);
+  assert.deepEqual(signedPaths,[{bucket:'autopolis-media-tool-artifacts',path:'media-tool-jobs/'+id+'/render.png',ttl:3600}]);
+});
