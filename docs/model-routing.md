@@ -45,6 +45,6 @@ Use `provider:model` to disambiguate models with identical names from different 
 
 ## Leaderboard semantics
 
-Operations → Model Leaderboard groups real `agent_runs` by agent, provider, and model. It displays attempts, successful/failed runs, success rate, and mean recorded duration. Provider/model values come from the inference run record, not the configured preference.
+Operations → Model Leaderboard groups real `agent_runs` by agent, provider, and model. It displays attempts, completed runs, successful/failed outcomes, completed-run success rate, and mean recorded duration. This is observed workload, not a controlled benchmark. Provider/model values come from the inference run record, not the configured preference.
 
 Independent verifier pass rate is intentionally shown as not tracked: the current run ledger does not store a separate verifier result. Do not interpret success rate as a verifier score.
