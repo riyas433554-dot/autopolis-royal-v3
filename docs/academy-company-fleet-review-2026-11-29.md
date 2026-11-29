@@ -15,6 +15,12 @@
 - IDs 1–17 each had one active member. IDs 18–37 had no active members and no tasks.
 - 17 company workers + 1,999 Academy profiles = 2,016 company/Academy identities. To keep exactly 2,000 active workforce identities without deleting records, the reconciliation archives 16 newly seeded reserves (ACAD-RES-2026-1501 through ACAD-RES-2026-1516) as inactive and retains their history.
 
+## Academy training scheduler status
+
+The practical training workflow `.github/workflows/academy-training-worker.yml` is present on the PR branch only; it is absent from the current `main` branch. GitHub's scheduled workflows run from the default branch, so **the five-minute schedule is not active in production yet**. This PR has not been merged, and no training run was manually dispatched. The current live lifecycle endpoint has not been changed by this branch.
+
+The branch workflow requests up to four parallel practicals per run. That is not enough evidence that all 2,000 Academy/company identities have completed training; each candidate needs its own successful practical/evaluation record. Activating the scheduler against the current live lifecycle code before the readiness-gated migration/API is approved could hire into companies that have not passed review, so it remains branch-only.
+
 ## Company-by-company review
 “Done” means a private draft result exists, not that build, render, test, publication or client delivery was verified.
 
