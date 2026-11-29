@@ -44,6 +44,7 @@ jobs:
       - run: npx eslint api/agent-run.js api/video-renderer.js api/video-render-callback.js api/video-render-retry.js api/video-render-storage.js api/tasks.js
       - run: node --check api/video-render-publish.js && node --check api/video-render-publish-core.js\n      - run: npx eslint api/video-render-publish.js api/video-render-publish-core.js\n      - run: node --test tests/video-renderer.test.js tests/video-render-storage.test.js tests/video-render-callback-e2e.test.js tests/video-render-publish-e2e.test.js
       - run: node scripts/run-private-render-e2e.js
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"

@@ -351,3 +351,27 @@ def test_agnes_provider_requires_explicit_opt_in(monkeypatch):
     monkeypatch.delenv("AGNES_VIDEO_ENABLED", raising=False)
     with pytest.raises(RuntimeError, match="AGNES_VIDEO_ENABLED"):
         main._select_render_source("agnes_video", "720p")
+
+
+def test_real_ffmpeg_mp4_artifact_passes_exact_720p_profile_qc(tmp_path):
+    import shutil
+    import subprocess
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        pytest.skip("ffmpeg unavailable outside the CI media-test setup")
+    output = tmp_path / "qc-720p-original-pattern.mp4"
+    result = subprocess.run(
+        [ffmpeg, "-hide_banner", "-loglevel", "error",
+         "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=24:duration=1",
+         "-f", "lavfi", "-i", "sine=frequency=440:duration=1",
+         "-shortest", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "35",
+         "-pix_fmt", "yuv420p", "-c:a", "aac", "-y", str(output)],
+        shell=False, timeout=60, capture_output=True, text=True, check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    qc = main._probe(str(output))
+    main._validate_resolution_qc(qc, resolution="720p", deliverable_type="video")
+    assert (qc["width"], qc["height"]) == (1280, 720)
+    assert qc["duration_seconds"] > 0
+    assert qc["video_codec"] == "h264" and qc["audio_codec"] == "aac"
+    assert output.stat().st_size > 0

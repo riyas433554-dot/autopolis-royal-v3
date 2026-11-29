@@ -33,11 +33,11 @@ Evidence is never inferred from a planned command. Empty references, unavailable
 - Step 4 private callback E2E: run #501 — PASS with environment stripped (`SUPABASE_*`, `HERMES_*`, `VIDEO_RENDERER_*`, `AUTOPOLIS_*`, `NEXT_PUBLIC_SUPABASE_URL`). Output: `8 tests, 8 pass, 0 fail`. Includes auth-before-DB, task/provider/marker binding, wrong task/provider, missing marker, invalid hash/size, unsafe media host, QC failure, replay/idempotency and no-publish private path.
 - Node suite: Build Verify #352 — `59 tests, 59 pass, 0 fail`.
 - Render-worker suite: Video render worker tests run #268 (`46222885578`) — PASS; `80 passed, 1 skipped`.
-- **GitHub actual-MP4 test skipped** because ffmpeg/ffprobe were not preinstalled on the runner. No installation was attempted there.
+- GitHub worker test workflow now installs ffmpeg explicitly and runs the synthetic MP4 recipe/contact-sheet/ffprobe test plus an actual 1280x720 H.264/AAC artifact through the resolution QC. This is a deterministic media fixture, not a provider-generated customer video.
 - A separate sandbox smoke proof used preinstalled `/usr/bin/ffmpeg` + `/usr/bin/ffprobe` on a generated synthetic MP4 (not a user reference): `SYNTHETIC_MP4_FFPROBE_PASS=1`, duration 1.200s, MPEG-4 320x180 @24/1, AAC audio, SHA-256 `c9d040541d08a5be6839bc8ce4f2cc072bd19da72eaf5bedabe8bd275b42200e`, contact sheet 5,621 bytes, scene-cut count 0. Exact commands/output are in the attached proof log `autopolis_step4_mp4_proof.txt`.
 - This proves the ffprobe/ffmpeg command path on a synthetic fixture only; it is not a production render or proof for the 13-reference set.
 - The requested 13-reference set is not identified. Library inventory found four video files, but none is verified as the complete rights-cleared set; no substitutes were analyzed.
 - Tier-1 gdtoolkit fixture remains NOT RUN; no gdtoolkit install or invocation was performed.
 - Proposal registry SQL remains under `supabase/proposals/`; it was not applied. No merge, deploy, production DB mutation, or `main` change.
 
-Step 4 is **partially complete**: hermetic callback E2E is green, but actual MP4 ffprobe and 13-reference evidence are blockers. Do not advance to Step 5 until these evidence gates are cleared.
+Callback E2E and artifact-hash drift checks are covered by CI. The real 720p provider artifact gate remains open; synthetic MP4 tests verify the QC pipeline only. The user's previously supplied reference videos are available in Library (two 720p vertical social videos plus two lower-resolution clips); they are style references, not media to reuse.
