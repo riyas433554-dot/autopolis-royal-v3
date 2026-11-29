@@ -12,15 +12,32 @@ function gitBlobSha(content) {
 }
 
 async function getTrainingInstructions(profile, agent) {
-  if (profile.source_repo !== ECC_REPO || !profile.source_agent_key) {
+  // Prefer the reusable role-template record. The profile snapshot remains a
+  // compatibility fallback for deployments where the fleet migration has not
+  // yet been applied, and for older profile rows without a template link.
+  let source = profile;
+  if (profile.role_template_id) {
+    const { data: template, error } = await supabase
+      .from('agent_role_templates')
+      .select('source_repo,source_agent_key,source_blob_sha,source_path,source_description')
+      .eq('id', profile.role_template_id)
+      .maybeSingle();
+    if (error && !/agent_role_templates|does not exist|schema cache/i.test(String(error.message || error))) {
+      throw error;
+    }
+    if (template) source = template;
+  }
+
+  if (source.source_repo !== ECC_REPO || !source.source_agent_key) {
     return 'You are ' + agent.name + '. Your role is ' + agent.role + '. Department: ' + (agent.department || 'General') + '.';
   }
   const manifest = JSON.parse(await readFile(new URL('../data/ecc-agent-manifest.json', import.meta.url), 'utf8'));
   if (manifest.source_repository !== ECC_REPO || manifest.source_ref !== ECC_REF) {
     throw new Error('Pinned ECC manifest validation failed');
   }
-  const entry = manifest.agents.find(item => item.key === profile.source_agent_key);
-  if (!entry || entry.blob_sha !== profile.source_blob_sha) throw new Error('ECC lifecycle source metadata mismatch');
+  const entry = manifest.agents.find(item => item.key === source.source_agent_key);
+  if (!entry || entry.blob_sha !== source.source_blob_sha) throw new Error('ECC lifecycle source metadata mismatch');
+  if (source.source_path && source.source_path !== entry.path) throw new Error('ECC lifecycle source path mismatch');
   const response = await fetch('https://raw.githubusercontent.com/' + ECC_REPO + '/' + ECC_REF + '/' + entry.path, {
     signal: AbortSignal.timeout(20000),
   });
