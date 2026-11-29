@@ -7,8 +7,8 @@ const lifecycle = await readFile(new URL('../api/lifecycle.js', import.meta.url)
 
 test('company fleet roster targets exactly 37 companies with 40 seats: 10 production and 30 specialist', () => {
   assert.match(fleetMigration, /target_agents=40/i);
-  assert.match(fleetMigration, /target_production=10/i);
-  assert.match(fleetMigration, /target_specialists=30/i);
+  assert.match(fleetMigration, /target_production,.*then 10/s);
+  assert.match(fleetMigration, /target_specialists,.*then 30/s);
   assert.match(fleetMigration, /c\.id between 1 and 37/i);
 });
 
@@ -20,6 +20,7 @@ test('company hiring is capped at 40 and blocked until review is ready', () => {
 test('passing candidates either hire or advance into another evidence-backed Academy level', () => {
   assert.match(lifecycle, /promote_academy_agent_level/);
   assert.match(fleetMigration, /submission.*evaluation/i);
+  assert.match(fleetMigration, /Hiring requires passed practical submission and evaluation evidence/i);
   assert.match(fleetMigration, /training_level=v_next_level/i);
 });
 
