@@ -8,8 +8,8 @@ const workflow = await readFile(new URL('../.github/workflows/academy-training-w
 
 test('company fleet roster targets exactly 37 companies with 40 seats: 10 production and 30 specialist', () => {
   assert.match(fleetMigration, /target_agents=40/i);
-  assert.match(fleetMigration, /case when c\\.id between 1 and 37 then 10 else 0 end/i);
-  assert.match(fleetMigration, /case when c\\.id between 1 and 37 then 30 else 0 end/i);
+  assert.match(fleetMigration, /case when c\.id between 1 and 37 then 10 else 0 end/i);
+  assert.match(fleetMigration, /case when c\.id between 1 and 37 then 30 else 0 end/i);
   assert.match(fleetMigration, /c\.id between 1 and 37/i);
 });
 
