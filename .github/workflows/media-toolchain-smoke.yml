@@ -89,7 +89,9 @@ jobs:
           set -euo pipefail
           python -m piper.download_voices --data-dir "$RUNNER_TEMP/voices" en_US-lessac-medium
           python - <<'PY'
+          import json
           import os
+          import resource
           import wave
           from app import synthesize
           audio = synthesize("Autopolis voice synthesis smoke test.", "Bella")
@@ -99,7 +101,21 @@ jobs:
               output.write(audio)
           with wave.open(path, "rb") as source:
               assert source.getnframes() > 0 and source.getnchannels() >= 1
-          print("PIPER_VOICE_SMOKE_PASS", os.path.getsize(path), "bytes")
+          peak_rss_bytes = int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss) * 1024
+          model_path = os.environ["PIPER_VOICE_PATH"]
+          receipt = {
+              "engine": "Piper ONNX CPU",
+              "model": os.environ["PIPER_VOICE_MODEL"],
+              "model_file_bytes": os.path.getsize(model_path),
+              "audio_file_bytes": os.path.getsize(path),
+              "process_peak_rss_bytes": peak_rss_bytes,
+              "memory_limit_comparison_bytes": 512 * 1024 * 1024,
+              "note": "GitHub runner measurement; Render process memory may differ.",
+          }
+          with open(os.path.join(os.environ["RUNNER_TEMP"], "voice-memory-receipt.json"), "w", encoding="utf-8") as output:
+              json.dump(receipt, output, indent=2)
+          print("PIPER_VOICE_SMOKE_PASS", receipt["audio_file_bytes"], "bytes")
+          print("PIPER_PEAK_RSS_BYTES", peak_rss_bytes)
           PY
 
       - name: Upload smoke outputs and receipts
@@ -114,5 +130,6 @@ jobs:
             ${{ runner.temp }}/composite-smoke.mp4
             ${{ runner.temp }}/ffprobe-receipt.json
             ${{ runner.temp }}/voice-smoke.wav
+            ${{ runner.temp }}/voice-memory-receipt.json
           if-no-files-found: warn
           retention-days: 7
