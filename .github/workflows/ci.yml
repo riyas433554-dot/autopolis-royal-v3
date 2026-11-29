@@ -24,6 +24,8 @@ jobs:
         run: npm ci
       - name: Unit tests
         run: npm test
+      - name: Hermetic private render callback E2E (secrets removed)
+        run: node scripts/run-private-render-e2e.js
       - name: Setup Python
         uses: actions/setup-python@v5
         with:

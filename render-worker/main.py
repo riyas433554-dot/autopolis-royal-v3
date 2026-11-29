@@ -1,6 +1,7 @@
 import asyncio
 import base64
 import hmac
+import hashlib
 import json
 import os
 import shutil
@@ -372,6 +373,14 @@ def _probe_audio_duration(path: str) -> float:
     if duration <= 0:
         raise RuntimeError("VoiceStudio narration has no valid duration")
     return duration
+
+
+def _sha256_file(path: str) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as source:
+        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def _probe(path: str, require_audio: bool = True) -> dict:
@@ -983,6 +992,7 @@ def render_and_callback(job_id: str):
         qc["source_width"] = source_qc["width"]
         qc["source_height"] = source_qc["height"]
         qc["size_bytes"] = os.path.getsize(final)
+        qc["artifact_sha256"] = _sha256_file(final)
         qc["captions_burned"] = bool(subtitle_path)
         if caption_error:
             qc["caption_error"] = caption_error
@@ -998,9 +1008,16 @@ def render_and_callback(job_id: str):
     callback_token = os.getenv("VIDEO_RENDERER_CALLBACK_TOKEN", "")
     if not callback_token:
         raise RuntimeError("VIDEO_RENDERER_CALLBACK_TOKEN is required on the worker")
+    callback_body = {
+        "job_id": job_id, "task_id": int(payload["task_id"]),
+        "provider": "private_test" if payload.get("private_test") is True else "external",
+        "private_test": payload.get("private_test") is True,
+        "video_url": media_url, "qc_passed": True, "qc_report": qc,
+    }
+    if qc.get("artifact_sha256"):
+        callback_body["artifact_sha256"] = qc["artifact_sha256"]
     callback = requests.post(callback_url, headers={"authorization": "Bearer " + callback_token},
-                             json={"job_id": job_id, "video_url": media_url, "qc_passed": True, "qc_report": qc},
-                             timeout=120)
+                             json=callback_body, timeout=120)
     if not callback.ok:
         raise RuntimeError(f"Autopolis callback failed with HTTP {callback.status_code}: {callback.text[:400]}")
     return {"video_url": media_url, "qc_report": qc, "callback_status": callback.status_code}
@@ -1018,12 +1035,16 @@ def retry_callback_for_job(job_id: str) -> dict:
     callback_token = os.getenv("VIDEO_RENDERER_CALLBACK_TOKEN", "")
     if not callback_token:
         raise RuntimeError("VIDEO_RENDERER_CALLBACK_TOKEN is required on the worker")
-    response = requests.post(
-        callback_url,
-        headers={"authorization": "Bearer " + callback_token},
-        json={"job_id": job_id, "video_url": video_url, "qc_passed": True, "qc_report": qc_report or {}},
-        timeout=120,
-    )
+    callback_body = {
+        "job_id": job_id, "task_id": int(payload["task_id"]),
+        "provider": "private_test" if payload.get("private_test") is True else "external",
+        "private_test": payload.get("private_test") is True,
+        "video_url": video_url, "qc_passed": True, "qc_report": qc_report or {},
+    }
+    if (qc_report or {}).get("artifact_sha256"):
+        callback_body["artifact_sha256"] = (qc_report or {})["artifact_sha256"]
+    response = requests.post(callback_url, headers={"authorization": "Bearer " + callback_token},
+                             json=callback_body, timeout=120)
     if not response.ok:
         raise RuntimeError(f"Autopolis callback retry failed with HTTP {response.status_code}: {response.text[:400]}")
     return response.json() if response.content else {"status": "callback_accepted"}

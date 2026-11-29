@@ -104,3 +104,28 @@ def test_missing_binary_is_recorded_in_ledger(monkeypatch, tmp_path):
     record = json.loads(ledger.read_text().splitlines()[0])
     assert record["status"] == "missing_binary"
     assert record["timed_out"] is False
+
+
+def test_real_mp4_ffprobe_contact_sheet_scene_cut_and_ledger(tmp_path):
+    ffmpeg = extractor.shutil.which("ffmpeg")
+    ffprobe = extractor.shutil.which("ffprobe")
+    if not ffmpeg or not ffprobe:
+        pytest.skip("ffmpeg/ffprobe not preinstalled; no install attempted")
+    source = tmp_path / "synthetic-proof.mp4"
+    created = subprocess.run(
+        [ffmpeg, "-hide_banner", "-loglevel", "error",
+         "-f", "lavfi", "-i", "color=c=black:s=320x180:d=1.2:r=24",
+         "-f", "lavfi", "-i", "sine=frequency=1000:duration=1.2",
+         "-shortest", "-c:v", "mpeg4", "-q:v", "5", "-c:a", "aac", "-y", str(source)],
+        shell=False, timeout=30, capture_output=True, text=True, check=False,
+    )
+    assert created.returncode == 0, created.stderr
+    output, ledger = tmp_path / "recipe.json", tmp_path / "commands.jsonl"
+    card = extractor.extract_recipe_card(source, output, ledger, source_ref="fixture:synthetic-proof", sample_interval_seconds=1, timeout_seconds=60)
+    assert output.is_file() and (tmp_path / "recipe.contact-sheet.jpg").is_file()
+    assert card["media_metadata"]["width"] == 320 and card["media_metadata"]["height"] == 180
+    assert card["media_metadata"]["audio_present"] is True
+    assert card["source"]["sha256"] == extractor._sha256(source)
+    records = [json.loads(line) for line in ledger.read_text().splitlines()]
+    assert {record["tool"] for record in records} == {"ffprobe", "ffmpeg"}
+    assert all(record["shell"] is False and record["status"] == "completed" for record in records)

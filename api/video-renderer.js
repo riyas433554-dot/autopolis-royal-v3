@@ -128,9 +128,13 @@ export function classifyVideoRenderCallback({ task, provider }) {
   return { mode: markedPrivate ? 'private_test' : 'public' };
 }
 
-export function validateRendererQcReport(qcReport, maxUnnarratedSeconds = 3) {
+export function validateRendererQcReport(qcReport, maxUnnarratedSeconds = 3, { requireArtifactHash = false } = {}) {
   const report = qcReport && typeof qcReport === 'object' && !Array.isArray(qcReport) ? qcReport : null;
   if (!report) return 'QC report is required';
+  const artifactHash = String(report.artifact_sha256 || '').trim().toLowerCase();
+  if (artifactHash && !/^[a-f0-9]{64}$/.test(artifactHash)) return 'QC report contains an invalid artifact_sha256';
+  if (requireArtifactHash && !/^[a-f0-9]{64}$/.test(artifactHash)) return 'QC report must include a valid artifact_sha256 for private QC';
+  if (requireArtifactHash && (!Number.isSafeInteger(Number(report.size_bytes)) || Number(report.size_bytes) <= 0)) return 'QC report must include a positive size_bytes for private QC';
   const duration = Number(report.duration_seconds);
   const voiceDuration = Number(report.voice_duration_seconds);
   const width = Number(report.width);
