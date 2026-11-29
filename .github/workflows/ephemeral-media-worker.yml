@@ -61,6 +61,7 @@ jobs:
       - name: Check whether the private media queue has work
         id: preflight
         env:
+          MEDIA_WORKER_API: https://autopolis-royal-v3.onrender.com/api/media-tool-worker
           MEDIA_TOOL_WORKER_TOKEN: ${{ secrets.MEDIA_TOOL_WORKER_TOKEN }}
         run: |
           set -euo pipefail
@@ -74,6 +75,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
       - name: Build isolated media sandbox image
+        if: steps.preflight.outputs.has_work == 'true'
         uses: docker/build-push-action@v6
         with:
           context: .
