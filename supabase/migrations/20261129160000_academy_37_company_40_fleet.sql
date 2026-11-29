@@ -63,7 +63,7 @@ revoke all on public.company_fleet_roster from public,anon,authenticated;
 grant all on public.company_fleet_roster to service_role;
 
 -- Refuse reconciliation if the observed fleet differs from the reviewed baseline.
-do $
+do $fleet$
 declare
   v_company_workers integer;
   v_surplus_seeded integer;
@@ -80,7 +80,7 @@ begin
     raise exception 'Fleet baseline mismatch: company_workers %, surplus_seeded %, canonical_companies %; review before migration',
       v_company_workers,v_surplus_seeded,v_canonical_companies;
   end if;
-end $;
+end $fleet$;
 
 -- Snapshot active workers and the 16 excess reserve identities before any transition.
 create table if not exists public.agent_fleet_transition_backup (
@@ -153,7 +153,7 @@ update public.agents a set status='inactive',building_slug='agent-academy',
 where a.code between 'ACAD-RES-2026-1501' and 'ACAD-RES-2026-1516';
 
 -- Refuse partial company staffing: the post-transition active Academy pool must be exactly 2,000.
-do $
+do $fleet$
 declare
   v_candidates integer;
   v_slots integer;
@@ -169,7 +169,7 @@ begin
     raise exception 'Fleet target mismatch: Academy candidates %, company slots %; no partial assignment applied',
       v_candidates,v_slots;
   end if;
-end $;
+end $fleet$;
 
 -- Clear stale company targeting, then assign exactly 1,480 Academy candidates to 37 x 40 seats.
 with academy_pool as (
