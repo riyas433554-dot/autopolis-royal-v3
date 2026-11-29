@@ -8,6 +8,9 @@ declare
   v_done boolean;
   v_company jsonb;
 begin
+  -- Academy fleet migration deactivates all pre-existing company members; reactivate one fixture worker only for this queue test.
+  update public.agent_lifecycle_profiles set lifecycle_status='company',company_id=1 where agent_id=1;
+  update public.company_members set is_active=true where agent_id=1 and company_id=1;
   if public.has_pending_media_tool_jobs() then raise exception 'Preflight should be empty before queue insert'; end if;
   insert into public.tasks(company_id,status) values (1,'queued') returning id into v_task;
   select public.create_media_tool_job(v_task,1,'sfx_generate','audio','test SFX','',array[]::text[],
