@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 
 const fleetMigration = await readFile(new URL('../supabase/migrations/20261129160000_academy_37_company_40_fleet.sql', import.meta.url), 'utf8');
 const lifecycle = await readFile(new URL('../api/lifecycle.js', import.meta.url), 'utf8');
+const workflow = await readFile(new URL('../.github/workflows/academy-training-worker.yml', import.meta.url), 'utf8');
 
 test('company fleet roster targets exactly 37 companies with 40 seats: 10 production and 30 specialist', () => {
   assert.match(fleetMigration, /target_agents=40/i);
@@ -35,4 +36,9 @@ test('the 1,480 company candidates and 520 Academy reserve are assigned determin
   assert.match(fleetMigration, /where ap\.rn<=1480/i);
   assert.match(fleetMigration, /Academy reserve.*daily new practical curriculum/i);
   assert.match(fleetMigration, /target_capacity=2000/i);
+});
+
+test('Academy worker treats evidence-backed level promotion as a successful pass', () => {
+  assert.match(workflow, /\.promotion\.ok == true/);
+  assert.match(workflow, /advanced to the next Academy level/);
 });
