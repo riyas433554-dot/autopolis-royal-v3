@@ -210,6 +210,9 @@ def extract_recipe_card(
     scene_threshold: float = 0.30,
     timeout_seconds: int = DEFAULT_TIMEOUT_SECONDS,
 ) -> dict:
+    raw_input = str(input_path)
+    if "://" in raw_input:
+        raise ValueError("Remote URLs are not accepted; use a local video file")
     source = Path(input_path).expanduser().resolve()
     output = Path(output_path).expanduser().resolve()
     ledger = Path(ledger_path).expanduser().resolve()

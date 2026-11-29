@@ -25,6 +25,7 @@ create table if not exists public.studio_tool_registry_candidates (
 alter table public.studio_tool_registry_candidates enable row level security;
 revoke all on public.studio_tool_registry_candidates from anon, authenticated;
 grant select, insert, update, delete on public.studio_tool_registry_candidates to service_role;
+grant usage, select on sequence public.studio_tool_registry_candidates_id_seq to service_role;
 
 insert into public.studio_tool_registry_candidates
   (tool_key,studio_key,display_name,purpose,tool_tier,command_allowlist,owner_verified,pinned_ref,license_checked_at,enabled)
