@@ -301,13 +301,13 @@ def _script_captions(script: str, duration_seconds: float, target: str) -> str:
         raise ValueError("caption duration must be a finite positive number")
     text = str(script or "")
     text = re.sub(r"```.*?```", " ", text, flags=re.DOTALL)
-    text = re.sub(r"(?m)^\\s*(?:[-*#>]+|\\d+[.)])\\s*", "", text)
-    text = re.sub(r"[*_\\`~]+", "", text)
-    text = re.sub(r"\\s+", " ", text).strip()
+    text = re.sub(r"(?m)^\s*(?:[-*#>]+|\d+[.)])\s*", "", text)
+    text = re.sub(r"[*_`~]+", "", text)
+    text = re.sub(r"\s+", " ", text).strip()
     if not text:
         raise ValueError("caption script must not be blank")
 
-    sentences = [part.strip() for part in re.split(r"(?<=[.!?])\\s+", text) if part.strip()]
+    sentences = [part.strip() for part in re.split(r"(?<=[.!?])\s+", text) if part.strip()]
     if not sentences:
         sentences = [text]
     chunks = []
@@ -325,10 +325,10 @@ def _script_captions(script: str, duration_seconds: float, target: str) -> str:
         elapsed_words += len(chunk)
         end = duration if index == len(chunks) else duration * elapsed_words / total_words
         entries.append(
-            f"{index}\\n{_seconds_to_srt(start)} --> {_seconds_to_srt(end)}\\n{' '.join(chunk)}\\n"
+            f"{index}\n{_seconds_to_srt(start)} --> {_seconds_to_srt(end)}\n{' '.join(chunk)}\n"
         )
     with open(target, "w", encoding="utf-8") as output:
-        output.write("\\n".join(entries) + "\\n")
+        output.write("\n".join(entries) + "\n")
     return target
 
 
