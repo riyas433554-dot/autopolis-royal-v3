@@ -8,6 +8,7 @@ declare
   v_done boolean;
   v_company jsonb;
   v_asset jsonb;
+  v_pending_asset jsonb;
   v_asset_id uuid;
   v_asset_path text;
   v_assets jsonb;
@@ -22,6 +23,7 @@ begin
   v_asset_path := v_asset->>'relative_path';
   select public.confirm_media_tool_task_asset(v_task,v_asset_id,123) into v_done;
   if not v_done then raise exception 'Test input asset confirmation failed'; end if;
+  select public.create_media_tool_task_asset(v_task,'pending.png','image/png',10) into v_pending_asset;
   select public.get_media_tool_task_assets_for_company(v_task,1) into v_assets;
   if jsonb_array_length(v_assets)<>1 or v_assets->0->>'relative_path'<>v_asset_path then raise exception 'Company task asset list failed'; end if;
   select public.create_media_tool_job(v_task,1,'blender_render','cgi','render attached scene','',array[v_asset_path]::text[],
