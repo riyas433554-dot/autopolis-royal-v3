@@ -96,3 +96,16 @@ Live database snapshot: canonical companies 1–37; 1–17 have 19 tasks total, 
 - No Render environment variables or service configuration changed.
 - No company readiness status was changed.
 - No claim that Godot/Blender/FFmpeg/audio/voice binaries ran successfully.
+
+## Open-source runtime choices (research)
+
+Use a separate, isolated media worker rather than putting large binaries in the web/API service:
+
+- **Godot 4:** use the editor binary in headless mode for import, test and export. The official command-line guide documents `--headless`, project paths and export presets/templates. Build a tiny fixture project and require its import/test/export receipt before enabling `godot` feature: https://docs.godotengine.org/en/4.4/tutorials/editor/command_line_tutorial.html
+- **Blender:** background CLI render is supported without a display server; use fixed argument templates and job-specific workspaces, not model-generated shell commands. Official manual: https://docs.blender.org/manual/en/latest/advanced/command_line/render.html
+- **FFmpeg + ffprobe:** keep both in the video worker. Probe inputs first, then transcode/mux with bounded presets; FFmpeg documents separate command-line tools for ffmpeg and ffprobe: https://www.ffmpeg.org/documentation.html
+- **SFX:** start with deterministic procedural synthesis (oscillators, noise, envelopes, filters) in Python + NumPy/SciPy/SoundFile. This avoids downloading a large generative audio model and is CPU-friendly; the trade-off is less natural Foley than a high-quality sample/model pipeline. Example open implementation/reference: https://github.com/bianbianzhu/procedural-sfx
+- **Voice:** evaluate Piper as a local TTS engine (`pip install piper-tts`) for CPU-capable narration; choose a specific voice/model only after checking that voice's license and commercial-use terms. Engine source: https://github.com/OHF-Voice/piper1-gpl
+- **CGI/VFX:** Blender for scene/asset creation and render passes, FFmpeg for assembly/audio/mux, with explicit alpha/color-space handling and per-shot QC. Do not claim cinematic quality from a successful CLI render alone; quality needs reference-based review.
+
+These are recommended building blocks, not evidence they are installed or enabled in production. Feature flags must remain absent until each worker smoke test passes.
