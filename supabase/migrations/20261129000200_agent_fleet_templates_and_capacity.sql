@@ -154,7 +154,8 @@ grant usage, select on sequence public.agent_role_templates_id_seq to service_ro
 -- the same replacement. No replacement is reported if the pool is empty.
 create or replace function public.promote_agent_reserve(
   p_building_slug text,
-  p_replacing_agent_id integer default null
+  p_replacing_agent_id integer default null,
+  p_company_id integer default null
 ) returns jsonb
 language plpgsql
 security definer
@@ -168,13 +169,17 @@ begin
     raise exception 'building_slug is required';
   end if;
 
-  select agent_id into v_replacement_id
-  from public.agent_fleet_memberships
-  where assigned_building_slug = p_building_slug
-    and pool_status = 'reserve'
-  order by agent_id
+  select fm.agent_id into v_replacement_id
+  from public.agent_fleet_memberships fm
+  join public.agent_lifecycle_profiles rp on rp.agent_id = fm.agent_id
+  left join public.agent_lifecycle_profiles oldp on oldp.agent_id = p_replacing_agent_id
+  where fm.assigned_building_slug = p_building_slug
+    and fm.pool_status = 'reserve'
+    and ((p_company_id is not null and rp.lifecycle_status = 'company' and rp.company_id = p_company_id)
+      or (p_company_id is null and rp.lifecycle_status = 'city_staff'))
+  order by (fm.role_template_id = oldp.role_template_id) desc nulls last, fm.agent_id
   limit 1
-  for update skip locked;
+  for update of fm skip locked;
 
   if v_replacement_id is null then
     return jsonb_build_object('ok', false, 'reason', 'no_trained_reserve', 'building_slug', p_building_slug);
@@ -216,5 +221,71 @@ begin
 end;
 $$;
 
-revoke all on function public.promote_agent_reserve(text, integer) from public, anon, authenticated;
-grant execute on function public.promote_agent_reserve(text, integer) to service_role;
+revoke all on function public.promote_agent_reserve(text, integer, integer) from public, anon, authenticated;
+grant execute on function public.promote_agent_reserve(text, integer, integer) to service_role;
+
+
+-- Keep the roster synchronized with lifecycle transitions. Active capacity and
+-- reserve floor apply to the whole fleet (not 100 agents per building).
+create or replace function public.sync_agent_fleet_membership()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_building text;
+  v_agent_building text;
+  v_pool_status text := 'bench';
+  v_target integer := 100;
+  v_reserve_percent integer := 15;
+  v_active_count integer := 0;
+  v_active_limit integer := 85;
+  v_existing_status text;
+begin
+  select building_slug into v_agent_building from public.agents where id = new.agent_id;
+  v_building := coalesce(new.assigned_building_slug, v_agent_building);
+
+  select target_capacity, reserve_floor_percent
+    into v_target, v_reserve_percent
+    from public.agent_fleet_config where id = 1;
+  v_active_limit := greatest(1, v_target - ceil(v_target * v_reserve_percent / 100.0)::integer);
+
+  if new.lifecycle_status = 'training' then
+    v_pool_status := 'training';
+  elsif new.lifecycle_status in ('city_staff', 'company') then
+    select pool_status into v_existing_status from public.agent_fleet_memberships
+      where agent_id = new.agent_id;
+    if v_existing_status = 'active' then
+      v_pool_status := 'active';
+    else
+      select count(*) into v_active_count from public.agent_fleet_memberships where pool_status = 'active';
+      v_pool_status := case when v_active_count < v_active_limit then 'active' else 'reserve' end;
+    end if;
+  elsif new.lifecycle_status in ('expelled', 'inactive') then
+    v_pool_status := 'inactive';
+  end if;
+
+  insert into public.agent_fleet_memberships(
+    agent_id, role_template_id, pool_status, assigned_building_slug, updated_at
+  ) values (
+    new.agent_id, new.role_template_id, v_pool_status, v_building, now()
+  )
+  on conflict (agent_id) do update set
+    role_template_id = coalesce(excluded.role_template_id, agent_fleet_memberships.role_template_id),
+    assigned_building_slug = coalesce(excluded.assigned_building_slug, agent_fleet_memberships.assigned_building_slug),
+    pool_status = case
+      when agent_fleet_memberships.pool_status = 'active' and excluded.pool_status = 'active' then 'active'
+      else excluded.pool_status
+    end,
+    updated_at = now();
+
+  return new;
+end;
+$$;
+
+drop trigger if exists agent_lifecycle_fleet_sync on public.agent_lifecycle_profiles;
+create trigger agent_lifecycle_fleet_sync
+after insert or update of lifecycle_status, role_template_id, assigned_building_slug
+on public.agent_lifecycle_profiles
+for each row execute function public.sync_agent_fleet_membership();
