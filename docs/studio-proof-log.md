@@ -25,12 +25,17 @@ Evidence is never inferred from a planned command. Empty references, unavailable
 - Recipe Card schema structure and compliance controls: CI validation.
 - Media-based Academy scoring: **BLOCKED** until genuine Recipe Cards and evidence logs exist.
 
-## Current CI evidence
+## Locked-order exit evidence (latest branch head)
 
-- Atomic claim race proof: workflow run #18 on commit `6e67511f55ee12d97168d589db7a9052de1d4792` — PASS.
-- Studio/Recipe Extractor Python suite: workflow run #264 on commit `c06159a8740e67a7f64e40cfaad832894060511c` — `80 passed, 1 warning`; mocked subprocess tests verify allowlist, `shell:false`, timeout and ledger behavior. This is not a real-media extraction proof.
-- Build Verify: workflow run #349 on commit `6e67511f55ee12d97168d589db7a9052de1d4792` — PASS, including `npm test` and production build.
-- Autopolis CI: workflow run #498 on commit `6e67511f55ee12d97168d589db7a9052de1d4792` — PASS.
-- Provider Router: workflow run #258 on commit `a699a7de67a33118d63a6bbf4e9122a6abf748ba` — `73 passed, 1 warning`.
+- Step 1 CI: Autopolis CI run #501 (`46222885583`) — PASS; Build Verify run #352 (`46222885606`) — PASS; changed JS lint and production build passed.
+- Step 2 atomic claim race: run #21 (`46222885671`) — PASS; exactly one concurrent claimant wins, one loses, task attempts remains 1.
+- Step 3 Provider Router: run #258 (`46221565997`) — 73 passed, 1 warning; shared resolver used by request validation and render dispatch.
+- Step 4 private callback E2E: run #501 — PASS with environment stripped (`SUPABASE_*`, `HERMES_*`, `VIDEO_RENDERER_*`, `AUTOPOLIS_*`, `NEXT_PUBLIC_SUPABASE_URL`). Output: `8 tests, 8 pass, 0 fail`. Includes auth-before-DB, task/provider/marker binding, wrong task/provider, missing marker, invalid hash/size, unsafe media host, QC failure, replay/idempotency and no-publish private path.
+- Node suite: Build Verify #352 — `59 tests, 59 pass, 0 fail`.
+- Render-worker suite: Video render worker tests run #268 (`46222885578`) — PASS; `80 passed, 1 skipped`.
+- **Actual MP4 ffprobe/contact-sheet test skipped** because ffmpeg/ffprobe were not preinstalled on the runner. No installation was attempted. Thus synthetic MP4 evidence is still NOT RUN.
+- The requested 13-reference set is not identified. Library inventory found four video files, but none is verified as the complete rights-cleared set; no substitutes were analyzed.
+- Tier-1 gdtoolkit fixture remains NOT RUN; no gdtoolkit install or invocation was performed.
+- Proposal registry SQL remains under `supabase/proposals/`; it was not applied. No merge, deploy, production DB mutation, or `main` change.
 
-These logs validate code and deterministic fixtures only. Tier-1 gdtoolkit and Tier-2 13-video media proofs remain NOT RUN/BLOCKED as stated above.
+Step 4 is **partially complete**: hermetic callback E2E is green, but actual MP4 ffprobe and 13-reference evidence are blockers. Do not advance to Step 5 until these evidence gates are cleared.
