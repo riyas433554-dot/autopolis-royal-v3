@@ -116,3 +116,17 @@ test('quota-limited custom model cannot enter active pool or shadow NVIDIA', () 
   assert.equal(registry.some(item => item.model === 'free-limit-model'), false);
   assert.equal(routeModelForTask({ taskType: 'general' }, registry).provider, 'nvidia');
 });
+
+test('NVIDIA hosted inference marked free-tier is excluded until a non-limited endpoint is configured', () => {
+  const registry = buildProviderRegistry({
+    NVIDIA_API_KEY: 'nv-key',
+    AUTOPOLIS_NVIDIA_ACCESS: 'free-tier',
+    AUTOPOLIS_OPENAI_COMPAT_API_KEY: 'qwen-key',
+    AUTOPOLIS_OPENAI_COMPAT_BASE_URL: 'https://qwen.example/v1/chat/completions',
+    AUTOPOLIS_OPENAI_COMPAT_MODELS: JSON.stringify([
+      { provider: 'qwen', model: 'Qwen-Open', tasks: ['coding'], modelType: 'open-weight', access: 'self-hosted' },
+    ]),
+  });
+  assert.equal(registry.some(item => item.provider === 'nvidia'), false);
+  assert.equal(registry[0].provider, 'qwen');
+});
