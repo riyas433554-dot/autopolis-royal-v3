@@ -1,6 +1,6 @@
 import supabase from './db-client.js';
 import { normalizeArtifactPath, artifactMimeType, validateArtifactContent } from './artifact-utils.js';
-import { dispatchMediaToolJob, getMediaToolchainStatus } from './media-tooling.js';
+import { dispatchMediaToolJob, getMediaToolchainStatus, getMediaToolJobStatus } from './media-tooling.js';
 
 const DELIVERABLE_TYPES = new Set(['app','website','automation','game','ad','video','reel','anime','movie','proposal','report','design','code','other']);
 const PRIORITIES = new Set(['low','medium','high','critical']);
@@ -55,6 +55,11 @@ export async function executeAgentTool(name, args = {}, context) {
   if (name === 'run_media_tool') {
     requireCompanyContext(task, profile);
     return dispatchMediaToolJob({ task, profile, args });
+  }
+
+  if (name === 'get_media_tool_job') {
+    requireCompanyContext(task, profile);
+    return getMediaToolJobStatus({ task, profile, jobId: args.job_id });
   }
 
   if (name === 'create_followup_task') {
