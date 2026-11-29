@@ -73,3 +73,14 @@ test('registry seed remains proposal-only, inert, RLS-protected and unverified',
   assert.match(sql, /grant usage, select on sequence/i);
   assert.doesNotMatch(sql, /alter table public\.buildings/i);
 });
+
+test('Academy checks distinguish CI-verified controls from unrun media proofs', () => {
+  const academy = readJson('data/studio-academy-checks.json');
+  const checks = new Map(academy.checks.map((check) => [check.id, check]));
+  for (const id of ['studio-blueprint-shape', 'role-building-map', 'registry-inert-seed', 'recipe-card-contract', 'command-safety']) {
+    assert.equal(checks.get(id).execution_status, 'ci_verified');
+  }
+  assert.equal(checks.get('gdtoolkit-tier1-fixture').execution_status, 'not_run');
+  assert.equal(checks.get('recipe-extractor-tier2-13refs').execution_status, 'blocked_reference_set');
+  assert.equal(checks.get('academy-reference-scoring').execution_status, 'blocked_reference_set');
+});

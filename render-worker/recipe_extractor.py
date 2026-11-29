@@ -55,10 +55,6 @@ def run_tool(
         raise ValueError("timeout_seconds must be between 1 and 900")
     if not isinstance(args, (list, tuple)) or any(not isinstance(arg, str) or "\x00" in arg for arg in args):
         raise ValueError("args must be a list of safe strings")
-    executable = shutil.which(binary)
-    if not executable:
-        raise FileNotFoundError(f"Required allowlisted tool is unavailable: {binary}")
-
     started = time.monotonic()
     record = {
         "timestamp": _utc_now(),
@@ -68,6 +64,15 @@ def run_tool(
         "timeout_seconds": timeout_seconds,
     }
     try:
+        executable = shutil.which(binary)
+        if not executable:
+            record.update({
+                "status": "missing_binary",
+                "exit_code": None,
+                "timed_out": False,
+                "duration_seconds": round(time.monotonic() - started, 3),
+            })
+            raise FileNotFoundError(f"Required allowlisted tool is unavailable: {binary}")
         result = subprocess.run(
             [executable, *args],
             shell=False,
@@ -77,6 +82,7 @@ def run_tool(
             check=False,
         )
         record.update({
+            "status": "completed" if result.returncode == 0 else "failed",
             "exit_code": result.returncode,
             "timed_out": False,
             "duration_seconds": round(time.monotonic() - started, 3),
@@ -87,6 +93,7 @@ def run_tool(
         return result
     except subprocess.TimeoutExpired as exc:
         record.update({
+            "status": "timeout",
             "exit_code": None,
             "timed_out": True,
             "duration_seconds": round(time.monotonic() - started, 3),

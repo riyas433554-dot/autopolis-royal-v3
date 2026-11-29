@@ -94,3 +94,13 @@ def test_extract_recipe_card_requires_local_supported_file(tmp_path):
     source.write_bytes(b"fixture")
     with pytest.raises(ValueError, match="supported local video"):
         extractor.extract_recipe_card("https://example.invalid/video.mp4", tmp_path / "out.json", tmp_path / "ledger.jsonl")
+
+
+def test_missing_binary_is_recorded_in_ledger(monkeypatch, tmp_path):
+    monkeypatch.setattr(extractor.shutil, "which", lambda name: None)
+    ledger = tmp_path / "missing.jsonl"
+    with pytest.raises(FileNotFoundError, match="unavailable"):
+        extractor.run_tool("ffprobe", ["-version"], timeout_seconds=5, ledger_path=ledger)
+    record = json.loads(ledger.read_text().splitlines()[0])
+    assert record["status"] == "missing_binary"
+    assert record["timed_out"] is False
