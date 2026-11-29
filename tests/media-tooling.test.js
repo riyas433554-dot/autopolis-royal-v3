@@ -214,3 +214,11 @@ test('queued Blender jobs carry exact binary asset paths without bundling them a
   assert.equal(result.status,'queued');assert.equal(call.args.p_input_paths[0],assetPath);
   assert.deepEqual(call.args.p_project_files,[]);
 });
+
+
+test('Godot bundles project text files even when input_paths selects an attached binary asset', () => {
+  const assetPath='assets/00000000-0000-4000-8000-000000000082/texture.png';
+  const validated=validateMediaToolRequest({action:'godot_test',request:'Run project with attached texture',project_path:'game',input_paths:[assetPath]});
+  const bundle=buildProjectFileBundle([{path:'game/project.godot',content:'config_version=5'},{path:'game/main.gd',content:'extends Node'}],validated,[assetPath]);
+  assert.deepEqual(bundle.map(file=>file.path),['game/project.godot','game/main.gd']);
+});
