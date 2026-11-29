@@ -1,0 +1,148 @@
+-- Reusable agent role templates and a single fleet roster.
+-- Existing agents are preserved; this migration does not create duplicate agents,
+-- change lifecycle status, or apply itself to production.
+
+create table if not exists public.agent_role_templates (
+  id bigserial primary key,
+  template_key text not null unique,
+  source_repo text,
+  source_agent_key text,
+  source_path text,
+  source_blob_sha text,
+  source_description text,
+  source_tools text,
+  source_model text,
+  role_name text not null,
+  department text,
+  default_building_slug text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint agent_role_templates_source_pair check (
+    (source_repo is null and source_agent_key is null)
+    or (source_repo is not null and source_agent_key is not null)
+  )
+);
+
+alter table public.agent_lifecycle_profiles
+  add column if not exists role_template_id bigint
+    references public.agent_role_templates(id) on delete set null;
+
+create index if not exists agent_lifecycle_role_template_idx
+  on public.agent_lifecycle_profiles(role_template_id)
+  where role_template_id is not null;
+
+-- Seed one template per pinned ECC role, and one reusable local template per
+-- department+role. Existing agent instances remain distinct.
+insert into public.agent_role_templates (
+  template_key, source_repo, source_agent_key, source_path, source_blob_sha,
+  source_description, source_tools, source_model, role_name, department,
+  default_building_slug
+)
+select distinct on (template_key)
+  template_key, source_repo, source_agent_key, source_path, source_blob_sha,
+  source_description, source_tools, source_model, role_name, department,
+  default_building_slug
+from (
+  select
+    case when p.source_repo is not null and p.source_agent_key is not null
+      then 'ecc:' || p.source_repo || ':' || p.source_agent_key
+      else 'local:' || coalesce(nullif(lower(trim(a.department)), ''), 'general')
+        || ':' || coalesce(nullif(lower(trim(a.role)), ''), 'agent')
+    end as template_key,
+    p.source_repo, p.source_agent_key, p.source_path, p.source_blob_sha,
+    p.source_description, p.source_tools, p.source_model,
+    coalesce(nullif(trim(a.role), ''), 'General agent') as role_name,
+    a.department, coalesce(p.assigned_building_slug, a.building_slug) as default_building_slug
+  from public.agents a
+  left join public.agent_lifecycle_profiles p on p.agent_id = a.id
+) source_rows
+order by template_key, source_blob_sha nulls last, role_name
+on conflict (template_key) do update set
+  source_repo = excluded.source_repo,
+  source_agent_key = excluded.source_agent_key,
+  source_path = excluded.source_path,
+  source_blob_sha = excluded.source_blob_sha,
+  source_description = excluded.source_description,
+  source_tools = excluded.source_tools,
+  source_model = excluded.source_model,
+  role_name = excluded.role_name,
+  department = excluded.department,
+  default_building_slug = coalesce(agent_role_templates.default_building_slug, excluded.default_building_slug),
+  updated_at = now();
+
+update public.agent_lifecycle_profiles p
+set role_template_id = t.id,
+    updated_at = now()
+from public.agents a
+join public.agent_role_templates t on t.template_key =
+  case when a.id is not null and exists (
+    select 1 from public.agent_lifecycle_profiles ecc
+    where ecc.agent_id = a.id and ecc.source_repo is not null and ecc.source_agent_key is not null
+  ) then (
+    select 'ecc:' || ecc.source_repo || ':' || ecc.source_agent_key
+    from public.agent_lifecycle_profiles ecc where ecc.agent_id = a.id
+  ) else 'local:' || coalesce(nullif(lower(trim(a.department)), ''), 'general')
+    || ':' || coalesce(nullif(lower(trim(a.role)), ''), 'agent')
+  end
+where p.agent_id = a.id and p.role_template_id is null;
+
+create table if not exists public.agent_fleet_memberships (
+  agent_id integer primary key references public.agents(id) on delete cascade,
+  role_template_id bigint references public.agent_role_templates(id) on delete set null,
+  pool_status text not null default 'bench'
+    check (pool_status in ('active', 'reserve', 'training', 'bench', 'inactive')),
+  assigned_building_slug text,
+  last_claimed_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists agent_fleet_pool_idx
+  on public.agent_fleet_memberships(pool_status, role_template_id);
+create index if not exists agent_fleet_building_idx
+  on public.agent_fleet_memberships(assigned_building_slug, pool_status);
+
+insert into public.agent_fleet_memberships (
+  agent_id, role_template_id, pool_status, assigned_building_slug
+)
+select a.id, p.role_template_id,
+  case
+    when p.lifecycle_status = 'company' then 'active'
+    when p.lifecycle_status = 'training' then 'training'
+    when p.lifecycle_status in ('academy', 'interview', 'graduated') then 'reserve'
+    when p.lifecycle_status in ('expelled', 'inactive') then 'inactive'
+    else 'bench'
+  end,
+  coalesce(p.assigned_building_slug, a.building_slug)
+from public.agents a
+left join public.agent_lifecycle_profiles p on p.agent_id = a.id
+on conflict (agent_id) do update set
+  role_template_id = coalesce(agent_fleet_memberships.role_template_id, excluded.role_template_id),
+  assigned_building_slug = coalesce(agent_fleet_memberships.assigned_building_slug, excluded.assigned_building_slug),
+  updated_at = now();
+
+-- Capacity is a planning ceiling, not a claim that all agents are trained or
+-- that the provider/account quota supports this concurrency.
+create table if not exists public.agent_fleet_config (
+  id smallint primary key default 1 check (id = 1),
+  target_capacity integer not null default 100 check (target_capacity between 50 and 1000),
+  reserve_floor_percent integer not null default 15 check (reserve_floor_percent between 5 and 40),
+  max_parallel_jobs integer not null default 8 check (max_parallel_jobs between 1 and 100),
+  updated_at timestamptz not null default now()
+);
+
+insert into public.agent_fleet_config(id, target_capacity, reserve_floor_percent, max_parallel_jobs)
+values (1, 100, 15, 8)
+on conflict (id) do nothing;
+
+alter table public.agent_role_templates enable row level security;
+alter table public.agent_fleet_memberships enable row level security;
+alter table public.agent_fleet_config enable row level security;
+
+revoke all on public.agent_role_templates from anon, authenticated;
+revoke all on public.agent_fleet_memberships from anon, authenticated;
+revoke all on public.agent_fleet_config from anon, authenticated;
+grant all on public.agent_role_templates to service_role;
+grant all on public.agent_fleet_memberships to service_role;
+grant all on public.agent_fleet_config to service_role;
+grant usage, select on sequence public.agent_role_templates_id_seq to service_role;
