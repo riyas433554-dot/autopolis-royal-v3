@@ -368,6 +368,7 @@ declare
   v_active_count integer;
   v_member_id integer;
   v_review_status text;
+  v_evidence boolean := false;
 begin
   select * into v_profile from public.agent_lifecycle_profiles where agent_id=p_agent_id for update;
   if not found or v_profile.lifecycle_status<>'interview' then
@@ -376,6 +377,12 @@ begin
   if v_profile.company_id is not null and v_profile.company_id<>p_company_id then
     raise exception 'Candidate is assigned to a different company';
   end if;
+  select exists(
+    select 1 from public.agent_training_cycles tc
+    where tc.agent_id=p_agent_id and tc.status='passed' and tc.score>=80 and tc.mistakes<10
+      and nullif(trim(tc.submission),'') is not null and tc.evaluation is not null
+  ) into v_evidence;
+  if not v_evidence then raise exception 'Hiring requires passed practical submission and evaluation evidence'; end if;
   select * into v_company from public.companies where id=p_company_id for update;
   if not found then raise exception 'Company not found'; end if;
   select review_status into v_review_status from public.company_fleet_roster
