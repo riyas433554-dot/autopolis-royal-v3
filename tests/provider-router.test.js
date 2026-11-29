@@ -54,3 +54,13 @@ test('compatible-only registry can bootstrap config before task-specific routing
   const registry = buildProviderRegistry(compatibleOnly);
   assert.equal(routeModelForTask({ taskType: 'general' }, registry).model, 'Qwen-Coder');
 });
+
+test('an incomplete custom provider does not shadow a usable NVIDIA model', () => {
+  const registry = buildProviderRegistry({
+    AUTOPOLIS_LLM_API_KEY: 'custom-key',
+    NVIDIA_API_KEY: 'nvidia-key',
+  });
+  const selected = routeModelForTask({ taskType: 'general' }, registry);
+  assert.equal(selected.provider, 'nvidia');
+  assert.ok(selected.model);
+});
