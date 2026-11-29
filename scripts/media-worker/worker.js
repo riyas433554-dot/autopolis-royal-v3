@@ -55,7 +55,7 @@ async function docker(job,root,out,args,timeoutMs=600000) {
     '--security-opt','no-new-privileges','--cap-drop','ALL','--read-only',
     '--tmpfs','/tmp:rw,noexec,nosuid,size=512m','--tmpfs','/home/worker:rw,noexec,nosuid,size=256m',
     '--mount','type=bind,src='+path.resolve(root)+',dst=/work,rw','--mount','type=bind,src='+path.resolve(out)+',dst=/out,rw',
-    '--user','1000:1000','-e','HOME=/tmp','-e','XDG_CONFIG_HOME=/tmp/config',IMAGE,...args];
+    '--user',String(process.getuid())+':'+String(process.getgid()),'-e','HOME=/tmp','-e','XDG_CONFIG_HOME=/tmp/config',IMAGE,...args];
   const result=await run('docker',dockerArgs,{timeout:timeoutMs});
   if(result.code!==0) throw new Error((result.stderr||result.stdout||'sandbox command failed').slice(-4000));
   return {stdout:result.stdout,stderr:result.stderr};
