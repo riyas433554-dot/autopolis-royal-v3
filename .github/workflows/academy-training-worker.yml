@@ -1,0 +1,57 @@
+name: Academy practical training and hiring
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: autopolis-academy-training
+  cancel-in-progress: false
+
+jobs:
+  train-and-hire:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Validate configured lifecycle endpoint
+        env:
+          LIFECYCLE_ENDPOINT: ${{ secrets.AUTOPOLIS_LIFECYCLE_ENDPOINT }}
+          ADMIN_TOKEN: ${{ secrets.AUTOPOLIS_LIFECYCLE_ADMIN_TOKEN }}
+        run: |
+          test -n "$LIFECYCLE_ENDPOINT" || { echo "::error::Set AUTOPOLIS_LIFECYCLE_ENDPOINT to the deployed /api/lifecycle URL"; exit 1; }
+          test -n "$ADMIN_TOKEN" || { echo "::error::Set AUTOPOLIS_LIFECYCLE_ADMIN_TOKEN"; exit 1; }
+
+      - name: Run up to 3 Academy practicals and hire passing candidates
+        env:
+          LIFECYCLE_ENDPOINT: ${{ secrets.AUTOPOLIS_LIFECYCLE_ENDPOINT }}
+          ADMIN_TOKEN: ${{ secrets.AUTOPOLIS_LIFECYCLE_ADMIN_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for slot in 1 2 3; do
+            echo "Academy training attempt $slot/3"
+            response="$(curl --fail-with-body --silent --show-error --max-time 840 \
+              -X POST "$LIFECYCLE_ENDPOINT" \
+              -H "Authorization: Bearer $ADMIN_TOKEN" \
+              -H "Content-Type: application/json" \
+              --data '{"action":"train_next"}')"
+            echo "$response" | jq .
+            if echo "$response" | jq -e '.no_agents == true' >/dev/null; then
+              echo "Academy queue empty; stopping."
+              break
+            fi
+            echo "$response" | jq -e '.ok == true' >/dev/null
+            if echo "$response" | jq -e '.completion.passed == true' >/dev/null; then
+              echo "$response" | jq -e '.hiring.ok == true' >/dev/null || {
+                echo "::error::Candidate passed training but company hire did not confirm"
+                exit 1
+              }
+              echo "Candidate passed independent evaluation and was hired."
+            else
+              echo "Candidate did not pass; remains in Academy for retraining."
+            fi
+          done
