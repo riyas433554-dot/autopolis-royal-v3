@@ -23,6 +23,37 @@ function isSafeRelativePath(path) {
   return path.split(/[\\\\/]/).every(segment => segment && segment !== '.' && segment !== '..');
 }
 
+const MAX_BUNDLE_FILES = 100;
+const MAX_BUNDLE_BYTES = 5 * 1024 * 1024;
+const MAX_BUNDLE_FILE_BYTES = 100000;
+
+export function sanitizeMediaArtifactBundle(files = []) {
+  if (!Array.isArray(files) || files.length > MAX_BUNDLE_FILES) {
+    throw new Error('Media source bundle must contain at most 100 files');
+  }
+  let totalBytes = 0;
+  const result = files.map(file => {
+    const path = file?.path;
+    const content = file?.content;
+    if (!isSafeRelativePath(path) || typeof content !== 'string' ||
+        content.includes(String.fromCharCode(0))) {
+      throw new Error('Media source bundle contains an unsafe path or non-text file');
+    }
+    const segments = path.split(/[\\\\/]/);
+    if (segments.some(segment => ['.git','node_modules','secrets','credentials'].includes(segment.toLowerCase()) ||
+        segment.toLowerCase().startsWith('.env') ||
+        /\\.(pem|key|p12|pfx|secret|token)$/i.test(segment))) {
+      throw new Error('Media source bundle contains a reserved file');
+    }
+    const bytes = Buffer.byteLength(content, 'utf8');
+    if (bytes > MAX_BUNDLE_FILE_BYTES) throw new Error('Media source file exceeds 100 KB');
+    totalBytes += bytes;
+    if (totalBytes > MAX_BUNDLE_BYTES) throw new Error('Media source bundle exceeds 5 MB');
+    return { path, content };
+  });
+  return result;
+}
+
 function requiredEnv(env) {
   const base = String(env.MEDIA_TOOL_WORKER_URL || '').trim();
   const token = String(env.MEDIA_TOOL_WORKER_TOKEN || '').trim();
@@ -96,12 +127,14 @@ export async function getMediaToolchainStatus({ env = process.env, fetchImpl = f
   }
 }
 
-export async function dispatchMediaToolJob({ task, profile, args, env = process.env, fetchImpl = fetch }) {
+export async function dispatchMediaToolJob({ task, profile, args, files = [], env = process.env, fetchImpl = fetch }) {
   if (profile?.lifecycle_status !== 'company' || !Number.isInteger(Number(profile.company_id)) ||
       Number(task?.company_id) !== Number(profile.company_id)) {
     throw new Error('Media tool jobs are restricted to company agents on their assigned company task');
   }
   const validated = validateMediaToolRequest(args);
+  const sourceFiles = sanitizeMediaArtifactBundle(files);
+  if (!sourceFiles.length) throw new Error('No private source files found for this company task');
   const config = requiredEnv(env);
   if (!config.configured) throw new Error('Media tool worker is not configured: ' + config.missing.join(', '));
   const capabilities = await workerRequest(config.baseUrl + '/v1/capabilities', config.token, fetchImpl);
@@ -116,6 +149,7 @@ export async function dispatchMediaToolJob({ task, profile, args, env = process.
     request: validated.request,
     project_path: validated.project_path,
     input_paths: validated.input_paths,
+    files: sourceFiles,
   });
   if (!payload.job_id || typeof payload.job_id !== 'string') throw new Error('Media tool worker returned no job_id');
   return {
