@@ -51,7 +51,7 @@ Observed at commit `8cae94747d7acff33f313a479644da9c58c02fef` (feature branch on
 - Autopolis Build Verify run [46226656123](https://github.com/riyas433554-dot/autopolis-royal-v3/actions/runs/46226656123) — **PASS**. `npm test`: 65 tests, 65 pass, 0 fail. Studio blueprint shape, Recipe Card contract, inert registry seed and Academy evidence-status tests passed; owner-verification/license/pinning/enabled defaults remain false/TBD/null/false.
 - Autopolis CI run [46226656135](https://github.com/riyas433554-dot/autopolis-royal-v3/actions/runs/46226656135) — **PASS**.
 - Verify Script run [46226656222](https://github.com/riyas433554-dot/autopolis-royal-v3/actions/runs/46226656222) — **PASS**.
-- Video render worker tests run [46226656108](https://github.com/riyas433554-dot/autopolis-royal-v3/actions/runs/46226656108) — **IN PROGRESS at time of this note**; no pass claim. It includes provider-router pytest and publish/callback checks.
+- Video render worker tests run [46226656108](https://github.com/riyas433554-dot/autopolis-royal-v3/actions/runs/46226656108) — **PASS**. Dedicated Node tests: 39 pass, 0 fail; private callback E2E: 10 pass, 0 fail; Python render-worker tests: 85 passed, 1 warning. The Python suite includes the provider-router tests.
 - Publish test fixture was corrected to include the required `provider: 'youtube'` field after the prior CI observed two 404 responses. The successful Build Verify run confirms the full Node suite is green after this correction.
 
 No install/run was performed locally. No merge, production deploy, production migration, or public media publish was performed. Real rights-cleared 13-reference media analysis and gdtoolkit runtime proof remain blocked/not run as recorded above.
