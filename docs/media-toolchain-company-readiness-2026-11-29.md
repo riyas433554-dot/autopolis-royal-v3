@@ -10,6 +10,16 @@ This is a repository/production-data audit, not a claim that a workstation or re
 - Official Godot documentation describes FFmpeg as a post-processing/conversion path: https://docs.godotengine.org/en/stable/tutorials/animation/creating_movies.html
 - FFmpeg must be present in the actual worker image and stream-probed; a code integration or env URL is not installation evidence.
 
+## Render deployment audit
+
+Read-only Render inspection of the user's confirmed workspace `Rykon x's workspace` found these existing free services (no service configuration or deployment was changed):
+
+- `autopolis-video-worker` (`srv-dc4n3dbl550s739vr320`): Docker web service, free plan, auto-deploy off, live deployment commit `1a150b6c62aa91cf1fc8f9f9a221af24d95dec8f`. Its configured Dockerfile installs FFmpeg and runs the video-only `render-worker/main.py` bridge. That bridge requires a separate AI Video Studio backend for visual generation and uses the existing narration service; it does **not** expose the new generic `/v1/capabilities` and media-action contract.
+- `autopolis-voice-studio` (`srv-dc4sd4u1egvs739ldsc0`): Docker web service, free plan, auto-deploy off, live deployment commit `e582bb10f056ed6cd17329e7f5a087404fe7d743`. Its API implements Piper ONNX CPU speech synthesis and the image downloads `en_US-lessac-medium`. No SFX/music-generation endpoint exists in this service.
+- `autopolis-royal-v3` remains on its production `main` service; PR #39 and its generic media adapter are not deployed.
+
+The current Render service deployments are reported live, but the queried recent service logs and metrics were empty and the public health endpoints were not reachable through the web inspection path. Therefore I can verify deployed configuration/code, not a successful live TTS request or FFmpeg smoke render. The deployed worker Dockerfiles contain no Godot or Blender installation. The new branch adapter is not connected to either existing service because their APIs differ.
+
 ## Tool capability audit
 
 | Toolchain | Existing evidence | Missing / not verified |
