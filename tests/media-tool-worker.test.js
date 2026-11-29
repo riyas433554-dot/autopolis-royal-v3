@@ -37,6 +37,8 @@ test('completion rejects artifacts outside job prefix and stale leases', async (
   const handler=createMediaToolWorkerHandler({supabaseClient:{rpc:async()=>({data:false,error:null})},env:{MEDIA_TOOL_WORKER_TOKEN:'worker-secret'}});
   const res=response(); await handler(request({action:'complete',job_id:jobId,lease_token:lease,status:'succeeded',artifacts:[{object_path:'media-tool-jobs/other/file.png',size_bytes:2,sha256:'a'.repeat(64)}]}),res);
   assert.equal(res.statusCode,400);
+  const tooLarge=response(); await handler(request({action:'complete',job_id:jobId,lease_token:lease,status:'succeeded',artifacts:[{object_path:'media-tool-jobs/'+jobId+'/large.mp4',size_bytes:50*1024*1024+1,sha256:'a'.repeat(64)}]}),tooLarge);
+  assert.equal(tooLarge.statusCode,400);
   const stale=response(); await handler(request({action:'complete',job_id:jobId,lease_token:lease,status:'succeeded',artifacts:[]}),stale);
   assert.equal(stale.statusCode,409);
 });
