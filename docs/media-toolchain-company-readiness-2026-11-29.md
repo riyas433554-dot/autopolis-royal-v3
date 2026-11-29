@@ -68,6 +68,25 @@ Verified outputs:
 
 This proves these binaries/engines can execute on a disposable GitHub-hosted Ubuntu runner. It does **not** prove they are installed on Render, that a company agent can submit a job to this runner, or that private binary assets/results are transferred through the production task system. The generic media adapter remains unconfigured; no live Render service or production task was changed.
 
+## Live Academy state — read-only Supabase check, 2026-11-29
+
+- Academy lifecycle profiles: **1,999**
+- Training lifecycle status: **0** currently training
+- Enrolled training cycles: **1,999** (enrollment is not proof of completed practical training)
+- Active company memberships: **17**
+- Live fleet `target_capacity`: **650**
+- `company_fleet_roster` table: absent; PR migration not applied.
+
+Therefore the live Academy is enrolled but not currently executing practical training. The five-minute training workflow remains PR-branch-only and is not scheduled on `main`. No training request was dispatched and no production data was changed during this audit. Activation requires the readiness migration and workflow to be approved and moved to production; do not claim that all agents have studied until per-agent practical/evaluation records exist.
+
+## Disposable migration integration test
+
+The fleet migration was run against a fresh PostgreSQL 17 service using `tests/sql/academy-fleet-fixture.sql`, then verified by `tests/sql/academy-fleet-assertions.sql`. Run **46284685235** passed and emitted:
+
+`ACADEMY_FLEET_MIGRATION_SMOKE_PASS | 2000 | 1480 | 520`
+
+The fixture starts `agent_fleet_config.target_capacity=2054` to test safe constraint ordering. The live value was separately read as 650. The migration now normalizes capacity to 2000 before adding the stricter check. This test did not connect to or mutate the production Supabase project.
+
 ## Company readiness and launch needs
 
 Live database snapshot: canonical companies 1–37; 1–17 have 19 tasks total, 11 done and 8 errors; companies 18–37 have **0 tasks**. “Done” is only task status and may represent written planning, not a built/tested product. Existing task errors include failed final deliverable, worker lease expiry, and timeout.
