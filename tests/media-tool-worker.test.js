@@ -50,3 +50,11 @@ test('completion rejects artifacts outside job prefix and stale leases', async (
 test('media worker route bypasses owner session middleware and enforces its own worker bearer token', () => {
   assert.equal(isRequestAuthExempt('/api/media-tool-worker','media-tool-worker'),true);
 });
+
+
+test('has_work preflight reports queue state without claiming a job', async () => {
+  let called=0;
+  const handler=createMediaToolWorkerHandler({supabaseClient:{rpc:async(name)=>{called++;assert.equal(name,'has_pending_media_tool_jobs');return {data:true,error:null};}},env:{MEDIA_TOOL_WORKER_TOKEN:'worker-secret'}});
+  const res=response();await handler(request({action:'has_work'}),res);
+  assert.equal(res.statusCode,200);assert.equal(res.body.has_work,true);assert.equal(called,1);
+});
