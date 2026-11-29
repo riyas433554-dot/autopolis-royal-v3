@@ -3,6 +3,7 @@ const INTERNAL_TOKEN_ROUTES = new Set([
   'eccimport',
   'execution-report',
   'lifecycle',
+  'media-tool-input',
   'media-tool-worker',
   'video-render-callback',
   'video-render-publish',
