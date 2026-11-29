@@ -16,14 +16,14 @@ test('manual roster activation uses an atomic RPC with lifecycle and company rea
 });
 
 test('company roster activation cap and UI agree on 40 seats', () => {
-  assert.match(membersApi, /COMPANY_ACTIVE_LIMIT = 40/);
-  assert.match(membersApi, /actives\.length >= COMPANY_ACTIVE_LIMIT/);
+  assert.match(fleetMigration, /v_company_active>=40/);
+  assert.match(fleetMigration, /v_global_active>=v_active_limit/);
   assert.match(companyUi, /act\.length >= 40/);
   assert.match(companyUi, /\{act\.length\}\/40 ACTIVE/);
 });
 
 test('deleting a roster member archives by deactivation and does not delete history', () => {
-  assert.match(membersApi, /req\.method === 'DELETE'[\s\S]*?update\(\{ is_active: false \}\)/);
+  assert.match(membersApi, /req\.method === 'DELETE'[\s\S]*?setMemberActive\(memberId, false\)/);
   assert.doesNotMatch(membersApi, /\.delete\(\)/);
 });
 
