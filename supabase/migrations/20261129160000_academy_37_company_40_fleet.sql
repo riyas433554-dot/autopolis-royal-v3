@@ -74,15 +74,15 @@ begin
   join public.company_members cm on cm.agent_id=p.agent_id and cm.is_active=true
   where p.lifecycle_status='company';
   select count(*) into v_surplus_seeded from public.agents
-  where code between 'ACAD-RES-2026-1500' and 'ACAD-RES-2026-1516';
+  where code between 'ACAD-RES-2026-1501' and 'ACAD-RES-2026-1516';
   select count(*) into v_canonical_companies from public.companies where id between 1 and 37;
-  if v_company_workers<>17 or v_surplus_seeded<>17 or v_canonical_companies<>37 then
+  if v_company_workers<>17 or v_surplus_seeded<>16 or v_canonical_companies<>37 then
     raise exception 'Fleet baseline mismatch: company_workers %, surplus_seeded %, canonical_companies %; review before migration',
       v_company_workers,v_surplus_seeded,v_canonical_companies;
   end if;
 end $;
 
--- Snapshot active workers and the 17 excess reserve identities before any transition.
+-- Snapshot active workers and the 16 excess reserve identities before any transition.
 create table if not exists public.agent_fleet_transition_backup (
   agent_id integer primary key references public.agents(id) on delete restrict,
   snapshot jsonb not null,
@@ -103,7 +103,7 @@ from public.agents a
 join public.agent_lifecycle_profiles p on p.agent_id=a.id
 left join public.agent_fleet_memberships fm on fm.agent_id=a.id
 where (p.lifecycle_status='company' and exists(select 1 from public.company_members cm where cm.agent_id=a.id and cm.is_active=true))
-   or a.code between 'ACAD-RES-2026-1500' and 'ACAD-RES-2026-1516'
+   or a.code between 'ACAD-RES-2026-1501' and 'ACAD-RES-2026-1516'
 on conflict(agent_id) do nothing;
 
 -- Existing company workers return to Academy first; memberships are deactivated, never deleted.
@@ -144,12 +144,12 @@ set lifecycle_status='inactive',company_id=null,assigned_building_slug='agent-ac
     assignment_duty='Archived surplus seed identity; preserved for audit, excluded from 2,000 active workforce',
     updated_at=now()
 from public.agents a
-where p.agent_id=a.id and a.code between 'ACAD-RES-2026-1500' and 'ACAD-RES-2026-1516'
+where p.agent_id=a.id and a.code between 'ACAD-RES-2026-1501' and 'ACAD-RES-2026-1516'
   and p.lifecycle_status='academy';
 
 update public.agents a set status='inactive',building_slug='agent-academy',
   current_task='Archived surplus seed identity; preserved, not deleted'
-where a.code between 'ACAD-RES-2026-1500' and 'ACAD-RES-2026-1516';
+where a.code between 'ACAD-RES-2026-1501' and 'ACAD-RES-2026-1516';
 
 -- Refuse partial company staffing: the post-transition active Academy pool must be exactly 2,000.
 do $
