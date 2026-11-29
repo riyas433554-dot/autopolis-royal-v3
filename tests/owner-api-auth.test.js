@@ -39,4 +39,5 @@ test('only endpoints with their own token or public artifact guards bypass owner
   assert.equal(isRequestAuthExempt('/api/oauth/youtube/callback', 'oauth'), true);
   assert.equal(isRequestAuthExempt('/api/tasks', 'tasks'), false);
   assert.equal(isRequestAuthExempt('/api/connected', 'connected'), false);
+  assert.equal(isRequestAuthExempt('/api/outputs', 'outputs'), false);
 });
