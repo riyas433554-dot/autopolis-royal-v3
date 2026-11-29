@@ -11,6 +11,20 @@ function isOwner(req) {
   return Boolean(req.ownerAuthenticated || (token && req.headers?.authorization === 'Bearer ' + token));
 }
 
+async function fetchAllRows(table, select, configure) {
+  const rows = [];
+  const pageSize = 1000;
+  for (let offset = 0; offset < 50000; offset += pageSize) {
+    let query = supabase.from(table).select(select);
+    if (configure) query = configure(query);
+    const { data, error } = await query.range(offset, offset + pageSize - 1);
+    if (error) return { data: null, error };
+    rows.push(...(data || []));
+    if (!data || data.length < pageSize) return { data: rows, error: null };
+  }
+  return { data: null, error: new Error('Company review data exceeded safe paging limit') };
+}
+
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
@@ -21,8 +35,8 @@ export default async function handler(req, res) {
   if (req.method === 'GET') {
     const [{ data: roster, error: rosterError }, { data: members, error: membersError }, { data: tasks, error: tasksError }] = await Promise.all([
       supabase.from('company_fleet_roster').select('*,company:companies(id,name,building_slug,industry)').order('company_id'),
-      supabase.from('company_members').select('company_id,agent_id').eq('is_active', true),
-      supabase.from('tasks').select('company_id,status'),
+      fetchAllRows('company_members', 'company_id,agent_id', query => query.eq('is_active', true)),
+      fetchAllRows('tasks', 'company_id,status'),
     ]);
     if (rosterError || membersError || tasksError) {
       return res.status(500).json({ error: 'Could not load company fleet review' });
