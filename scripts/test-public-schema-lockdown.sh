@@ -21,7 +21,11 @@ BEGIN
 EXCEPTION WHEN duplicate_object THEN ALTER ROLE service_role BYPASSRLS;
 END $$;
 
--- Reproduce the broad legacy/default client grants found in the live project.
+-- Reproduce both global and schema-scoped legacy defaults. Schema-only
+-- REVOKE cannot cancel a global default grant.
+ALTER DEFAULT PRIVILEGES GRANT ALL ON TABLES TO anon, authenticated;
+ALTER DEFAULT PRIVILEGES GRANT ALL ON SEQUENCES TO anon, authenticated;
+ALTER DEFAULT PRIVILEGES GRANT EXECUTE ON FUNCTIONS TO PUBLIC, anon, authenticated;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO anon, authenticated;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO PUBLIC, anon, authenticated;
