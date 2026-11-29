@@ -54,3 +54,8 @@ test('lifecycle sync maintains global active capacity and trained reserve mappin
   assert.match(migration, /new\.lifecycle_status = 'graduated'/);
   assert.match(migration, /after insert or update of lifecycle_status, role_template_id, assigned_building_slug/i);
 });
+
+test('parallel runner immediately retries expected claim contention', () => {
+  assert.match(taskRunner, /response\.status !== 409/);
+  assert.match(taskRunner, /attempt < 3/);
+});
