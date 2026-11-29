@@ -65,3 +65,9 @@
 - Academy practicals rotate six lesson focuses per cycle. Level 0 foundation; levels 1–2 intermediate; 3–5 advanced; 6+ expert. Passing candidates without a ready company advance a level and receive a new enrolled cycle.
 - This is prompted practical training and lifecycle progression, not model-weight training or reinforcement learning. Model weights do not change.
 - Production migration has not been applied. No live company hire, merge or deployment is claimed.
+
+## Owner review and activation UI
+- Added the owner-only `/company-review` dashboard for the canonical 37 companies. It shows active roster counts and task/done/error counts, captures gap/remediation lists, and requires all four readiness checks plus reviewer/evidence references before marking a company ready.
+- Company readiness does not auto-hire. It only unlocks hiring for candidates with passed practical submission/evaluation evidence.
+- Manual roster activation now calls an atomic database RPC that checks lifecycle company assignment, company readiness, 40 seats per company and the global 1,480 active company cap while updating fleet membership state.
+- Roster removal is a deactivation/archive, not a delete. Adding an inactive candidate no longer publishes a false public “new hire” announcement.
