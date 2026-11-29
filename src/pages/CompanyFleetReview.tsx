@@ -87,7 +87,35 @@ export default function CompanyFleetReviewPage() {
     }
   }, [user?.email]);
 
-  useEffect(() => { void load(false); }, [load]);
+  useEffect(() => {
+    let cancelled = false;
+    api('/api/company-fleet-review').then(data => {
+      if (cancelled) return;
+      const canonical = (data as FleetCompany[]).filter(row => row.included).sort((a, b) => a.company_id - b.company_id);
+      setRows(canonical);
+      setDrafts(current => {
+        const nextDrafts = { ...current };
+        for (const row of canonical) {
+          if (!nextDrafts[row.company_id]) {
+            const saved = row.review || {};
+            nextDrafts[row.company_id] = {
+              ...EMPTY_DRAFT,
+              gap_summary: String(saved.gap_summary || ''),
+              remediation: Array.isArray(saved.remediation) ? saved.remediation.join('\n') : '',
+              reviewer: user?.email || '',
+              evidence_refs: Array.isArray(saved.evidence_refs) ? saved.evidence_refs.join('\n') : '',
+            };
+          }
+        }
+        return nextDrafts;
+      });
+    }).catch((e: unknown) => {
+      if (!cancelled) setError(e instanceof Error ? e.message : 'Could not load company review roster. Sign in with the owner account and retry.');
+    }).finally(() => {
+      if (!cancelled) setLoading(false);
+    });
+    return () => { cancelled = true; };
+  }, [user?.email]);
 
   const patch = (id: number, changes: Partial<Draft>) => {
     setDrafts(current => ({ ...current, [id]: { ...(current[id] || EMPTY_DRAFT), ...changes } }));
