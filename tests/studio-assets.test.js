@@ -12,6 +12,7 @@ const existingStudioBuildings = new Set([
 test('four studio blueprints define roles, I/O, tool tiers, acceptance and scoring', () => {
   const studioKeys = ['realism', 'animation', 'vfx', 'game_publisher'];
   const allRoleKeys = new Set();
+  let roleCount = 0;
   for (const studioKey of studioKeys) {
     const blueprint = readJson(`data/studio-blueprints/${studioKey}.json`);
     assert.equal(blueprint.studio_key, studioKey);
@@ -23,14 +24,16 @@ test('four studio blueprints define roles, I/O, tool tiers, acceptance and scori
       assert.ok(role.inputs.length && role.outputs.length && role.acceptance_criteria.length);
       assert.ok(Object.values(role.score_weights).every((weight) => Number.isFinite(weight) && weight >= 0));
       assert.equal(Object.values(role.score_weights).reduce((sum, weight) => sum + weight, 0), 100);
-      assert.ok(!allRoleKeys.has(role.role_key), `duplicate role ${role.role_key}`);
-      allRoleKeys.add(role.role_key);
+      const compositeKey = `${studioKey}:${role.role_key}`;
+      assert.ok(!allRoleKeys.has(compositeKey), `duplicate studio role ${compositeKey}`);
+      allRoleKeys.add(compositeKey);
+      roleCount += 1;
     }
   }
   const mapping = readJson('data/studio-role-building-map.json');
-  assert.equal(mapping.roles.length, allRoleKeys.size);
+  assert.equal(mapping.roles.length, roleCount);
   for (const entry of mapping.roles) {
-    assert.ok(allRoleKeys.has(entry.role_key));
+    assert.ok(allRoleKeys.has(`${entry.studio_key}:${entry.role_key}`));
     assert.ok(existingStudioBuildings.has(entry.building_slug));
     assert.equal(entry.existing_building, true);
   }
@@ -64,7 +67,7 @@ test('registry seed remains proposal-only, inert, RLS-protected and unverified',
   const sql = readFileSync('supabase/migrations/20261129000200_studio_tool_registry_proposal_seed.sql', 'utf8');
   assert.match(sql, /enable row level security/i);
   assert.match(sql, /revoke all .* from anon, authenticated/i);
-  assert.match(sql, /owner_verified, pinned_ref, license_checked_at, enabled/i);
+  assert.match(sql, /owner_verified,pinned_ref,license_checked_at,enabled/i);
   assert.match(sql, /false,'TBD',null,false/i);
   assert.match(sql, /PROPOSAL ONLY/i);
   assert.match(sql, /grant usage, select on sequence/i);
