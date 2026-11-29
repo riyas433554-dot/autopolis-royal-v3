@@ -105,3 +105,14 @@ test('open-weight Chinese model families can be configured without free-tier tag
   });
   assert.deepEqual(registry.map(item => item.provider), ['qwen', 'glm', 'internlm', 'yi']);
 });
+
+test('quota-limited custom model cannot enter active pool or shadow NVIDIA', () => {
+  const registry = buildProviderRegistry({
+    AUTOPOLIS_LLM_API_KEY: 'custom-key',
+    AUTOPOLIS_LLM_MODEL: 'free-limit-model',
+    AUTOPOLIS_LLM_ACCESS: 'free-tier',
+    NVIDIA_API_KEY: 'nvidia-key',
+  });
+  assert.equal(registry.some(item => item.model === 'free-limit-model'), false);
+  assert.equal(routeModelForTask({ taskType: 'general' }, registry).provider, 'nvidia');
+});
