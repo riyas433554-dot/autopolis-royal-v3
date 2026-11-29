@@ -112,11 +112,14 @@ const server = createServer(async (req, res) => {
         body,
         ownerAuthenticated: false,
       };
-      if (!oauthCallback) {
+      const authExempt = isRequestAuthExempt(pathname, handlerName);
+      const bearer = String(req.headers?.authorization || '').match(/^Bearer\\s+(.+)$/i)?.[1]?.trim() || '';
+      const tryOwnerAuth = !oauthCallback && (!authExempt || bearer.split('.').length === 3);
+      if (tryOwnerAuth) {
         const ownerAuth = await authorizeOwnerRequest(mockReq, supabase);
         if (ownerAuth.ok) {
           mockReq.ownerAuthenticated = true;
-        } else if (!isRequestAuthExempt(pathname, handlerName)) {
+        } else if (!authExempt) {
           res.statusCode = ownerAuth.status;
           res.setHeader('Content-Type', 'application/json');
           res.end(JSON.stringify({ error: ownerAuth.error }));
