@@ -20,7 +20,7 @@ function safeOutputPath(value) {
 async function ensureBucket(storage) {
   const { error } = await storage.getBucket(BUCKET);
   if (!error) return;
-  const { error: createError } = await storage.createBucket(BUCKET, { public: false, fileSizeLimit: '100MB' });
+  const { error: createError } = await storage.createBucket(BUCKET, { public: false, fileSizeLimit: '50MB' });
   if (createError && !/already exists|duplicate/i.test(String(createError.message || createError))) throw createError;
 }
 export function createMediaToolWorkerHandler({ supabaseClient, env = process.env, logger = console } = {}) {
@@ -64,7 +64,7 @@ export function createMediaToolWorkerHandler({ supabaseClient, env = process.env
         const artifacts = Array.isArray(req.body?.artifacts) ? req.body.artifacts.slice(0, 20) : [];
         for (const item of artifacts) {
           if (!item || typeof item.object_path !== 'string' || !item.object_path.startsWith('media-tool-jobs/' + jobId + '/') ||
-              !Number.isSafeInteger(Number(item.size_bytes)) || Number(item.size_bytes) < 0 || Number(item.size_bytes) > 100 * 1024 * 1024 ||
+              !Number.isSafeInteger(Number(item.size_bytes)) || Number(item.size_bytes) < 0 || Number(item.size_bytes) > 50 * 1024 * 1024 ||
               !/^[a-f0-9]{64}$/i.test(String(item.sha256 || ''))) return res.status(400).json({ error: 'Invalid or out-of-scope artifact receipt' });
         }
         const { data, error } = await supabaseClient.rpc('complete_media_tool_job', {
