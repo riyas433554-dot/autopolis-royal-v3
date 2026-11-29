@@ -1,3 +1,5 @@
+import { normalizeArtifactPath, validateArtifactContent } from './artifact-utils.js';
+
 const ACTIONS = {
   godot_validate: 'godot',
   godot_test: 'godot',
@@ -15,6 +17,13 @@ const ACTIONS = {
 
 const MAX_REQUEST_CHARS = 8000;
 const MAX_PATHS = 30;
+const MAX_PROJECT_FILES = 20;
+const MAX_PROJECT_BYTES = 500000;
+const PROJECT_REQUIRED_ACTIONS = new Set([
+  'godot_validate', 'godot_test', 'godot_export',
+  'blender_validate', 'blender_render', 'blender_export',
+  'ffmpeg_probe', 'ffmpeg_transcode', 'vfx_composite', 'cgi_render',
+]);
 
 function requiredEnv(env) {
   const base = String(env.MEDIA_TOOL_WORKER_URL || '').trim();
@@ -49,6 +58,45 @@ async function workerRequest(url, token, fetchImpl, method = 'GET', body) {
   return payload;
 }
 
+export function buildProjectFileBundle(files, validated) {
+  if (!Array.isArray(files)) throw new Error('Private project files must be an array');
+  if (files.length > MAX_PROJECT_FILES) throw new Error('Project bundle exceeds 20 files');
+  const requested = new Set(validated.input_paths || []);
+  const projectPath = String(validated.project_path || '').replace(/\\\\/g, '/').replace(/\/$/, '');
+  const selected = [];
+  const seen = new Set();
+  for (const file of files) {
+    if (!file || typeof file.path !== 'string' || typeof file.content !== 'string') {
+      throw new Error('Invalid private project file record');
+    }
+    const path = normalizeArtifactPath(file.path);
+    if (seen.has(path)) throw new Error('Duplicate project file path: ' + path);
+    seen.add(path);
+    const inProject = !projectPath || path === projectPath || path.startsWith(projectPath + '/');
+    const requestedFile = requested.size === 0 || requested.has(path);
+    if (!inProject || !requestedFile) continue;
+    const content = validateArtifactContent(file.content);
+    selected.push({
+      path,
+      content,
+      mime_type: String(file.mime_type || 'text/plain; charset=utf-8').slice(0, 120),
+    });
+  }
+  if (requested.size) {
+    const included = new Set(selected.map(file => file.path));
+    const missing = [...requested].filter(path => !included.has(normalizeArtifactPath(path)));
+    if (missing.length) throw new Error('Requested project input file not found: ' + missing.slice(0, 3).join(', '));
+  }
+  const totalBytes = selected.reduce((sum, file) => sum + Buffer.byteLength(file.content, 'utf8'), 0);
+  if (selected.length > MAX_PROJECT_FILES || totalBytes > MAX_PROJECT_BYTES) {
+    throw new Error('Project bundle exceeds limits (20 files / 500 KB total)');
+  }
+  if (PROJECT_REQUIRED_ACTIONS.has(validated.action) && selected.length === 0) {
+    throw new Error('This media action requires private project source files; write the project files first');
+  }
+  return selected;
+}
+
 export function listMediaToolActions() {
   return Object.keys(ACTIONS);
 }
@@ -71,7 +119,9 @@ export function validateMediaToolRequest(args = {}) {
       projectPath.split(/[\\/]/).includes('..'))) {
     throw new Error('project_path must be a safe relative path');
   }
-  return { action, feature: ACTIONS[action], request, input_paths: paths, project_path: projectPath };
+  const normalizedPaths = paths.map(path => normalizeArtifactPath(path));
+  const normalizedProjectPath = projectPath ? normalizeArtifactPath(projectPath) : '';
+  return { action, feature: ACTIONS[action], request, input_paths: normalizedPaths, project_path: normalizedProjectPath };
 }
 
 export async function getMediaToolchainStatus({ env = process.env, fetchImpl = fetch } = {}) {
@@ -92,12 +142,13 @@ export async function getMediaToolchainStatus({ env = process.env, fetchImpl = f
   }
 }
 
-export async function dispatchMediaToolJob({ task, profile, args, env = process.env, fetchImpl = fetch }) {
+export async function dispatchMediaToolJob({ task, profile, args, projectFiles = [], env = process.env, fetchImpl = fetch }) {
   if (profile?.lifecycle_status !== 'company' || !Number.isInteger(Number(profile.company_id)) ||
       Number(task?.company_id) !== Number(profile.company_id)) {
     throw new Error('Media tool jobs are restricted to company agents on their assigned company task');
   }
   const validated = validateMediaToolRequest(args);
+  const project_files = buildProjectFileBundle(projectFiles, validated);
   const config = requiredEnv(env);
   if (!config.configured) throw new Error('Media tool worker is not configured: ' + config.missing.join(', '));
   const capabilities = await workerRequest(config.baseUrl + '/v1/capabilities', config.token, fetchImpl);
@@ -112,6 +163,7 @@ export async function dispatchMediaToolJob({ task, profile, args, env = process.
     request: validated.request,
     project_path: validated.project_path,
     input_paths: validated.input_paths,
+    project_files,
   });
   if (!payload.job_id || typeof payload.job_id !== 'string') throw new Error('Media tool worker returned no job_id');
   return {
