@@ -64,16 +64,6 @@ export default async function handler(req, res) {
   }
 
   let endpointUrl;
-  try {
-    endpointUrl = new URL(endpoint);
-    const localHttp = endpointUrl.protocol === 'http:' &&
-      ['localhost', '127.0.0.1', '::1'].includes(endpointUrl.hostname);
-    if (endpointUrl.protocol !== 'https:' && !localHttp) {
-      return res.status(400).json({ error: 'LLM endpoint must use HTTPS (HTTP is allowed only for localhost)' });
-    }
-  } catch {
-    return res.status(400).json({ error: 'AUTOPOLIS_LLM_BASE_URL is not a valid URL' });
-  }
 
   const { error: recoveryError } = await supabase.rpc('recover_stale_agent_tasks', { p_now: new Date().toISOString() });
   if (recoveryError) return res.status(500).json({ error: 'Could not recover stale task leases' });
