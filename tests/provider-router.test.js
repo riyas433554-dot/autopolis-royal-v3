@@ -64,3 +64,15 @@ test('an incomplete custom provider does not shadow a usable NVIDIA model', () =
   assert.equal(selected.provider, 'nvidia');
   assert.ok(selected.model);
 });
+
+test('models can use provider-specific credentials and endpoints', () => {
+  const registry = buildProviderRegistry({
+    AUTOPOLIS_OPENAI_COMPAT_MODELS: JSON.stringify([
+      { provider: 'qwen', model: 'Qwen-Coder', tasks: ['coding'] },
+    ]),
+    AUTOPOLIS_PROVIDER_QWEN_API_KEY: 'qwen-secret',
+    AUTOPOLIS_PROVIDER_QWEN_BASE_URL: 'https://qwen.example/v1/chat/completions',
+  });
+  assert.equal(registry[0].apiKey, 'qwen-secret');
+  assert.equal(registry[0].endpoint, 'https://qwen.example/v1/chat/completions');
+});
