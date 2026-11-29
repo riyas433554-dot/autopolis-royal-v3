@@ -1,6 +1,14 @@
 name: Ephemeral media tool worker
 
 on:
+  pull_request:
+    paths:
+      - ".github/workflows/ephemeral-media-worker.yml"
+      - "scripts/media-worker/**"
+      - "scripts/media-smoke/godot/**"
+      - "api/media-tool-worker-core.js"
+      - "api/media-tooling.js"
+      - "supabase/migrations/20261129180000_github_media_worker_queue.sql"
   schedule:
     - cron: "*/5 * * * *"
   workflow_dispatch:
@@ -13,14 +21,13 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  media-worker:
+  sandbox-smoke:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
-    timeout-minutes: 50
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-
       - uses: docker/setup-buildx-action@v3
-
       - name: Build isolated media sandbox image
         uses: docker/build-push-action@v6
         with:
@@ -30,7 +37,37 @@ jobs:
           load: true
           cache-from: type=gha,scope=autopolis-media-sandbox
           cache-to: type=gha,mode=max,scope=autopolis-media-sandbox
+      - name: Run Godot, Blender and FFmpeg inside network-disabled sandbox
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm --network none --memory 3g --cpus 1.5 \
+            -v "$GITHUB_WORKSPACE/scripts/media-smoke/godot:/work/godot:rw" \
+            autopolis-media-sandbox:local godot --headless --path /work/godot --editor --quit
+          docker run --rm --network none --memory 3g --cpus 1.5 \
+            autopolis-media-sandbox:local blender --background --factory-startup \
+            --python-expr "import bpy; bpy.ops.mesh.primitive_cube_add(); print('BLENDER_SANDBOX_PASS')"
+          docker run --rm --network none --memory 3g --cpus 1.5 \
+            autopolis-media-sandbox:local ffmpeg -hide_banner -loglevel error -f lavfi \
+            -i color=c=black:s=640x360:d=1 -c:v libx264 -pix_fmt yuv420p -f mp4 /tmp/sandbox-smoke.mp4
+          echo "EPHEMERAL_MEDIA_SANDBOX_SMOKE_PASS"
 
+  media-worker:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build isolated media sandbox image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: scripts/media-worker/Dockerfile
+          tags: autopolis-media-sandbox:local
+          load: true
+          cache-from: type=gha,scope=autopolis-media-sandbox
+          cache-to: type=gha,mode=max,scope=autopolis-media-sandbox
       - name: Drain private media queue with four isolated slots
         env:
           MEDIA_WORKER_API: https://autopolis-royal-v3.onrender.com/api/media-tool-worker
