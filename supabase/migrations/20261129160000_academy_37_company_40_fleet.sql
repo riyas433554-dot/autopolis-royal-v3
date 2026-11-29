@@ -429,7 +429,7 @@ begin
   end if;
   select * into v_profile from public.agent_lifecycle_profiles
     where agent_id=v_member.agent_id for update;
-  if not found or v_profile.lifecycle_status<>'company' or v_profile.company_id<>v_member.company_id then
+  if not found or v_profile.lifecycle_status<>'company' or v_profile.company_id is distinct from v_member.company_id then
     raise exception 'Agent is not Academy-qualified and assigned to this company';
   end if;
 
