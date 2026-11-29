@@ -151,9 +151,8 @@ async function dispatchGitHubMediaWorkflow({ env, fetchImpl }) {
   const token = String(env.MEDIA_WORKER_GITHUB_TOKEN || '').trim();
   if (!token) return { requested: false, error: 'MEDIA_WORKER_GITHUB_TOKEN is not configured; scheduled fallback remains available' };
   const ref = String(env.MEDIA_WORKER_GITHUB_REF || 'main').trim();
-  if (!/^[A-Za-z0-9._/-]{1,120}$/.test(ref) || ref.includes('..') || ref.startsWith('/')) {
-    return { requested: false, error: 'MEDIA_WORKER_GITHUB_REF is invalid' };
-  }
+  const allowedRefs = new Set(['main', 'feat/autopolis-studio-implementation-order']);
+  if (!allowedRefs.has(ref)) return { requested: false, error: 'MEDIA_WORKER_GITHUB_REF is invalid or not allowlisted' };
   const url = 'https://api.github.com/repos/riyas433554-dot/autopolis-royal-v3/actions/workflows/ephemeral-media-worker.yml/dispatches';
   try {
     const response = await fetchImpl(url, {
