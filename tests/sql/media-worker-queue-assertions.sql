@@ -1,0 +1,33 @@
+-- Exercises queue creation, atomic lease claim, lease ownership and company-scoped status.
+do $$
+declare
+  v_task integer;
+  v_job jsonb;
+  v_id uuid;
+  v_lease uuid;
+  v_done boolean;
+  v_company jsonb;
+begin
+  insert into public.tasks(company_id,status) values (1,'queued') returning id into v_task;
+  select public.create_media_tool_job(v_task,1,'sfx_generate','audio','test SFX','',array[]::text[],
+    '[{"path":"notes.txt","content":"private test source"}]'::jsonb) into v_job;
+  v_id := (v_job->>'job_id')::uuid;
+  select public.claim_media_tool_job('test-worker',1200) into v_job;
+  if (v_job->>'id')::uuid <> v_id or v_job->>'status' <> 'running' then
+    raise exception 'Queue claim did not return the created job';
+  end if;
+  v_lease := (v_job->>'lease_token')::uuid;
+  select public.get_media_tool_job_for_worker(v_id,v_lease) into v_job;
+  if v_job is null or jsonb_array_length(v_job->'project_files') <> 1 then
+    raise exception 'Worker lease did not return the private input bundle';
+  end if;
+  select public.complete_media_tool_job(v_id,v_lease,'succeeded','{"ok":true}'::jsonb,'[]'::jsonb,
+    '{"sandbox_network":"disabled"}'::jsonb,null) into v_done;
+  if not v_done then raise exception 'Lease-owned completion was rejected'; end if;
+  select public.get_media_tool_job_for_company(v_id,v_task,1) into v_company;
+  if v_company->>'status' <> 'succeeded' then raise exception 'Company job status not visible to owning task'; end if;
+  if public.get_media_tool_job_for_company(v_id,v_task,2) is not null then
+    raise exception 'Job status leaked to another company';
+  end if;
+  raise notice 'MEDIA_TOOL_QUEUE_SQL_PASS job=%',v_id;
+end $$;
