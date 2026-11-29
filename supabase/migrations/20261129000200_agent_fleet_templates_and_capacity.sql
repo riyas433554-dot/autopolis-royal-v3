@@ -289,3 +289,5 @@ create trigger agent_lifecycle_fleet_sync
 after insert or update of lifecycle_status, role_template_id, assigned_building_slug
 on public.agent_lifecycle_profiles
 for each row execute function public.sync_agent_fleet_membership();
+
+revoke all on function public.sync_agent_fleet_membership() from public, anon, authenticated;
