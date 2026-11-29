@@ -95,7 +95,7 @@ async function execute(job,root,out) {
     }
     const result=await docker(job,root,out,[...loadArgs,'--render-output','/out/frame_','--render-format','PNG','-f','1'],900000);
     if(action==='vfx_composite') {
-      const frames=await collectFiles(out),image=frames.find(f=>/frame_\\d+\\.png$/i.test(f));
+      const frames=await collectFiles(out),image=frames.find(f=>/frame_\d+\.png$/i.test(f));
       if(!image) throw new Error('Blender did not produce a PNG frame for VFX composite');
       const imageRel='/out/'+path.basename(image);
       const composite=await docker(job,root,out,['ffmpeg','-hide_banner','-loglevel','error','-y','-loop','1','-framerate','24','-i',imageRel,
