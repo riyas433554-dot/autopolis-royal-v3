@@ -29,6 +29,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
       - name: Build isolated media sandbox image
+        if: steps.preflight.outputs.has_work == 'true'
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -57,6 +58,19 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     steps:
+      - name: Check whether the private media queue has work
+        id: preflight
+        env:
+          MEDIA_TOOL_WORKER_TOKEN: ${{ secrets.MEDIA_TOOL_WORKER_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$MEDIA_TOOL_WORKER_TOKEN" || { echo "::error::Add MEDIA_TOOL_WORKER_TOKEN as a repository Actions secret"; exit 1; }
+          response="$(curl --fail --silent --show-error --max-time 30 -X POST "$MEDIA_WORKER_API" \
+            -H "Authorization: Bearer $MEDIA_TOOL_WORKER_TOKEN" -H "Content-Type: application/json" \
+            --data '{"action":"has_work"}')"
+          echo "$response" | jq .
+          echo "has_work=$(echo "$response" | jq -r '.has_work == true')" >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
       - name: Build isolated media sandbox image
@@ -69,6 +83,7 @@ jobs:
           cache-from: type=gha,scope=autopolis-media-sandbox
           cache-to: type=gha,mode=max,scope=autopolis-media-sandbox
       - name: Drain private media queue with four isolated slots
+        if: steps.preflight.outputs.has_work == 'true'
         env:
           MEDIA_WORKER_API: https://autopolis-royal-v3.onrender.com/api/media-tool-worker
           MEDIA_TOOL_WORKER_TOKEN: ${{ secrets.MEDIA_TOOL_WORKER_TOKEN }}
