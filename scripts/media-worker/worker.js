@@ -80,14 +80,28 @@ async function execute(job,root,out) {
     return {message:'Godot import '+(action==='godot_test'?'and headless launch ':'')+'passed',logs:logs.slice(-MAX_LOG)};
   }
   if(action.startsWith('blender_')||action==='cgi_render'||action==='vfx_composite') {
-    const candidates=await collectFiles(root),blend=candidates.find(f=>f.toLowerCase().endsWith('.blend'));
-    if(!blend) throw new Error('Blender action requires a .blend project file in the private input bundle');
-    const rel='/work/'+path.relative(root,blend).split(path.sep).join('/');
+    const candidates=await collectFiles(root),blend=candidates.find(f=>f.toLowerCase().endsWith('.blend')),
+      script=candidates.find(f=>f.toLowerCase().endsWith('.py'));
+    if(!blend&&!script) throw new Error('Blender requires a private .blend file or a procedural .py scene script');
+    const source=blend||script,rel='/work/'+path.relative(root,source).split(path.sep).join('/');
+    const loadArgs=blend?['--background',rel]:['--background','--python',rel];
     if(action==='blender_validate') {
-      const result=await docker(job,root,out,['blender','--background',rel,'--python-expr',"import bpy; print('AUTOPOLIS_BLEND_SCENES', len(bpy.data.scenes))"]);
-      return {message:'Blender project loaded and validated',logs:(result.stdout+result.stderr).slice(-MAX_LOG)};
+      const result=await docker(job,root,out,[...loadArgs,'--python-expr',"import bpy; print('AUTOPOLIS_BLEND_SCENES', len(bpy.data.scenes))"]);
+      return {message:'Blender scene source loaded and validated',logs:(result.stdout+result.stderr).slice(-MAX_LOG)};
     }
-    const result=await docker(job,root,out,['blender','--background',rel,'--render-output','/out/frame_','--render-format','PNG','-f','1'],900000);
+    if(action==='blender_export') {
+      const result=await docker(job,root,out,[...loadArgs,'--python-expr',"import bpy; bpy.ops.export_scene.gltf(filepath='/out/export.glb', export_format='GLB')"],900000);
+      return {message:'Blender GLB export completed',logs:(result.stdout+result.stderr).slice(-MAX_LOG)};
+    }
+    const result=await docker(job,root,out,[...loadArgs,'--render-output','/out/frame_','--render-format','PNG','-f','1'],900000);
+    if(action==='vfx_composite') {
+      const frames=await collectFiles(out),image=frames.find(f=>/frame_\\d+\\.png$/i.test(f));
+      if(!image) throw new Error('Blender did not produce a PNG frame for VFX composite');
+      const imageRel='/out/'+path.basename(image);
+      const composite=await docker(job,root,out,['ffmpeg','-hide_banner','-loglevel','error','-y','-loop','1','-framerate','24','-i',imageRel,
+        '-t','3','-vf','drawbox=x=24:y=24:w=240:h=64:color=white@0.12:t=fill','-c:v','libx264','-pix_fmt','yuv420p','/out/vfx-composite.mp4'],900000);
+      return {message:'Blender frame render and FFmpeg VFX composite encode completed',logs:(result.stdout+result.stderr+composite.stdout+composite.stderr).slice(-MAX_LOG)};
+    }
     return {message:'Blender frame render completed',logs:(result.stdout+result.stderr).slice(-MAX_LOG)};
   }
   if(action==='ffmpeg_probe'||action==='ffmpeg_transcode') {
