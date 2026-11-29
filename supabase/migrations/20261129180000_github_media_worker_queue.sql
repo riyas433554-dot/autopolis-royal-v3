@@ -51,6 +51,17 @@ begin
   return jsonb_build_object('job_id',v_id,'status','queued','worker','github-actions');
 end $$;
 
+
+create or replace function public.has_pending_media_tool_jobs()
+returns boolean language sql security definer set search_path=pg_catalog,autopolis_private as $$
+  select exists (
+    select 1 from autopolis_private.media_tool_jobs
+    where attempt_count<3 and (status='queued' or (status='running' and lease_expires_at<now()))
+  );
+$$;
+revoke all on function public.has_pending_media_tool_jobs() from public,anon,authenticated;
+grant execute on function public.has_pending_media_tool_jobs() to service_role;
+
 create or replace function public.claim_media_tool_job(p_worker_id text,p_lease_seconds integer default 1200)
 returns jsonb language plpgsql security definer set search_path=pg_catalog,autopolis_private as $$
 declare v_job autopolis_private.media_tool_jobs;
