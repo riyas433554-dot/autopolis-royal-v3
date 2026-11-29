@@ -54,7 +54,9 @@ export async function executeAgentTool(name, args = {}, context) {
 
   if (name === 'run_media_tool') {
     requireCompanyContext(task, profile);
-    return dispatchMediaToolJob({ task, profile, args });
+    const { data: files, error: filesError } = await supabase.rpc('read_company_artifact_files_for_media_worker', { p_task_id: task.id });
+    if (filesError) throw filesError;
+    return dispatchMediaToolJob({ task, profile, args, files: files || [] });
   }
 
   if (name === 'get_media_tool_job') {
