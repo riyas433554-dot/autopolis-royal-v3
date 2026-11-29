@@ -151,7 +151,7 @@ Live database snapshot: canonical companies 1–37; 1–17 have 19 tasks total, 
 - No production DB writes, migration, merge or deploy in this audit.
 - No Render environment variables or service configuration changed.
 - No company readiness status was changed.
-- No claim that Godot/Blender/FFmpeg/audio/voice binaries ran successfully.
+- No claim that Godot/Blender/FFmpeg/audio/voice binaries were executed on deployed Render workers; the isolated GitHub-runner smoke evidence is documented in the Tool capability audit.
 
 
 ## Render runtime follow-up and caption fallback — 2026-11-29
@@ -159,4 +159,4 @@ Live database snapshot: canonical companies 1–37; 1–17 have 19 tasks total, 
 - Voice Studio live logs: TTS endpoint returned HTTP 200; standard ASR requests returned HTTP 404. The branch render worker now falls back to approximate SRT timing generated from the exact narration script when ASR fails or returns no captions. The callback QC receipt records `caption_source=script_fallback` and preserves `caption_error`; it does not label the generated timings as an ASR transcript. This code is branch-only and not deployed.
 - The fallback is deterministic and word-count timed, not speech-aligned. It improves caption availability but is not a substitute for a real ASR service; production subtitle timing still needs a verified ASR provider or a proper forced-alignment pipeline.
 - Render workspace configuration confirms voice and video services are on Free plans, auto-deploy is off, and the video worker follows `feat/autopolis-studio-implementation-order`. No Render settings, environment variables, service code or deployments were changed during this check.
-- Caption fallback tests were first observed failing because `_script_captions` and `_caption_with_fallback` did not exist; the implementation was then added. Latest branch HEAD `f2ca6b7ede51ff702f515f2862b81f24c5010081` passed Autopolis CI run `46286913394`, video worker tests + disposable PostgreSQL migration run `46286917133`, and media toolchain smoke run `46286917124`.
+- Caption fallback tests were first observed failing because `_script_captions` and `_caption_with_fallback` did not exist; the implementation was then added. Code HEAD `f2ca6b7ede51ff702f515f2862b81f24c5010081` passed Autopolis CI run `46286913394`, video worker tests + disposable PostgreSQL migration run `46286917133`, and media toolchain smoke run `46286917124`. Documentation follow-up HEAD `0e6fd51627e5d7ee6a3343a7776396272c57b7d8` passed Autopolis CI run `46287152794`.
