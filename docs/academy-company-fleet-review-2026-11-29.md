@@ -9,11 +9,11 @@
 
 ## Database baseline (read-only)
 - agents: 2,054 records.
-- 2,000 Academy + 17 company workers + 37 city staff.
+- 1,999 Academy profiles + 17 company workers + 37 city staff. One city-staff profile is assigned to the Academy building; one legacy DEMO-001 agent has no lifecycle profile and is preserved outside this workforce count.
 - Fleet memberships: 54 active (17 company + 37 city staff), 2,000 bench.
 - companies: 50 records. IDs 1–37 are canonical; IDs 38–50 are extra legacy records, preserved.
 - IDs 1–17 each had one active member. IDs 18–37 had no active members and no tasks.
-- 17 company workers + 2,000 Academy = 2,017 company/Academy identities. To keep exactly 2,000 active workforce identities without deleting records, the reconciliation archives 17 newly seeded reserves (ACAD-RES-2026-1500 through ACAD-RES-2026-1516) as inactive and retains their history.
+- 17 company workers + 1,999 Academy profiles = 2,016 company/Academy identities. To keep exactly 2,000 active workforce identities without deleting records, the reconciliation archives 16 newly seeded reserves (ACAD-RES-2026-1501 through ACAD-RES-2026-1516) as inactive and retains their history.
 
 ## Company-by-company review
 “Done” means a private draft result exists, not that build, render, test, publication or client delivery was verified.
@@ -59,7 +59,7 @@
 | 37 | Observatory Company | 0 members/tasks | Data-source/forecast validation and provenance. |
 
 ## Implementation status and gates
-- Branch migration defines the canonical 37-company roster, 40-seat cap, company review gate, exact 1,480 candidate mapping, 520 reserve, backup snapshots and inactive archival of 17 excess seed records.
+- Branch migration defines the canonical 37-company roster, 40-seat cap, company review gate, exact 1,480 candidate mapping, 520 reserve, backup snapshots and inactive archival of 16 excess seed records.
 - Hiring stays blocked while a company review is reviewed_with_gaps. It can become ready only after tooling, backlog and acceptance evidence are fixed and verified.
 - Existing workers transition to Academy first; company_members history is deactivated, not deleted. Snapshot backup is written before transition.
 - Academy practicals rotate six lesson focuses per cycle. Level 0 foundation; levels 1–2 intermediate; 3–5 advanced; 6+ expert. Passing candidates without a ready company advance a level and receive a new enrolled cycle.
