@@ -20,7 +20,7 @@ test('company hiring is capped at 40 and blocked until review is ready', () => {
 
 test('passing candidates either hire or advance into another evidence-backed Academy level', () => {
   assert.match(lifecycle, /promote_academy_agent_level/);
-  assert.match(fleetMigration, /submission[\\s\\S]*evaluation/i);
+  assert.match(fleetMigration, /submission[\s\S]*evaluation/i);
   assert.match(fleetMigration, /Hiring requires passed practical submission and evaluation evidence/i);
   assert.match(fleetMigration, /training_level=v_next_level/i);
 });
