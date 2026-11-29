@@ -38,7 +38,8 @@ export function buildProviderRegistry(env = process.env) {
       isDefault: true,
     });
   }
-  if (nvidiaKey) {
+  const nvidiaAccess = env.AUTOPOLIS_NVIDIA_ACCESS || 'configured';
+  if (nvidiaKey && !isQuotaLimited(nvidiaAccess)) {
     registry.push({
       provider: 'nvidia',
       apiKey: nvidiaKey,
@@ -46,7 +47,7 @@ export function buildProviderRegistry(env = process.env) {
       model: configuredModel || DEFAULT_NVIDIA_MODEL,
       tasks: ['*'],
       modelType: 'open-weight',
-      access: 'configured',
+      access: nvidiaAccess,
       isDefault: !customKey,
     });
   }
