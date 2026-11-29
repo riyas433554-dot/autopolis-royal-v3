@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   dispatchMediaToolJob,
   getMediaToolchainStatus,
+  getMediaToolJobStatus,
   validateMediaToolRequest,
 } from '../api/media-tooling.js';
 
@@ -57,4 +58,23 @@ test('worker missing feature and non-HTTPS remote endpoint fail closed', async (
   await assert.rejects(() => getMediaToolchainStatus({
     env: { MEDIA_TOOL_WORKER_URL: 'http://remote.example', MEDIA_TOOL_WORKER_TOKEN: 'x' },
   }), /must use HTTPS/);
+});
+
+test('media job polling enforces task/company ownership and returns worker receipt', async () => {
+  const task = { id: 9, company_id: 4 };
+  const profile = { lifecycle_status: 'company', company_id: 4 };
+  const env = { MEDIA_TOOL_WORKER_URL: 'https://worker.example', MEDIA_TOOL_WORKER_TOKEN: 'x' };
+  const fetchImpl = async () => ({
+    ok: true, status: 200,
+    json: async () => ({ task_id: 9, company_id: 4, status: 'succeeded', result: { exit_code: 0 }, artifacts: [{ path: 'out/render.mp4', sha256: 'abc' }], receipt: { tool_version: 'ffmpeg 7' } }),
+  });
+  const result = await getMediaToolJobStatus({ task, profile, jobId: 'job_9', env, fetchImpl });
+  assert.equal(result.status, 'succeeded');
+  assert.equal(result.receipt.tool_version, 'ffmpeg 7');
+  await assert.rejects(() => getMediaToolJobStatus({ task, profile, jobId: '../other', env, fetchImpl }), /Invalid/);
+  const wrongOwnerFetch = async () => ({
+    ok: true, status: 200,
+    json: async () => ({ task_id: 9, company_id: 5, status: 'succeeded' }),
+  });
+  await assert.rejects(() => getMediaToolJobStatus({ task, profile, jobId: 'job_9', env, fetchImpl: wrongOwnerFetch }), /ownership mismatch/);
 });
