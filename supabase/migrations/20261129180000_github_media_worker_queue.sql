@@ -52,6 +52,9 @@ returns jsonb language plpgsql security definer set search_path=pg_catalog,autop
 declare v_job autopolis_private.media_tool_jobs;
 begin
   if length(coalesce(p_worker_id,''))<1 or length(p_worker_id)>100 then raise exception 'Invalid worker id'; end if;
+  update autopolis_private.media_tool_jobs set status='failed',error='Worker lease expired after maximum attempts',
+    lease_token=null,lease_expires_at=null,updated_at=now()
+  where status='running' and lease_expires_at<now() and attempt_count>=3;
   select * into v_job from autopolis_private.media_tool_jobs
   where attempt_count<3 and (status='queued' or (status='running' and lease_expires_at<now()))
   order by created_at for update skip locked limit 1;
