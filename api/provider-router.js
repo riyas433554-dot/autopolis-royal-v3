@@ -45,19 +45,22 @@ export function buildProviderRegistry(env = process.env) {
 
   const compatibleKey = env.AUTOPOLIS_OPENAI_COMPAT_API_KEY || '';
   const compatibleEndpoint = env.AUTOPOLIS_OPENAI_COMPAT_BASE_URL || '';
-  if (compatibleKey && compatibleEndpoint) {
-    for (const item of parseModelList(env.AUTOPOLIS_OPENAI_COMPAT_MODELS)) {
-      if (!item || typeof item.provider !== 'string' || typeof item.model !== 'string' || !item.provider.trim() || !item.model.trim()) continue;
-      registry.push({
-        provider: item.provider.trim().toLowerCase(),
-        apiKey: compatibleKey,
-        endpoint: compatibleEndpoint,
-        model: item.model.trim(),
-        tasks: normalizeTasks(item.tasks),
-        access: typeof item.access === 'string' ? item.access : 'unknown',
-        isDefault: item.default === true,
-      });
-    }
+  for (const item of parseModelList(env.AUTOPOLIS_OPENAI_COMPAT_MODELS)) {
+    if (!item || typeof item.provider !== 'string' || typeof item.model !== 'string' || !item.provider.trim() || !item.model.trim()) continue;
+    const providerName = item.provider.trim().toLowerCase();
+    const providerEnv = providerName.toUpperCase().replace(/[^A-Z0-9]/g, '_');
+    const providerKey = env['AUTOPOLIS_PROVIDER_' + providerEnv + '_API_KEY'] || compatibleKey;
+    const providerEndpoint = env['AUTOPOLIS_PROVIDER_' + providerEnv + '_BASE_URL'] || compatibleEndpoint;
+    if (!providerKey || !providerEndpoint) continue;
+    registry.push({
+      provider: providerName,
+      apiKey: providerKey,
+      endpoint: providerEndpoint,
+      model: item.model.trim(),
+      tasks: normalizeTasks(item.tasks),
+      access: typeof item.access === 'string' ? item.access : 'unknown',
+      isDefault: item.default === true,
+    });
   }
 
   const unique = registry.filter((item, index) =>
