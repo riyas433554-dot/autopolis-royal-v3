@@ -50,8 +50,13 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   if (!isOwner(req)) return res.status(401).json({ error: 'Unauthorized' });
 
-  const llmConfig = getLlmConfig();
-  const { apiKey, model, endpoint, maxTokens } = llmConfig;
+  let llmConfig;
+  try {
+    llmConfig = getLlmConfig();
+  } catch {
+    return res.status(503).json({ error: 'Agent runtime is not configured. Set NVIDIA_API_KEY or compatible provider credentials and model configuration.' });
+  }
+  let { apiKey, model, endpoint, maxTokens } = llmConfig;
   if (!apiKey || !model) {
     return res.status(503).json({
       error: 'Agent runtime is not configured. Set NVIDIA_API_KEY (Nemotron default) or AUTOPOLIS_LLM_API_KEY plus AUTOPOLIS_LLM_MODEL on the server.'
@@ -140,6 +145,19 @@ export default async function handler(req, res) {
     if (!task) return res.status(404).json({ error: 'Task not found' });
     if (!agentRow) return res.status(404).json({ error: 'Agent not found' });
     if (task.status !== 'queued') return res.status(409).json({ error: 'Task must be queued before it can run' });
+    llmConfig = getLlmConfig({ task, agentId, role: agentRow.role });
+    ({ apiKey, model, endpoint, maxTokens } = llmConfig);
+    if (!apiKey || !model) return res.status(503).json({ error: 'Selected task model is not configured' });
+    try {
+      endpointUrl = new URL(endpoint);
+      const selectedLocalHttp = endpointUrl.protocol === 'http:' &&
+        ['localhost', '127.0.0.1', '::1'].includes(endpointUrl.hostname);
+      if (endpointUrl.protocol !== 'https:' && !selectedLocalHttp) {
+        return res.status(400).json({ error: 'Selected LLM endpoint must use HTTPS (HTTP is allowed only for localhost)' });
+      }
+    } catch {
+      return res.status(400).json({ error: 'Selected LLM endpoint is not a valid URL' });
+    }
     taskAttemptCount = Number(task.attempts || 0);
     if (['busy', 'working'].includes(String(agentRow.status).toLowerCase())) {
       return res.status(409).json({ error: 'Agent is already busy' });
@@ -207,7 +225,7 @@ export default async function handler(req, res) {
       task_id: taskId,
       agent_id: agentId,
       lifecycle_profile_id: profile.id,
-      provider: endpointUrl.hostname,
+      provider: llmConfig.provider,
       model,
       status: 'running',
       input_text: task.title,
@@ -423,7 +441,7 @@ export default async function handler(req, res) {
       }
     }
 
-    return res.status(200).json({ ok: true, task_id: taskId, agent_id: agentId, agent_name: agentRow.name, model, result, output_id: outputRecord?.id || null, video_render: videoRender });
+    return res.status(200).json({ ok: true, task_id: taskId, agent_id: agentId, agent_name: agentRow.name, provider: llmConfig.provider, model, model_selection: llmConfig.selection, task_type: llmConfig.taskType, result, output_id: outputRecord?.id || null, video_render: videoRender });
   } catch (error) {
     const rawMessage = String(error?.message || error).slice(0, 1000);
     const message = apiKey ? rawMessage.replaceAll(apiKey, '[redacted]') : rawMessage;
