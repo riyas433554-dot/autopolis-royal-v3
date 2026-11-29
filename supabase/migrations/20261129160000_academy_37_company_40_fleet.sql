@@ -103,6 +103,7 @@ from public.agents a
 join public.agent_lifecycle_profiles p on p.agent_id=a.id
 left join public.agent_fleet_memberships fm on fm.agent_id=a.id
 where (p.lifecycle_status='company' and exists(select 1 from public.company_members cm where cm.agent_id=a.id and cm.is_active=true))
+   or (p.lifecycle_status='academy' and a.building_slug='agent-academy')
    or a.code between 'ACAD-RES-2026-1501' and 'ACAD-RES-2026-1516'
 on conflict(agent_id) do nothing;
 
