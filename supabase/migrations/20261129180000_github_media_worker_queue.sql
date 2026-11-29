@@ -56,7 +56,7 @@ create or replace function public.has_pending_media_tool_jobs()
 returns boolean language sql security definer set search_path=pg_catalog,autopolis_private as $$
   select exists (
     select 1 from autopolis_private.media_tool_jobs
-    where attempt_count<3 and (status='queued' or (status='running' and lease_expires_at<now()))
+    where (status='queued' and attempt_count<3) or (status='running' and lease_expires_at<now())
   );
 $$;
 revoke all on function public.has_pending_media_tool_jobs() from public,anon,authenticated;
