@@ -64,35 +64,35 @@ export function extractVideoNarration(result) {
 
 function cleanYoutubeMetadataSection(section) {
   return String(section || '')
-    .replace(/^\\s*`{3}[^\\n]*\\n/, '')
-    .replace(/\\n`{3}\\s*$/, '')
-    .split(/\\r?\\n/)
-    .filter(line => !/^\\s*\\*{0,2}\\s*purpose\\s*:\\s*\\*{0,2}.*$/i.test(line.trim()))
-    .filter(line => !/^\\s*[-—]{3,}\\s*$/.test(line))
-    .join('\\n')
+    .replace(/^\s*\x60{3}[^\n]*\n/, '')
+    .replace(/\n\x60{3}\s*$/, '')
+    .split(/\r?\n/)
+    .filter(line => !/^\s*\*{0,2}\s*purpose\s*:\s*\*{0,2}.*$/i.test(line.trim()))
+    .filter(line => !/^\s*[-—]{3,}\s*$/.test(line))
+    .join('\n')
     .trim();
 }
 
 export function extractYoutubeTitle(result, fallback = '') {
   const text = typeof result === 'string' ? result : '';
-  const heading = /^#{1,6}\\s*(?:\\[[^\\]]+\\]\\s*)?(?:youtube\\s+)?title\\b[^\\n]*$/im.exec(text);
+  const heading = /^#{1,6}\s*(?:\[[^\]]+\]\s*)?(?:youtube\s+)?title\b[^\n]*$/im.exec(text);
   if (!heading) return String(fallback || '').trim().slice(0, 100);
   const remainder = text.slice(heading.index + heading[0].length);
-  const nextHeading = /^#{1,6}\\s+[^\\n]+$/m.exec(remainder);
+  const nextHeading = /^#{1,6}\s+[^\n]+$/m.exec(remainder);
   const section = cleanYoutubeMetadataSection(nextHeading ? remainder.slice(0, nextHeading.index) : remainder);
   const title = section
-    .split(/\\r?\\n/)
-    .map(line => line.replace(/^\\s*[-*]\\s*/, '').replace(/\\*\\*/g, '').trim())
+    .split(/\r?\n/)
+    .map(line => line.replace(/^\s*[-*]\s*/, '').replace(/\*\*/g, '').trim())
     .find(Boolean);
   return String(title || fallback || '').trim().slice(0, 100);
 }
 
 export function extractYoutubeDescription(result, fallback = '') {
   const text = typeof result === 'string' ? result : '';
-  const heading = /^#{1,6}\\s*(?:\\[[^\\]]+\\]\\s*)?(?:youtube\\s+)?description\\b[^\\n]*$/im.exec(text);
+  const heading = /^#{1,6}\s*(?:\[[^\]]+\]\s*)?(?:youtube\s+)?description\b[^\n]*$/im.exec(text);
   if (!heading) return String(fallback || '').trim().slice(0, 5000);
   const remainder = text.slice(heading.index + heading[0].length);
-  const nextHeading = /^#{1,6}\\s+[^\\n]+$/m.exec(remainder);
+  const nextHeading = /^#{1,6}\s+[^\n]+$/m.exec(remainder);
   const section = cleanYoutubeMetadataSection(nextHeading ? remainder.slice(0, nextHeading.index) : remainder);
   return (section || String(fallback || '').trim()).slice(0, 5000);
 }
