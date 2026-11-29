@@ -398,6 +398,82 @@ end $$;
 revoke all on function public.claim_next_academy_agent() from public,anon,authenticated;
 grant execute on function public.claim_next_academy_agent() to service_role;
 
+-- Manual roster activation must obey the same lifecycle, readiness and global fleet limits as hiring.
+create or replace function public.set_company_member_active(p_member_id integer,p_is_active boolean)
+returns jsonb language plpgsql security definer set search_path=public as $fleet$
+declare
+  v_member public.company_members%rowtype;
+  v_profile public.agent_lifecycle_profiles%rowtype;
+  v_review_status text;
+  v_company_active integer;
+  v_global_active integer;
+  v_active_limit integer;
+  v_target integer;
+  v_reserve_percent integer;
+  v_other_members integer;
+begin
+  select * into v_member from public.company_members where id=p_member_id for update;
+  if not found then raise exception 'Company roster member not found'; end if;
+
+  if not p_is_active then
+    update public.company_members set is_active=false where id=p_member_id returning * into v_member;
+    if v_member.agent_id is not null then
+      update public.agent_fleet_memberships set pool_status='reserve',updated_at=now()
+      where agent_id=v_member.agent_id and pool_status='active';
+    end if;
+    return jsonb_build_object('ok',true,'member',to_jsonb(v_member));
+  end if;
+
+  if v_member.agent_id is null then
+    raise exception 'Roster entry has no linked agent; link and qualify an Academy agent first';
+  end if;
+  select * into v_profile from public.agent_lifecycle_profiles
+    where agent_id=v_member.agent_id for update;
+  if not found or v_profile.lifecycle_status<>'company' or v_profile.company_id<>v_member.company_id then
+    raise exception 'Agent is not Academy-qualified and assigned to this company';
+  end if;
+
+  perform 1 from public.companies where id=v_member.company_id for update;
+  if not found then raise exception 'Company not found'; end if;
+  select review_status into v_review_status from public.company_fleet_roster
+    where company_id=v_member.company_id and included=true for update;
+  if v_review_status is distinct from 'ready' then
+    raise exception 'Company review is not ready; remediate gaps before activation';
+  end if;
+
+  select count(*) into v_other_members from public.company_members
+    where agent_id=v_member.agent_id and is_active=true and id<>p_member_id;
+  if v_other_members>0 then raise exception 'Agent already has another active company membership'; end if;
+
+  select count(*) into v_company_active from public.company_members
+    where company_id=v_member.company_id and is_active=true and id<>p_member_id;
+  if v_company_active>=40 then raise exception 'Company has reached its 40-agent active limit'; end if;
+
+  select target_capacity,reserve_floor_percent into v_target,v_reserve_percent
+    from public.agent_fleet_config where id=1 for update;
+  if v_target is null or v_reserve_percent is null then raise exception 'Agent fleet configuration is missing'; end if;
+  v_active_limit:=greatest(1,v_target-ceil(v_target*v_reserve_percent/100.0)::integer);
+  select count(*) into v_global_active from public.company_members
+    where is_active=true and id<>p_member_id;
+  if v_global_active>=v_active_limit then
+    raise exception 'Global company fleet limit reached; keep agent in reserve until a seat opens';
+  end if;
+
+  update public.company_members set is_active=true where id=p_member_id returning * into v_member;
+  insert into public.agent_fleet_memberships(agent_id,role_template_id,pool_status,assigned_building_slug,updated_at)
+  values(v_member.agent_id,v_profile.role_template_id,'active',
+    coalesce(v_profile.assigned_building_slug,'agent-academy'),now())
+  on conflict(agent_id) do update set
+    role_template_id=coalesce(excluded.role_template_id,agent_fleet_memberships.role_template_id),
+    pool_status='active',
+    assigned_building_slug=excluded.assigned_building_slug,
+    updated_at=now();
+
+  return jsonb_build_object('ok',true,'member',to_jsonb(v_member),'active_limit',v_active_limit);
+end $fleet$;
+revoke all on function public.set_company_member_active(integer,boolean) from public,anon,authenticated;
+grant execute on function public.set_company_member_active(integer,boolean) to service_role;
+
 -- Hiring requires reviewed/remediated company readiness, passed Academy practical and <=40 active members.
 create or replace function public.hire_lifecycle_agent(p_agent_id integer,p_company_id integer)
 returns jsonb language plpgsql security definer set search_path=public as $$
