@@ -1,6 +1,6 @@
 # Media worker budget guardrails — 2026-11-30
-- Scheduled drain every 8 hours (3/day), no manual or per-agent dispatch.
-- 12-minute worker timeout: theoretical maximum 1,080 Actions runner minutes/month for this worker before other CI.
+- Immediate job dispatch is enabled when the scoped Actions token exists; a 30-minute schedule is the fallback.
+- The repository is public, so standard hosted Actions runners are free of the private-repository minute allowance; worker drains remain bounded by a single production concurrency group, a 12-minute timeout, and two internal slots.
 - 2 isolated slots, 1 claimed job per slot: up to 2 jobs/run and 6 jobs/day.
 - Queue: 20 queued/running jobs globally; 3 per company.
 - Private inputs: 50 MB/task, 400 MB global reservation, 10 files/task, 50 MB/file.

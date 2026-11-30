@@ -10,7 +10,8 @@ on:
       - "api/media-tooling.js"
       - "supabase/migrations/20261129180000_github_media_worker_queue.sql"
   schedule:
-    - cron: "0 */8 * * *"
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read

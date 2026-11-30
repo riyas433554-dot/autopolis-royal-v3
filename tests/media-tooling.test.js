@@ -147,7 +147,7 @@ test('GitHub worker status polling scopes job to current task and company', asyn
 test('GitHub worker is reported only when explicitly enabled and token exists', async () => {
   const status=await getMediaToolchainStatus({env:{MEDIA_TOOL_GITHUB_ACTIONS_ENABLED:'true',MEDIA_TOOL_WORKER_TOKEN:'worker-secret'}});
   assert.equal(status.status,'queued_worker');assert.ok(status.supported_actions.includes('blender_render'));
-  assert.equal(status.dispatch_mode,'scheduled_budgeted');
+  assert.equal(status.dispatch_mode,'scheduled_fallback');
   assert.equal(status.supported_actions.includes('voice_synthesize'),false);
 });
 
@@ -171,13 +171,22 @@ test('GitHub media artifact links are signed only for the same job object prefix
 });
 
 
-test('GitHub media queue stays scheduled-only when Actions token is present',async()=>{
+test('GitHub media queue dispatches a bounded workflow when a scoped Actions token is configured',async()=>{
  const task={id:52,company_id:14},profile={lifecycle_status:'company',company_id:14};
  const env={MEDIA_TOOL_GITHUB_ACTIONS_ENABLED:'true',MEDIA_TOOL_WORKER_TOKEN:'worker-secret',MEDIA_WORKER_GITHUB_TOKEN:'actions-token',MEDIA_WORKER_GITHUB_REF:'main'};
- let calls=0;const supabaseClient={rpc:async()=>({data:{job_id:'00000000-0000-4000-8000-000000000052',status:'queued'},error:null})};
- const fetchImpl=async()=>{calls++;return {ok:true,status:204};};
+ let info;const supabaseClient={rpc:async()=>({data:{job_id:'00000000-0000-4000-8000-000000000052',status:'queued'},error:null})};
+ const fetchImpl=async(url,options)=>{info={url,options};return {ok:true,status:204};};
  const result=await dispatchMediaToolJob({task,profile,args:{action:'sfx_generate',request:'Generate notification SFX'},env,supabaseClient,fetchImpl});
- assert.equal(result.status,'queued');assert.equal(result.dispatch_requested,false);assert.match(result.note,/budget-capped scheduled worker/);assert.equal(calls,0);
+ assert.equal(result.status,'queued');assert.equal(result.dispatch_requested,true);
+ assert.equal(info.url,'https://api.github.com/repos/riyas433554-dot/autopolis-royal-v3/actions/workflows/ephemeral-media-worker.yml/dispatches');
+ assert.equal(info.options.method,'POST');assert.deepEqual(JSON.parse(info.options.body),{ref:'main'});
+});
+test('GitHub media dispatch refuses unapproved refs',async()=>{
+ const task={id:53,company_id:14},profile={lifecycle_status:'company',company_id:14};
+ const env={MEDIA_TOOL_GITHUB_ACTIONS_ENABLED:'true',MEDIA_TOOL_WORKER_TOKEN:'worker-secret',MEDIA_WORKER_GITHUB_TOKEN:'actions-token',MEDIA_WORKER_GITHUB_REF:'pull/39/head'};
+ let calls=0;const supabaseClient={rpc:async()=>({data:{job_id:'00000000-0000-4000-8000-000000000053'},error:null})};
+ const result=await dispatchMediaToolJob({task,profile,args:{action:'sfx_generate',request:'Generate sound'},env,supabaseClient,fetchImpl:async()=>{calls++;return {ok:true,status:204};}});
+ assert.equal(result.status,'queued');assert.equal(result.dispatch_requested,false);assert.match(result.dispatch_error,/invalid|allowlisted/i);assert.equal(calls,0);
 });
 
 test('binary task asset paths satisfy media input selection without textifying binary bytes', () => {
