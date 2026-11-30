@@ -1,5 +1,3 @@
-import json
-
 import main
 
 
@@ -42,6 +40,7 @@ def test_failed_render_updates_job_and_notifies_autopolis(monkeypatch, tmp_path,
     assert job["status"] == "failed"
     assert "provider quota exhausted" in job["error"]
     assert calls, "failed render must notify the durable Autopolis job record"
+    assert "Render job failed" in caplog.text
     callback_url, request = calls[0]
     assert callback_url == payload["callback_url"]
     assert request["headers"]["authorization"] == "Bearer test-callback-token"
