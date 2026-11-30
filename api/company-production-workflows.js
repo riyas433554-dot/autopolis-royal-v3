@@ -1,0 +1,170 @@
+const VIDEO_COMPANIES = new Set([4, 5, 6, 10, 14]);
+const GAME_COMPANIES = new Set([12, 17]);
+
+function taskText(task = {}) {
+  return [task.title, task.description, task.deliverable_type].map(value => String(value || '')).join(' ').toLowerCase();
+}
+
+function has(text, pattern) {
+  return pattern.test(text);
+}
+
+function videoProfile(text, companyId) {
+  if (has(text, /anime|manga/)) {
+    return has(text, /vertical|9\s*:\s*16|reel|short|shorts/) ? 'anime-short-vertical' : 'anime-episode';
+  }
+  if (has(text, /cartoon|2d motion|motion graphics|explainer animation/)) return '2d-motion';
+  if (has(text, /vertical|9\s*:\s*16|reel|short|shorts|tiktok/)) return 'short-form-vertical';
+  if (has(text, /cinematic|movie|film|trailer/)) return 'cinematic';
+  if (has(text, /documentary|archive/)) return 'documentary';
+  if (has(text, /educational|math|lesson|tutorial/)) return 'educational';
+  if (has(text, /long-form|long form|youtube|episode/)) return 'long-form';
+  return companyId === 4 ? 'cinematic' : 'short-form';
+}
+
+const WORKFLOWS = {
+  video: {
+    business: 'Video Production',
+    phases: [
+      'Confirm format, aspect ratio, duration, audience, language and delivery target.',
+      'Create a beat sheet, script, shot list/storyboard and original or rights-cleared asset plan.',
+      'Generate/assemble visuals and narration; keep narration aligned to the complete picture duration.',
+      'Render through the configured video-render pipeline; do not call a script or storyboard a finished video.',
+      'Wait for the render callback and inspect its terminal status, QC report and actual artifact metadata.',
+      'Prepare a private review package with captions, thumbnail, source notes and revision list.',
+    ],
+    requiredActions: ['ffmpeg_probe'],
+    qualityGates: [
+      'Confirm playable video and audio streams, positive duration, requested aspect ratio and target resolution from artifact metadata.',
+      'Check narration coverage, intelligible audio, captions, scene continuity and visible rights/attribution notes.',
+      'Label provider limitations and any template-based fallback accurately; never claim cinematic footage from a motion-graphics template.',
+    ],
+    deliverables: ['Script and storyboard', 'Private rendered video artifact', 'QC receipt and metadata', 'Caption/subtitle file', 'Thumbnail and source/rights notes'],
+  },
+  game: {
+    business: 'Game Studio',
+    phases: [
+      'Choose 2D or 3D from the task brief; define core loop, controls, win/lose state and target platform.',
+      'Write a complete Godot project with project.godot, scenes, scripts, input map and a concise README.',
+      'For 3D, create/export required scene assets from Blender before assembling them in Godot.',
+      'Run Godot import/validation and headless tests; fix errors and rerun until a verified receipt is returned.',
+      'Export a playable build only when the worker confirms matching export templates/platform support; otherwise report the exact blocker and provide the tested source project.',
+      'Prepare a release candidate with version, controls, screenshots, license/asset credits and store-ready description.',
+    ],
+    requiredActions: ['godot_validate', 'godot_test', 'godot_export'],
+    qualityGates: [
+      'A successful project import and test receipt must match the submitted project and tool version.',
+      'Verify launch scene, controls, core gameplay loop, restart/exit and absence of critical runtime errors.',
+      'Do not claim a published or sale-ready game without a playable export, rights-cleared assets, platform checklist and explicit release evidence.',
+    ],
+    deliverables: ['Godot source project', 'Test receipt/log', 'Playable export or explicit export-template blocker', 'README/control guide', 'Release checklist, screenshots and asset credits'],
+  },
+  vfx: {
+    business: 'VFX / CGI / Editing Studio',
+    phases: [
+      'Break the brief into shots, plates, asset requirements, edit timeline and audio needs.',
+      'Validate the exact Blender scene/input files; create or render CGI/VFX elements.',
+      'Composite layers/plates and assemble the edit with FFmpeg; keep intermediate files and project notes private.',
+      'Generate required SFX only from the available worker presets or supplied/licensed audio; do not claim music generation.',
+      'Probe the final media and inspect the output artifact, codec, dimensions, duration and audio streams.',
+      'Deliver a private review cut with shot list, source/asset credits and known limitations.',
+    ],
+    requiredActions: ['blender_validate', 'cgi_render', 'vfx_composite', 'sfx_generate', 'ffmpeg_probe'],
+    qualityGates: [
+      'Use explicit input paths; never select an arbitrary first scene or media file.',
+      'Verify final render/composite exists, is playable, has expected dimensions/duration and audio where requested.',
+      'Check alpha/edge artifacts, frame continuity, audio peaks and source rights before marking QC passed.',
+    ],
+    deliverables: ['Shot/asset breakdown', 'Blender project or scene source', 'Rendered CGI/VFX output', 'Edited review cut', 'SFX assets and QC receipt'],
+  },
+  construction: {
+    business: 'Vyom Construction',
+    phases: [
+      'Confirm site/context, intended use, dimensions, constraints, budget range and assumptions; list missing site data.',
+      'Create a scope of work, phased schedule, quantities/Bill of Materials and cost estimate with units and source/date for prices.',
+      'Prepare concept drawings or a non-structural 3D model when project files/tools are available.',
+      'Build a risk register covering site safety, utilities, permits, materials, weather and dependencies.',
+      'Add inspection/quality checkpoints and a change-order log.',
+      'Flag structural calculations, permits and safety-critical decisions for review by appropriately licensed local professionals; do not certify or claim physical construction.',
+    ],
+    requiredActions: [],
+    qualityGates: [
+      'All quantities show units, assumptions and calculation basis; unknown site data remains marked as unknown.',
+      'Estimate separates sourced prices from placeholders and includes contingency assumptions.',
+      'No engineering approval, permit approval or real-world construction completion is claimed without independent evidence.',
+    ],
+    deliverables: ['Scope and assumptions', 'Quantity/Bill of Materials estimate', 'Phased schedule', 'Concept drawing/model if requested', 'Risk/safety checklist', 'Professional review items'],
+  },
+};
+
+export function getCompanyProductionWorkflow(task = {}) {
+  const companyId = Number(task.company_id);
+  const text = taskText(task);
+  let key = null;
+  let profile = '';
+
+  if (GAME_COMPANIES.has(companyId) || String(task.deliverable_type || '').toLowerCase() === 'game') {
+    key = 'game';
+    profile = has(text, /\b3d\b|three[- ]dimensional|third[- ]person|3d assets/) ? '3d-game' : '2d-game';
+  } else if (companyId === 7 || has(text, /vfx|cgi|composit|visual effects|sound effects|\bsfx\b|post[- ]production/)) {
+    key = 'vfx';
+    profile = 'vfx-cgi-edit-sfx';
+  } else if (companyId === 16 || has(text, /construction|bill of materials|site work|building project/)) {
+    key = 'construction';
+    profile = 'construction-planning';
+  } else if (VIDEO_COMPANIES.has(companyId) || ['video', 'reel', 'anime', 'movie'].includes(String(task.deliverable_type || '').toLowerCase())) {
+    key = 'video';
+    profile = videoProfile(text, companyId);
+  } else if (companyId === 13 || has(text, /social campaign|ad creative|advertisement/)) {
+    key = 'video';
+    profile = 'social-ad-creative';
+  }
+
+  if (!key) return null;
+  const base = WORKFLOWS[key];
+  const workflow = {
+    business: base.business,
+    profile,
+    phases: [...base.phases],
+    requiredActions: [...base.requiredActions],
+    qualityGates: [...base.qualityGates],
+    deliverables: [...base.deliverables],
+  };
+
+  if (key === 'game' && profile === '3d-game') {
+    workflow.requiredActions = ['blender_validate', 'blender_export', 'godot_validate', 'godot_test', 'godot_export'];
+    workflow.phases.splice(2, 0, 'Create/export 3D assets in Blender, then import the exact exported assets into the Godot project.');
+  }
+  if (key === 'video' && profile === 'social-ad-creative') {
+    workflow.business = 'Social & Ads Agency';
+    workflow.phases = [
+      'Confirm campaign objective, audience, placement, format, CTA and brand constraints.',
+      'Produce a concept, copy variants, storyboard and rights-cleared creative plan.',
+      'Create the ad asset through the available video/image pipeline; keep it private as a draft.',
+      'Run format, caption, brand, factual-claim and rights checks; prepare platform-specific exports.',
+      'Provide a campaign handoff with creative, copy, targeting assumptions and QC; publishing remains gated by configured account checks.',
+    ];
+    workflow.profile = 'social-ad-creative';
+    workflow.requiredActions = ['ffmpeg_probe'];
+  }
+
+  return workflow;
+}
+
+export function buildCompanyProductionWorkflowPrompt(task = {}) {
+  const workflow = getCompanyProductionWorkflow(task);
+  if (!workflow) return '';
+  const lines = [
+    'COMPANY PRODUCTION WORKFLOW — ' + workflow.business + ' (' + workflow.profile + ')',
+    'Follow this task-specific production sequence:',
+    ...workflow.phases.map((phase, index) => (index + 1) + '. ' + phase),
+    'Required deliverables:',
+    ...workflow.deliverables.map(item => '- ' + item),
+    'Quality gates:',
+    ...workflow.qualityGates.map(item => '- ' + item),
+    'Worker actions to use when the source/input exists and the live worker advertises the feature: ' + (workflow.requiredActions.length ? workflow.requiredActions.join(' → ') : 'No media worker action required; produce the planning/evidence package.'),
+    'Completion evidence rules: a queued/submitted job is not finished; require terminal success, verified receipt and actual artifact. If a video render is asynchronous, distinguish script/draft completion from render/QC completion.',
+    'Release/publishing rules: keep customer and test outputs private; do not claim published, sold, built or professionally certified without explicit verified evidence and the applicable release gate.',
+  ];
+  return lines.join('\n');
+}
