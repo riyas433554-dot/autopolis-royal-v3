@@ -5,7 +5,7 @@ import { buildCompanyOutput } from './company-output.js';
 import { getLlmConfig, callChatCompletion, responseText } from './llm-runtime.js';
 import { executeAgentTool } from './agent-tools.js';
 import { dispatchVideoRender, isPrivateVideoTestTask } from './video-renderer.js';
-import { buildCompanyProductionWorkflowPrompt, getCompanyProductionWorkflow, shouldDispatchVideoRenderer } from './company-production-workflows.js';
+import { buildCompanyProductionWorkflowPrompt, getCompanyProductionWorkflow, shouldDispatchVideoRenderer, validateRequiredMediaEvidence } from './company-production-workflows.js';
 
 const ECC_REPO = 'affaan-m/ECC';
 const MAX_OUTPUT_CHARS = 50000;
@@ -237,6 +237,7 @@ export default async function handler(req, res) {
       '- create_followup_task creates at most three internal queued tasks; it does not contact clients.\n' +
       '- Never publish, contact a client, spend money, deploy, host, or claim external work.\n' +
       '- Use original or licensed creative material. State assumptions and blockers; return concise completion notes.';
+    const productionWorkflow = profile.lifecycle_status === 'company' ? getCompanyProductionWorkflow(task) : null;
     const productionWorkflowPrompt = profile.lifecycle_status === 'company' ? buildCompanyProductionWorkflowPrompt(task) : '';
     const finalSystemPrompt = productionWorkflowPrompt ? systemPrompt + '\n\n' + productionWorkflowPrompt : systemPrompt;
 
@@ -288,6 +289,8 @@ export default async function handler(req, res) {
     ];
     let output = '';
     let toolCallCount = 0;
+    const mediaToolSubmissions = [];
+    const mediaToolPolls = [];
     for (let round = 0; round < 8; round++) {
       const responsePayload = await callChatCompletion(llmConfig, messages, maxTokens, {
         reasoningEffort: 'high', tools, toolChoice: 'auto', parallelToolCalls: false,
@@ -308,11 +311,27 @@ export default async function handler(req, res) {
           if (toolCallCount > 12) {
             toolResult = { ok: false, error: 'Per-task tool call limit reached (12)' };
           } else {
+            let toolArgs = {};
+            const toolName = String(toolCall.function?.name || '');
             try {
-              const args = JSON.parse(toolCall.function?.arguments || '{}');
-              toolResult = await executeAgentTool(toolCall.function?.name, args, { task, agent: agentRow, profile });
+              toolArgs = JSON.parse(toolCall.function?.arguments || '{}');
+              toolResult = await executeAgentTool(toolName, toolArgs, { task, agent: agentRow, profile });
             } catch (toolError) {
               toolResult = { ok: false, error: String(toolError?.message || toolError).slice(0, 500) };
+            }
+            if (toolName === 'run_media_tool' && toolResult?.ok &&
+                typeof toolResult.job_id === 'string' && toolResult.job_id.trim()) {
+              mediaToolSubmissions.push({ action: String(toolArgs.action || ''), job_id: toolResult.job_id });
+            }
+            if (toolName === 'get_media_tool_job' && toolResult?.ok &&
+                typeof toolResult.job_id === 'string' && toolResult.job_id.trim()) {
+              mediaToolPolls.push({
+                job_id: toolResult.job_id,
+                status: String(toolResult.status || ''),
+                receipt: toolResult.receipt || null,
+                artifacts: Array.isArray(toolResult.artifacts) ? toolResult.artifacts : [],
+                error: toolResult.error || null,
+              });
             }
           }
           messages.push({ role: 'tool', tool_call_id: toolCall.id, content: JSON.stringify(toolResult).slice(0, 12000) });
@@ -329,6 +348,10 @@ export default async function handler(req, res) {
       if (output) break;
     }
     if (!output) throw new Error('Agent did not produce a final deliverable after tool execution');
+    if (productionWorkflow?.requiredActions?.length) {
+      const productionGateError = validateRequiredMediaEvidence(productionWorkflow, mediaToolSubmissions, mediaToolPolls);
+      if (productionGateError) throw new Error('Company production gate blocked task completion: ' + productionGateError);
+    }
     let result = output.slice(0, MAX_OUTPUT_CHARS);
     let outputRecord = null;
     if (profile.lifecycle_status === 'company') {
