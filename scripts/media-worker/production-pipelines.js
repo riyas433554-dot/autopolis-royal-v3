@@ -62,7 +62,7 @@ function projectDirectoryFor(job, root) {
   return { project, projectPath };
 }
 
-function findBlenderSource(project, projectPath) {
+function findBlenderSource(project) {
   const candidates = [
     'blender/scene.blend',
     'assets/scene.blend',
@@ -82,7 +82,7 @@ export async function runGame3dPipeline({ job, root, out, docker }) {
   const { project, projectPath } = projectDirectoryFor(job, root);
   const projectConfig = await stat(path.join(project, 'project.godot')).catch(() => null);
   if (!projectConfig?.isFile()) throw new Error('3D game pipeline requires project.godot');
-  const source = findBlenderSource(project, projectPath);
+  const source = findBlenderSource(project);
   const sourceInContainer = '/work/' + path.posix.join(projectPath, source.relative);
   const exportExpression = "import bpy; bpy.ops.export_scene.gltf(filepath='/out/generated-assets.glb', export_format='GLB')";
   const blenderArgs = source.kind === 'blend'
