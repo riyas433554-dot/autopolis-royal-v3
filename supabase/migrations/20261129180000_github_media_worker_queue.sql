@@ -274,22 +274,7 @@ grant execute on function public.claim_media_tool_job(text,integer) to service_r
 grant execute on function public.get_media_tool_job_for_worker(uuid,uuid) to service_role;
 grant execute on function public.get_media_tool_job_for_company(uuid,integer,integer) to service_role;
 grant execute on function public.complete_media_tool_job(uuid,uuid,text,jsonb,jsonb,jsonb,text) to service_role;
- then (item->>'size_bytes')::bigint else 0 end),0)
-    into v_output_bytes
-    from autopolis_private.media_tool_jobs j
-    cross join lateral jsonb_array_elements(case when jsonb_typeof(j.artifacts)='array' then j.artifacts else '[]'::jsonb end) item
-    where j.status in ('succeeded','failed') and j.updated_at>now()-interval '48 hours';
-  select count(*)*10485760 into v_output_reserved from autopolis_private.media_tool_jobs where status in ('queued','running');
-  if v_output_bytes+v_output_reserved+10485760>209715200 then raise exception 'Global media output storage budget reached (200 MB)'; end if;
-  if jsonb_typeof(p_project_files) <> 'array' then raise exception 'Project files must be an array'; end if;
-  select jsonb_array_length(p_project_files),coalesce(sum(octet_length(x->>'content')),0)
-    into v_files,v_bytes from jsonb_array_elements(p_project_files) x;
-  if v_files>20 or v_bytes>500000 then raise exception 'Project bundle exceeds 20 files / 500 KB'; end if;
-  insert into autopolis_private.media_tool_jobs(task_id,company_id,action,feature,request,project_path,input_paths,project_files)
-  values(p_task_id,p_company_id,p_action,p_feature,p_request,coalesce(p_project_path,''),coalesce(p_input_paths,'{}'),p_project_files)
-  returning id into v_id;
-  return jsonb_build_object('job_id',v_id,'status','queued','worker','github-actions');
-end $$;
+
 
 
 create or replace function public.has_pending_media_tool_jobs()
