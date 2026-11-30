@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { canDeleteArtifact } from '../api/media-archive-policy.js';
+
+const receipt = {
+  verified: true,
+  uri: 'https://archive.example.test/autopolis/job-123/output.mp4',
+  sha256: 'a'.repeat(64),
+  size_bytes: 4096,
+  verified_at: '2026-11-30T12:00:00.000Z',
+};
+
+test('expired intermediate artifacts can be removed without archive', () => {
+  assert.equal(canDeleteArtifact({ retentionClass: 'intermediate', retentionExpired: true }), true);
+});
+
+test('final artifact is protected until archive receipt is verified', () => {
+  assert.equal(canDeleteArtifact({ retentionClass: 'final', retentionExpired: true }), false);
+});
+
+test('final artifact can be removed only with complete verified archive receipt', () => {
+  assert.equal(canDeleteArtifact({ retentionClass: 'final', retentionExpired: true, archiveReceipt: receipt }), true);
+});
+
+test('final artifact remains protected when archive checksum or size is invalid', () => {
+  assert.equal(canDeleteArtifact({ retentionClass: 'final', retentionExpired: true, archiveReceipt: { ...receipt, sha256: 'bad' } }), false);
+  assert.equal(canDeleteArtifact({ retentionClass: 'final', retentionExpired: true, archiveReceipt: { ...receipt, size_bytes: 0 } }), false);
+});
+
+test('non-expired artifacts are retained regardless of archive receipt', () => {
+  assert.equal(canDeleteArtifact({ retentionClass: 'intermediate', retentionExpired: false }), false);
+  assert.equal(canDeleteArtifact({ retentionClass: 'final', retentionExpired: false, archiveReceipt: receipt }), false);
+});
