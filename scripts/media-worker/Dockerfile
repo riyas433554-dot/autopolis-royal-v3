@@ -5,7 +5,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 # then require normal TLS verification for all subsequent package operations.
 RUN sed -i 's|http://|https://|g' /etc/apt/sources.list.d/ubuntu.sources \
     && apt-get -o Acquire::https::Verify-Peer=false update \
-    && apt-get install -y --no-install-recommends ca-certificates \
+    && apt-get -o Acquire::https::Verify-Peer=false install -y --no-install-recommends ca-certificates openssl \
     && update-ca-certificates \
     && apt-get update \
     && apt-get install -y --no-install-recommends \
