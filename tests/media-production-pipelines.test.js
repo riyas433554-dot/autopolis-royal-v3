@@ -40,7 +40,7 @@ test('3D pipeline exports Blender GLB into the Godot project, tests and packages
       if (args[0] === 'blender') await writeFile(path.join(outputDir, 'generated-assets.glb'), Buffer.from('GLB-test'));
       if (args[0] === 'godot' && args.includes('--export-pack')) await writeFile(path.join(outputDir, 'autopolis-game.pck'), Buffer.from('pack-test'));
       if (args[0] === 'bash') {
-        await writeFile(path.join(outputDir, 'autopolis-godot-runtime.tar.gz'), Buffer.from('runtime-archive'));
+        await writeFile(path.join(outputDir, 'autopolis-godot-runtime.tar.xz'), Buffer.from('runtime-archive'));
         await writeFile(path.join(outputDir, 'autopolis-game-project.tar.gz'), Buffer.from('project-archive'));
       }
       return { stdout: 'ok', stderr: '' };
@@ -57,7 +57,7 @@ test('3D pipeline exports Blender GLB into the Godot project, tests and packages
     assert.ok(calls[3].includes('--export-pack'));
     assert.equal((await readFile(path.join(project, 'assets', 'generated-assets.glb'))).toString(), 'GLB-test');
     assert.equal(result.generated_asset.path, 'assets/generated-assets.glb');
-    assert.equal((await readFile(path.join(out, 'autopolis-godot-runtime.tar.gz'))).toString(), 'runtime-archive');
+    assert.equal((await readFile(path.join(out, 'autopolis-godot-runtime.tar.xz'))).toString(), 'runtime-archive');
     assert.equal((await readFile(path.join(out, 'autopolis-game-project.tar.gz'))).toString(), 'project-archive');
     assert.ok((await stat(path.join(out, 'game-build-receipt.json'))).size > 0);
     await assert.rejects(() => stat(path.join(out, 'autopolis-game.pck')), { code: 'ENOENT' });
@@ -122,7 +122,7 @@ test('2D game pipeline imports, headless-tests, pack-validates and packages a ru
       calls.push(args);
       if (args[0] === 'godot' && args.includes('--export-pack')) await writeFile(path.join(outputDir, 'autopolis-game.pck'), Buffer.from('pack-test'));
       if (args[0] === 'bash') {
-        await writeFile(path.join(outputDir, 'autopolis-godot-runtime.tar.gz'), Buffer.from('runtime-archive'));
+        await writeFile(path.join(outputDir, 'autopolis-godot-runtime.tar.xz'), Buffer.from('runtime-archive'));
         await writeFile(path.join(outputDir, 'autopolis-game-project.tar.gz'), Buffer.from('project-archive'));
       }
       return { stdout: 'ok', stderr: '' };
@@ -131,7 +131,7 @@ test('2D game pipeline imports, headless-tests, pack-validates and packages a ru
     assert.equal(result.status, 'succeeded');
     assert.deepEqual(calls.map(args => args[0]), ['godot', 'godot', 'godot', 'bash']);
     assert.equal(result.export_preset, 'Linux/X11');
-    assert.equal(result.runtime_bundle.path, 'autopolis-godot-runtime.tar.gz');
+    assert.equal(result.runtime_bundle.path, 'autopolis-godot-runtime.tar.xz');
     assert.equal((await readFile(path.join(out, 'autopolis-game-project.tar.gz'))).toString(), 'project-archive');
   } finally {
     await rm(root, { recursive: true, force: true });
