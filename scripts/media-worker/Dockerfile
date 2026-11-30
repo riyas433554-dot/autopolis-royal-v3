@@ -9,6 +9,13 @@ RUN mkdir -p /opt/godot && curl --fail --location --retry 3 \
     -o /tmp/godot.zip && unzip -q /tmp/godot.zip -d /opt/godot && rm /tmp/godot.zip \
     && chmod +x /opt/godot/Godot_v4.4.1-stable_linux.x86_64 \
     && ln -s /opt/godot/Godot_v4.4.1-stable_linux.x86_64 /usr/local/bin/godot
+RUN mkdir -p /usr/local/share/godot/export_templates/4.4.1.stable /tmp/godot-templates \
+    && curl --fail --location --retry 3 \
+      https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_export_templates.tpz \
+      -o /tmp/godot-templates.tpz \
+    && unzip -q /tmp/godot-templates.tpz -d /tmp/godot-templates \
+    && cp -a /tmp/godot-templates/templates/. /usr/local/share/godot/export_templates/4.4.1.stable/ \
+    && rm -rf /tmp/godot-templates /tmp/godot-templates.tpz
 RUN mkdir -p /work /out
 ENV HOME=/tmp
 WORKDIR /work
