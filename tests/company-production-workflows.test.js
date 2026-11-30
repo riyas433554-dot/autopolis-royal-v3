@@ -19,7 +19,7 @@ test('game studios get an executable 2D/3D Godot production and release workflow
   assert.ok(workflow.releaseChecklist.some(item => /build|export/i.test(item)));
 });
 
-test('3D game task selects Blender asset preparation before Godot validation and export', () => {
+test('3D game task uses a connected Blender-to-Godot build pipeline', () => {
   const workflow = getCompanyProductionWorkflow({
     company_id: 17,
     title: 'Create a 3D game prototype',
@@ -27,9 +27,7 @@ test('3D game task selects Blender asset preparation before Godot validation and
     deliverable_type: 'game',
   });
   assert.equal(workflow.profile, '3d-game');
-  assert.deepEqual(workflow.requiredActions, [
-    'blender_validate', 'blender_export', 'godot_validate', 'godot_test', 'godot_export',
-  ]);
+  assert.deepEqual(workflow.requiredActions, ['game_3d_pipeline']);
 });
 
 test('video company routes requested formats to a production profile and render QC', () => {
@@ -102,4 +100,26 @@ test('3D game workflow uses one composite pipeline so Blender assets feed the Go
   });
   assert.deepEqual(workflow.requiredActions, ['game_3d_pipeline']);
   assert.ok(workflow.phases.some(item => /same pipeline|generated-assets\.glb/i.test(item)));
+});
+
+test('video company stays on video renderer when brief includes SFX', () => {
+  const workflow = getCompanyProductionWorkflow({
+    company_id: 6,
+    title: 'Make a vertical anime reel',
+    description: 'Short 9:16 anime edit with SFX.',
+    deliverable_type: 'reel',
+  });
+  assert.equal(workflow.profile, 'anime-short-vertical');
+  assert.equal(workflow.renderPipeline, 'video-renderer');
+});
+
+test('documentary company gets documentary video profile', () => {
+  const workflow = getCompanyProductionWorkflow({
+    company_id: 3,
+    title: 'Create an archival documentary episode',
+    description: 'Documentary video with verified sources.',
+    deliverable_type: 'video',
+  });
+  assert.equal(workflow.business, 'Documentary & Archive Studio');
+  assert.equal(workflow.profile, 'documentary');
 });
