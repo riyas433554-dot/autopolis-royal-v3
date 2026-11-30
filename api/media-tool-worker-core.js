@@ -44,7 +44,8 @@ export function createMediaToolWorkerHandler({ supabaseClient, env = process.env
           const bucket=String(entry?.bucket||''),objectPath=String(entry?.object_path||'');
           const prefix=bucket===BUCKET?'media-tool-jobs/':bucket===INPUT_BUCKET?'media-inputs/task-':'';
           if (!prefix || !objectPath.startsWith(prefix) || objectPath.startsWith('/') || objectPath.split('/').some(part=>!part||part==='.'||part==='..')) throw new Error('Expired storage object is outside the media worker allowlist');
-          if(!grouped.has(bucket))grouped.set(bucket,new Set());grouped.get(bucket).add(objectPath);\n          if(bucket===BUCKET)outputPaths.add(objectPath);
+          if(!grouped.has(bucket))grouped.set(bucket,new Set());grouped.get(bucket).add(objectPath);
+          if(bucket===BUCKET)outputPaths.add(objectPath);
           if(entry.job_id&&validJobId(entry.job_id))jobIds.add(String(entry.job_id));if(entry.asset_id&&validJobId(entry.asset_id))assetIds.add(String(entry.asset_id));
         }
         for(const [bucket,paths] of grouped){const {error:removeError}=await supabaseClient.storage.from(bucket).remove([...paths]);if(removeError)throw removeError;}
