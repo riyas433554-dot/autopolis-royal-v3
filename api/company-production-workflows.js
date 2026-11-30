@@ -50,13 +50,13 @@ const WORKFLOWS = {
     business: 'Game Studio',
     phases: [
       'Choose 2D or 3D from the task brief; define core loop, controls, win/lose state and target platform.',
-      'Write a complete Godot project with project.godot, scenes, scripts, input map and a concise README.',
+      'Write a complete Godot project under game/ with project.godot, scenes, scripts, input map, a launch scene, controls, restart/exit and a concise README.',
       'For 3D, create/export required scene assets from Blender before assembling them in Godot.',
-      'Run Godot import/validation and headless tests; fix errors and rerun until a verified receipt is returned.',
+      'Submit game_2d_pipeline with project_path=game; the single sandbox job imports, headless-tests and exports a Linux build using the pinned Godot 4.4.1 export templates.',
       'Export a playable build only when the worker confirms matching export templates/platform support; otherwise report the exact blocker and provide the tested source project.',
       'Prepare a release candidate with version, controls, screenshots, license/asset credits and store-ready description.',
     ],
-    requiredActions: ['godot_validate', 'godot_test', 'godot_export'],
+    requiredActions: ['game_2d_pipeline'],
     qualityGates: [
       'A successful project import and test receipt must match the submitted project and tool version.',
       'Verify launch scene, controls, core gameplay loop, restart/exit and absence of critical runtime errors.',
