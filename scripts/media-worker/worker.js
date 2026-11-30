@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { computeFileMd5 } from './archive-integrity.js';
 import { mkdtemp, mkdir, readdir, readFile, writeFile, stat } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -178,16 +179,17 @@ async function uploadArtifacts(job,out,onReceipt=()=>{},archiveMode=false) {
       const rel=safePath(path.relative(out,file).split(path.sep).join('/')),info=await stat(file),size=info.size;
       if(!Number.isSafeInteger(size)||size<1||size>MAX_ARCHIVE_FILE_BYTES) throw new Error('Archive artifact exceeds 2 GB per-file limit');
       total+=size;if(total>MAX_ARCHIVE_BYTES)throw new Error('Archive artifacts exceed 4 GB/job budget');
-      const digest=await sha256File(file);
+      const digest=await sha256File(file), integrity=await computeFileMd5(file);
       const signed=await apiJson('archive_url',{job_id:job.id,lease_token:job.lease_token,path:rel,size_bytes:size,sha256:digest});
       if(!signed.put_url||!signed.head_url||!signed.object_uri)throw new Error('Archive API returned incomplete signed URLs');
       const uploaded=await run('curl',['--fail','--silent','--show-error','--max-time','600','-X','PUT',
-        '-H','Content-Type: '+mime(rel),'-H','x-amz-meta-sha256: '+digest,'--upload-file',file,signed.put_url],{timeout:600000});
+        '-H','Content-Type: '+mime(rel),'-H','Content-MD5: '+integrity.contentMd5,'-H','x-amz-meta-sha256: '+digest,'--upload-file',file,signed.put_url],{timeout:600000});
       if(uploaded.code!==0)throw new Error('R2 archive upload failed: '+String(uploaded.stderr||uploaded.stdout).slice(-1000));
       const response=await fetch(signed.head_url,{method:'HEAD',signal:AbortSignal.timeout(30000)});
       if(!response.ok)throw new Error('R2 archive verification HEAD failed HTTP '+response.status);
       const remoteSize=Number(response.headers.get('content-length')),remoteSha=String(response.headers.get('x-amz-meta-sha256')||'').toLowerCase();
-      if(remoteSize!==size||remoteSha!==digest)throw new Error('R2 archive verification mismatch: remote size or SHA-256 differs');
+      const remoteEtag=String(response.headers.get('etag')||'').replace(/^\"|\"$/g,'').toLowerCase();
+      if(remoteSize!==size||remoteSha!==digest||remoteEtag!==integrity.hex)throw new Error('R2 archive verification mismatch: Content-MD5, ETag, size or SHA-256 differs);
       const receipt={object_path:'media-tool-jobs/'+job.id+'/'+rel,path:rel,mime_type:mime(rel),size_bytes:size,sha256:digest,
         storage_class:'archive',retention_class:'final',
         archive_receipt:{verified:true,uri:signed.object_uri,source_sha256:digest,archive_sha256:remoteSha,
