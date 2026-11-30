@@ -86,21 +86,21 @@ async function packageGameRuntime({ job, root, out, docker, projectPath, exportP
     'mkdir -p /out/runtime',
     'cp /opt/godot/Godot_v4.4.1-stable_linux.x86_64 /out/runtime/Godot_v4.4.1-stable_linux.x86_64',
     'chmod 755 /out/runtime/Godot_v4.4.1-stable_linux.x86_64',
-    'tar -czf /out/autopolis-godot-runtime.tar.gz -C /out/runtime Godot_v4.4.1-stable_linux.x86_64',
+    'tar -cJf /out/autopolis-godot-runtime.tar.xz -C /out/runtime Godot_v4.4.1-stable_linux.x86_64',
     'tar --exclude=.godot -czf /out/autopolis-game-project.tar.gz -C "$1" .',
     'rm -rf /out/runtime',
   ].join('\n');
   const packaged = await docker(job, root, out, [
     'bash', '-lc', packageScript, 'bash', godotPath,
   ], 900000);
-  const runtimePath = path.join(out, 'autopolis-godot-runtime.tar.gz');
+  const runtimePath = path.join(out, 'autopolis-godot-runtime.tar.xz');
   const projectBundlePath = path.join(out, 'autopolis-game-project.tar.gz');
   const runtimeInfo = await stat(runtimePath).catch(() => null);
   const projectInfo = await stat(projectBundlePath).catch(() => null);
   if (!runtimeInfo?.isFile() || runtimeInfo.size <= 0) throw new Error('Godot runtime archive was not produced');
   if (!projectInfo?.isFile() || projectInfo.size <= 0) throw new Error('Godot project archive was not produced');
   if (runtimeInfo.size > MAX_PRIVATE_ARTIFACT_BYTES || projectInfo.size > MAX_PRIVATE_ARTIFACT_BYTES) {
-    throw new Error('Playable game preview bundle exceeds the 50 MB per-artifact limit');
+    throw new Error('Playable game preview bundle exceeds the 50 MB per-artifact limit (runtime=' + runtimeInfo.size + ' bytes, project=' + projectInfo.size + ' bytes)');
   }
   const launcher = [
     '#!/usr/bin/env sh',
