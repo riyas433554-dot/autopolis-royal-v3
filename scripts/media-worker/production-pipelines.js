@@ -62,7 +62,7 @@ function projectDirectoryFor(job, root) {
   return { project, projectPath };
 }
 
-function findBlenderSource(project) {
+async function findBlenderSource(project) {
   const candidates = [
     'blender/scene.blend',
     'assets/scene.blend',
@@ -74,11 +74,11 @@ function findBlenderSource(project) {
   for (const relative of candidates) {
     const fullPath = path.resolve(project, relative);
     if (!fullPath.startsWith(project + path.sep)) continue;
-    return { relative, fullPath, kind: relative.endsWith('.blend') ? 'blend' : 'script' };
+    const info = await stat(fullPath).catch(() => null);
+    if (info?.isFile()) return { relative, fullPath, kind: relative.endsWith('.blend') ? 'blend' : 'script' };
   }
-  throw new Error('Production pipeline requires a Blender scene (.blend) or create_scene.py/create_assets.py under blender/ or assets/');
+  throw new Error('Production pipeline requires an existing Blender scene (.blend) or create_scene.py/create_assets.py under blender/ or assets/');
 }
-
 async function packageGameRuntime({ job, root, out, docker, projectPath, exportPreset, packInfo, logs }) {
   const godotPath = '/work/' + projectPath;
   const packageScript = [
@@ -181,7 +181,7 @@ export async function runGame3dPipeline({ job, root, out, docker }) {
   const { project, projectPath } = projectDirectoryFor(job, root);
   const projectConfig = await stat(path.join(project, 'project.godot')).catch(() => null);
   if (!projectConfig?.isFile()) throw new Error('3D game pipeline requires project.godot');
-  const source = findBlenderSource(project);
+  const source = await findBlenderSource(project);
   const sourceInContainer = '/work/' + path.posix.join(projectPath, source.relative);
   const exportExpression = "import bpy; bpy.ops.export_scene.gltf(filepath='/out/generated-assets.glb', export_format='GLB')";
   const blenderArgs = source.kind === 'blend'
