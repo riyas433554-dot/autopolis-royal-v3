@@ -153,7 +153,7 @@ export function getCompanyProductionWorkflow(task = {}) {
 
   if (key === 'game' && profile === '3d-game') {
     workflow.requiredActions = ['game_3d_pipeline'];
-    workflow.phases.splice(2, 0, 'Create a Blender scene at game/blender/scene.blend or game/blender/create_assets.py (assets/ equivalents accepted). The composite worker exports generated-assets.glb into game/assets/generated-assets.glb, then imports, tests, pack-validates and packages the runnable Godot preview in the same job.');
+    workflow.phases.splice(2, 0, 'Create a Blender scene at game/blender/scene.blend or game/blender/create_assets.py (assets/ equivalents accepted). Reference res://assets/generated-assets.glb from the Godot main scene (instantiate it or explain why not), and include camera/light plus a playable core loop. The composite worker exports generated-assets.glb into game/assets/generated-assets.glb, then imports, tests, pack-validates and packages the runnable Godot preview in the same job.');
   }
   if (key === 'video' && profile === 'social-ad-creative') {
     workflow.business = 'Social & Ads Agency';
