@@ -47,12 +47,12 @@ export const COMPANY_PRODUCTION_PRESETS = Object.freeze([
   {
     id: 'game-2d', label: 'Game · 2D playable game', company_id: 12, deliverable_type: 'game',
     title: 'Build a playable 2D game release candidate',
-    description: 'Build a complete 2D Godot game in game/: project.godot, launch scene, core loop, controls, restart/exit, README and asset credits. Submit game_2d_pipeline with project_path=game for one-job import, headless test and Linux export using pinned Godot 4.4.1 templates. Deliver tested source, playable Linux build, screenshots and release checklist. No publish/sale claim without platform evidence.',
+    description: 'Build a complete 2D Godot game in game/: project.godot, launch scene, core loop, controls, restart/exit, README and asset credits. Submit game_2d_pipeline with project_path=game for one-job import, headless test, PCK validation and runnable Linux preview bundle with the Godot 4.4.1 runtime plus project source. Deliver tested source, preview bundle, screenshots and release checklist; standalone store export is a separate release step. No publish/sale claim without platform evidence.',
   },
   {
     id: 'game-3d', label: 'Game · 3D playable game', company_id: 17, deliverable_type: 'game',
     title: 'Build a playable 3D game release candidate',
-    description: 'Build a 3D Godot game in game/ plus a Blender scene at game/blender/scene.blend or game/blender/create_assets.py (assets/ equivalents accepted). Submit game_3d_pipeline with project_path=game: Blender exports generated-assets.glb into game/assets/, then the same job imports, headless-tests and exports a Linux build with pinned Godot 4.4.1 templates. Deliver tested source, GLB and playable Linux build. No publish/sale claim without platform evidence.',
+    description: 'Build a 3D Godot game in game/ plus a Blender scene at game/blender/scene.blend or game/blender/create_assets.py (assets/ equivalents accepted). Submit game_3d_pipeline with project_path=game: Blender exports generated-assets.glb into game/assets/, then the same job imports, headless-tests, validates a PCK and packages a runnable Linux preview bundle with Godot runtime plus project source. Deliver tested source, GLB and preview bundle; standalone store export is a separate release step. No publish/sale claim without platform evidence.',
   },
   {
     id: 'vfx-cgi-edit-sfx', label: 'Studio · VFX / CGI / Editing / SFX', company_id: 7, deliverable_type: 'video',
