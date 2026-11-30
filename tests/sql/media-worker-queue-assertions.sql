@@ -41,9 +41,14 @@ begin
   if v_job is null or jsonb_array_length(v_job->'project_files') <> 1 then
     raise exception 'Worker lease did not return the private input bundle';
   end if;
-  select public.complete_media_tool_job(v_id,v_lease,'succeeded','{"ok":true}'::jsonb,'[]'::jsonb,
+  select public.complete_media_tool_job(v_id,v_lease,'succeeded','{"ok":true}'::jsonb,
+    jsonb_build_array(jsonb_build_object('object_path','media-tool-jobs/'||v_id::text||'/final/master.mp4','storage_class','archive',
+      'retention_class','final','sha256',repeat('a',64),'size_bytes',10,'mime_type','video/mp4',
+      'archive_receipt',jsonb_build_object('verified',true,'uri','https://archive.example.test/master.mp4',
+        'source_sha256',repeat('a',64),'archive_sha256',repeat('a',64),'source_size_bytes',10,'archive_size_bytes',10,'verified_at',now()))),
     '{"sandbox_network":"disabled"}'::jsonb,null) into v_done;
   if not v_done then raise exception 'Lease-owned completion was rejected'; end if;
+  if (select count(*) from autopolis_private.media_archive_receipts where job_id=v_id and company_id=1 and sha256=repeat('a',64) and size_bytes=10)<>1 then raise exception 'Verified archive receipt was not persisted'; end if;
   select public.get_media_tool_job_for_company(v_id,v_task,1) into v_company;
   if v_company->>'status' <> 'succeeded' then raise exception 'Company job status not visible to owning task'; end if;
   if (select project_files from autopolis_private.media_tool_jobs where id=v_id)<>'[]'::jsonb then raise exception 'Completed job retained private project source'; end if;
