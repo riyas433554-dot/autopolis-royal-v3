@@ -338,7 +338,7 @@ test('render idempotency key changes when production profile changes', async () 
     return { ok: true, status: 200, json: async () => ({ job_id: 'profile-job-' + keys.length, provider: 'test' }) };
   };
   const task = { id: 42, title: 'A video', description: 'A short video', deliverable_type: 'video' };
-  const result = '### Voiceover Script\\nA spoken line.';
+  const result = '### Voiceover Script\nA spoken line.';
   await dispatchVideoRender({ task, result, profile: 'documentary', env: { VIDEO_RENDERER_URL: 'https://renderer.example.test', VIDEO_RENDERER_TOKEN: 'token' }, fetchImpl });
   await dispatchVideoRender({ task, result, profile: 'agent-vlog', env: { VIDEO_RENDERER_URL: 'https://renderer.example.test', VIDEO_RENDERER_TOKEN: 'token' }, fetchImpl });
   assert.notEqual(keys[0], keys[1]);
