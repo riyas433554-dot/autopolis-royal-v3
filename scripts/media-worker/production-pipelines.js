@@ -293,7 +293,7 @@ export async function writeProceduralSfx(outputDirectory, durationSeconds = 0.8,
 export async function runVfxPipeline({ job, root, out, docker }) {
   if (typeof docker !== 'function') throw new TypeError('A sandbox docker adapter is required');
   const { project, projectPath } = projectDirectoryFor(job, root);
-  const source = findBlenderSource(project);
+  const source = await findBlenderSource(project);
   const sourceInContainer = '/work/' + path.posix.join(projectPath, source.relative);
   const framesDirectory = path.join(out, 'frames');
   await mkdir(framesDirectory, { recursive: true });
