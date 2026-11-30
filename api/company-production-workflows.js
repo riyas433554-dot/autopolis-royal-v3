@@ -132,6 +132,7 @@ export function getCompanyProductionWorkflow(task = {}) {
   const base = WORKFLOWS[key];
   const companyNames = {
     3: 'Documentary & Archive Studio',
+    7: 'VFX & Editing Studio',
     4: 'Royal Film & Movie Studio',
     5: 'Autopolis Cartoon Studio',
     6: 'Video & Content Studio 1',
