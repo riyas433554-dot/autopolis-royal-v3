@@ -155,7 +155,7 @@ try {
     job: { action: 'game_2d_pipeline', project_path: 'game2d' },
     root: work, out: out2d, docker: sandboxDocker,
   });
-  await requireArtifact(path.join(out2d, 'autopolis-godot-runtime.tar.gz'), '2D runtime');
+  await requireArtifact(path.join(out2d, 'autopolis-godot-runtime.tar.xz'), '2D runtime');
   await requireArtifact(path.join(out2d, 'autopolis-game-project.tar.gz'), '2D project');
   await requireArtifact(path.join(out2d, 'game-build-receipt.json'), '2D receipt');
 
@@ -168,7 +168,7 @@ try {
     root: work, out: out3d, docker: sandboxDocker,
   });
   await requireArtifact(path.join(game3d, 'assets', 'generated-assets.glb'), 'Blender GLB');
-  await requireArtifact(path.join(out3d, 'autopolis-godot-runtime.tar.gz'), '3D runtime');
+  await requireArtifact(path.join(out3d, 'autopolis-godot-runtime.tar.xz'), '3D runtime');
   await requireArtifact(path.join(out3d, 'autopolis-game-project.tar.gz'), '3D project');
   await requireArtifact(path.join(out3d, 'game-build-receipt.json'), '3D receipt');
 
