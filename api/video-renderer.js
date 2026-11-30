@@ -250,7 +250,6 @@ export async function dispatchVideoRender({
     method: 'POST',
     headers,
     body: JSON.stringify(payload),
-    signal: AbortSignal.timeout(30000),
   };
   const retryableStatuses = new Set([500, 502, 503, 504]);
   const retryDelays = [1500, 5000];
@@ -258,7 +257,7 @@ export async function dispatchVideoRender({
   for (let attempt = 0; attempt < 3; attempt += 1) {
     let response;
     try {
-      response = await fetchImpl(endpoint.toString(), request);
+      response = await fetchImpl(endpoint.toString(), { ...request, signal: AbortSignal.timeout(30000) });
     } catch (error) {
       if (attempt < 2) {
         await sleepImpl(retryDelays[attempt]);
