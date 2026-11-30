@@ -371,9 +371,8 @@ create or replace function public.prune_media_tool_job_history(p_retention_days 
 returns integer language plpgsql security definer set search_path=pg_catalog,autopolis_private as $expire$
 declare v_deleted integer;
 begin
- update autopolis_private.media_tool_jobs set project_files='[]'::jsonb,input_paths='{}'::text[],artifacts='[]'::jsonb
- where status in ('succeeded','failed') and updated_at<now()-make_interval(days=>greatest(7,least(coalesce(p_retention_days,14),30)))
- and (project_files<>'[]'::jsonb or input_paths<>'{}'::text[] or artifacts<>'[]'::jsonb);
+ update autopolis_private.media_tool_jobs set project_files='[]'::jsonb,input_paths='{}'::text[]
+ where status in ('succeeded','failed') and (project_files<>'[]'::jsonb or input_paths<>'{}'::text[]);
  delete from autopolis_private.media_tool_jobs
  where status in ('succeeded','failed') and artifacts='[]'::jsonb
  and updated_at<now()-make_interval(days=>greatest(7,least(coalesce(p_retention_days,14),30)));
