@@ -238,3 +238,17 @@ test('3D game composite action bundles the Godot project and Blender source into
   assert.deepEqual(buildProjectFileBundle(files, validated).map(file => file.path), files.map(file => file.path));
   assert.throws(() => buildProjectFileBundle([], validated), /requires private project source files/);
 });
+
+test('VFX pipeline accepts only company task source bundles and maps to VFX capability', () => {
+  const validated = validateMediaToolRequest({
+    action: 'vfx_pipeline',
+    request: 'Render Blender scene, composite a 3-second review cut and mux placeholder SFX',
+    project_path: 'vfx',
+  });
+  assert.equal(validated.feature, 'vfx');
+  const bundle = buildProjectFileBundle([
+    { path: 'vfx/blender/create_scene.py', content: 'import bpy' },
+  ], validated);
+  assert.deepEqual(bundle.map(file => file.path), ['vfx/blender/create_scene.py']);
+  assert.throws(() => buildProjectFileBundle([], validated), /requires private project source files/);
+});
