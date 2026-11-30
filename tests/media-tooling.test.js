@@ -228,7 +228,6 @@ test('3D game composite action bundles the Godot project and Blender source into
     action: 'game_3d_pipeline',
     request: 'Render Blender assets, import into Godot, run headless tests and export a Linux build',
     project_path: 'game',
-    input_paths: ['game/assets/create_assets.py'],
   });
   assert.equal(validated.feature, 'godot');
   const files = [
