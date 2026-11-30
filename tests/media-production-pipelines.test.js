@@ -23,7 +23,7 @@ test('adds a Linux/X11 preset without deleting existing presets and is idempoten
   }
 });
 
-test('3D pipeline exports Blender GLB into the Godot project, tests and produces a build', async () => {
+test('3D pipeline exports Blender GLB into the Godot project, tests and packages a runnable preview', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'autopolis-game-pipeline-'));
   const work = path.join(root, 'work');
   const out = path.join(root, 'out');
