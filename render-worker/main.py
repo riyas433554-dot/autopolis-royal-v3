@@ -739,11 +739,19 @@ def _render_with_agnes_video(script: str, title: str, deliverable_type: str, tem
     return source
 
 
+def _create_hf_client(space: str, token: str | None):
+    """Create a Gradio client using the supported HF token parameter."""
+    kwargs = {"verbose": False}
+    if token:
+        kwargs["hf_token"] = token
+    return Client(space, **kwargs)
+
+
 def _render_with_hf_zerogpu(script: str, title: str, deliverable_type: str, temp: str) -> str:
     """Generate short visual clips through a public Hugging Face ZeroGPU Gradio Space."""
     space = os.getenv("HF_ZEROGPU_SPACE", "alexcheng0072/wan27-free-video-generator").strip()
     token = os.getenv("HF_TOKEN", "").strip() or None
-    client = Client(space, token=token, verbose=False)
+    client = _create_hf_client(space, token)
     prompts = _scene_prompts(script, limit=int(os.getenv("HF_ZEROGPU_SCENE_WORDS", "42")))
     if not prompts:
         raise RuntimeError("No script scenes available for ZeroGPU video generation")
@@ -760,7 +768,11 @@ def _render_with_hf_zerogpu(script: str, title: str, deliverable_type: str, temp
             f"Show this scene: {scene}. Natural motion, coherent subject, "
             "professional camera movement, no text, no subtitles, no logos."
         )
-        result = client.predict(None, visual_prompt, ratio, duration, api_name="/generate_video")
+        logger.info("ZeroGPU scene request started scene=%d/%d duration=%s ratio=%s",
+                    index + 1, len(prompts), duration, ratio)
+        job = client.submit(None, visual_prompt, ratio, duration, api_name="/generate_video")
+        result = job.result(timeout=int(os.getenv("HF_ZEROGPU_TIMEOUT_SECONDS", "900")))
+        logger.info("ZeroGPU scene request completed scene=%d/%d", index + 1, len(prompts))
         remote_path = result[0] if isinstance(result, (tuple, list)) else result
         if not remote_path:
             raise RuntimeError(f"ZeroGPU returned no video for scene {index + 1}")
