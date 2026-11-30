@@ -189,3 +189,8 @@ export function buildCompanyProductionWorkflowPrompt(task = {}) {
   ];
   return lines.join('\n');
 }
+
+export function shouldDispatchVideoRenderer(task = {}) {
+  const type = String(task.deliverable_type || '').toLowerCase();
+  return Number(task.company_id) !== 7 && ['video', 'reel', 'anime', 'movie'].includes(type);
+}
