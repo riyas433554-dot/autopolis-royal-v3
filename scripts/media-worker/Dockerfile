@@ -1,7 +1,7 @@
 FROM ubuntu:24.04
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    blender ffmpeg python3 ca-certificates curl unzip xz-utils libegl1 libgl1 libxkbcommon0 \
+    blender ffmpeg python3 python3-numpy ca-certificates curl unzip xz-utils libegl1 libgl1 libxkbcommon0 \
     libxrender1 libxi6 libxfixes3 libxext6 libx11-6 libsm6 libice6 libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 RUN mkdir -p /opt/godot && curl --fail --location --retry 3 \
@@ -11,4 +11,5 @@ RUN mkdir -p /opt/godot && curl --fail --location --retry 3 \
     && ln -s /opt/godot/Godot_v4.4.1-stable_linux.x86_64 /usr/local/bin/godot
 RUN mkdir -p /work /out
 ENV HOME=/tmp
+ENV PYTHONPATH=/usr/lib/python3/dist-packages
 WORKDIR /work
