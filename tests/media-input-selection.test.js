@@ -40,3 +40,10 @@ test('Blender selects the exact requested scene when multiple scene files are at
   const script=path.join(root,'scenes','other.py');
   assert.equal(selectMediaInput([script,blend],['scenes/shot.blend'],root,''),blend);
 });
+
+test('Exact input resolves under the declared project directory without selecting sibling assets', () => {
+  const root='/tmp/autopolis-job';
+  const selected=path.join(root,'project','assets','selected.wav');
+  const unrelated=path.join(root,'project','assets','sibling.wav');
+  assert.equal(selectMediaInput([unrelated,selected],['assets/selected.wav'],root,'project'),selected);
+});
