@@ -40,7 +40,8 @@ test('video company routes requested formats to a production profile and render 
     deliverable_type: 'reel',
   });
   assert.equal(workflow.profile, 'anime-short-vertical');
-  assert.ok(workflow.requiredActions.includes('ffmpeg_probe'));
+  assert.equal(workflow.renderPipeline, 'video-renderer');
+  assert.ok(!workflow.requiredActions.includes('ffmpeg_probe'));
   assert.ok(workflow.qualityGates.some(item => /aspect|9:16|vertical/i.test(item)));
 });
 
