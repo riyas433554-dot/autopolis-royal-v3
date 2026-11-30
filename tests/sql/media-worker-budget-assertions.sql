@@ -1,6 +1,6 @@
 -- Disposable PostgreSQL assertions for queue and private-storage budgets.
 do $$
-declare tasks integer[]:='{}'::integer[];t integer;j jsonb;jid uuid;asset jsonb;aid uuid;pending_id uuid;expired integer;i integer;n integer;failed boolean;started timestamptz:=now();
+declare tasks integer[]:='{}'::integer[];t integer;j jsonb;jid uuid;asset jsonb;aid uuid;pending_id uuid;expired integer;i integer;n integer;failed boolean;started timestamptz:=now();old_id uuid;recent_id uuid;pruned integer;
 begin
  update public.agent_lifecycle_profiles set lifecycle_status='company',company_id=agent_id where agent_id between 1 and 8;
  update public.company_members set is_active=true where agent_id between 1 and 8;
@@ -42,5 +42,12 @@ begin
  if (select artifacts from autopolis_private.media_tool_jobs where id=jid)<>'[]'::jsonb then raise exception 'Expired artifact refs remain';end if;
  if not ((select result from autopolis_private.media_tool_jobs where id=jid)->>'artifact_expired'='true') then raise exception 'Expiration marker missing';end if;
  if exists(select 1 from autopolis_private.media_tool_task_assets where id in (aid,pending_id)) then raise exception 'Expired input metadata remains';end if;
- raise notice 'MEDIA_TOOL_BUDGET_SQL_PASS queue=20 company=3 input=400MB retention=48h';
+ select id into old_id from autopolis_private.media_tool_jobs where created_at>=started order by id limit 1;
+ select id into recent_id from autopolis_private.media_tool_jobs where created_at>=started order by id offset 1 limit 1;
+ update autopolis_private.media_tool_jobs set updated_at=now()-interval '15 days',project_files='[{"path":"old.txt","content":"private"}]'::jsonb,input_paths=array['assets/old'] where id=old_id;
+ update autopolis_private.media_tool_jobs set updated_at=now(),project_files='[{"path":"recent.txt","content":"private"}]'::jsonb,input_paths=array['assets/recent'] where id=recent_id;
+ select public.prune_media_tool_job_history(14) into pruned;
+ if pruned<1 or exists(select 1 from autopolis_private.media_tool_jobs where id=old_id) then raise exception '14-day completed job history pruning failed';end if;
+ if (select project_files from autopolis_private.media_tool_jobs where id=recent_id)<>'[]'::jsonb or (select input_paths from autopolis_private.media_tool_jobs where id=recent_id)<>'{}'::text[] then raise exception 'Recent completed job retained private source bundle';end if;
+ raise notice 'MEDIA_TOOL_BUDGET_SQL_PASS queue=20 company=3 input=400MB output=200MB retention=48h history=14d';
 end $$;

@@ -222,6 +222,7 @@ begin
   if p_status not in ('succeeded','failed') then raise exception 'Invalid terminal media job status'; end if;
   update autopolis_private.media_tool_jobs set status=p_status,result=coalesce(p_result,'{}'::jsonb),
     artifacts=coalesce(p_artifacts,'[]'::jsonb),receipt=p_receipt,error=left(p_error,1000),
+    project_files='[]'::jsonb,input_paths='{}'::text[],
     lease_token=null,lease_expires_at=null,updated_at=now()
   where id=p_job_id and status='running' and lease_token=p_lease_token;
   get diagnostics v_count=row_count;
@@ -260,6 +261,21 @@ begin
  get diagnostics v_assets=row_count;
  return jsonb_build_object('jobs_expired',v_jobs,'inputs_expired',v_assets);
 end $expire$;
+
+create or replace function public.prune_media_tool_job_history(p_retention_days integer default 14)
+returns integer language plpgsql security definer set search_path=pg_catalog,autopolis_private as $expire$
+declare v_deleted integer;
+begin
+ update autopolis_private.media_tool_jobs set project_files='[]'::jsonb,input_paths='{}'::text[]
+ where status in ('succeeded','failed') and (project_files<>'[]'::jsonb or input_paths<>'{}'::text[]);
+ delete from autopolis_private.media_tool_jobs
+ where status in ('succeeded','failed') and artifacts='[]'::jsonb
+ and updated_at<now()-make_interval(days=>greatest(7,least(coalesce(p_retention_days,14),30)));
+ get diagnostics v_deleted=row_count;
+ return v_deleted;
+end $expire$;
+revoke all on function public.prune_media_tool_job_history(integer) from public,anon,authenticated;
+grant execute on function public.prune_media_tool_job_history(integer) to service_role;
 revoke all on function public.list_expired_media_tool_storage(integer) from public,anon,authenticated;
 revoke all on function public.mark_expired_media_tool_storage(uuid[],uuid[]) from public,anon,authenticated;
 grant execute on function public.list_expired_media_tool_storage(integer) to service_role;

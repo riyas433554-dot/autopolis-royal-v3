@@ -46,6 +46,8 @@ begin
   if not v_done then raise exception 'Lease-owned completion was rejected'; end if;
   select public.get_media_tool_job_for_company(v_id,v_task,1) into v_company;
   if v_company->>'status' <> 'succeeded' then raise exception 'Company job status not visible to owning task'; end if;
+  if (select project_files from autopolis_private.media_tool_jobs where id=v_id)<>'[]'::jsonb then raise exception 'Completed job retained private project source'; end if;
+  if (select input_paths from autopolis_private.media_tool_jobs where id=v_id)<>'{}'::text[] then raise exception 'Completed job retained private input paths'; end if;
   if public.has_pending_media_tool_jobs() then raise exception 'Preflight should be empty after job completion'; end if;
   if public.get_media_tool_job_for_company(v_id,v_task,2) is not null then
     raise exception 'Job status leaked to another company';

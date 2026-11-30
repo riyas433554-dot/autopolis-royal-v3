@@ -7,4 +7,5 @@
 - Outputs: 10 artifacts and 10 MB total/job.
 - Private input/output objects expire after 48 hours; cleanup runs before every scheduled preflight and fails closed.
 - Expired output paths are cleared while task result/receipt history is retained with an explicit expiry marker.
+- Completed source bundles are cleared immediately, diagnostic logs are capped at 12 KB, and terminal job rows are pruned after 14 days.
 - Tracked output storage is hard-capped at 200 MB (includes 48-hour completed outputs plus 10 MB reservations for queued/running jobs); input reservations are capped at 400 MB. Combined media reservation is 600 MB, leaving about 400 MB for other project buckets under the 1 GB Free storage quota. The project-wide total can still exceed quota if other buckets already use that headroom.

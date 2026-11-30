@@ -10,7 +10,7 @@ import { runGame2dPipeline, runGame3dPipeline, runVfxPipeline, writeProceduralSf
 const API = String(process.env.MEDIA_WORKER_API || '').replace(/\/$/, '');
 const TOKEN = String(process.env.MEDIA_TOOL_WORKER_TOKEN || '');
 const IMAGE = String(process.env.MEDIA_SANDBOX_IMAGE || 'autopolis-media-sandbox:local');
-const MAX_LOG = 60000, MAX_OUTPUT_FILES = 10, MAX_OUTPUT_BYTES = 10 * 1024 * 1024;
+const MAX_LOG = 12000, MAX_OUTPUT_FILES = 10, MAX_OUTPUT_BYTES = 10 * 1024 * 1024;
 
 function validateStorageUrl(value, expectedPathPrefix) {
   let parsed;

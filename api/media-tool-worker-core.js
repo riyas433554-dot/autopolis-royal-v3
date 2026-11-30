@@ -39,7 +39,6 @@ export function createMediaToolWorkerHandler({ supabaseClient, env = process.env
         const { data: expired, error: listError } = await supabaseClient.rpc('list_expired_media_tool_storage', { p_retention_hours: 48 });
         if (listError) throw listError;
         const entries = Array.isArray(expired) ? expired : [];
-        if (!entries.length) return res.status(200).json({ ok: true, deleted_objects: 0, expired_jobs: 0, expired_inputs: 0 });
         const grouped = new Map(), jobIds = new Set(), assetIds = new Set();
         for (const entry of entries) {
           const bucket=String(entry?.bucket||''),objectPath=String(entry?.object_path||'');
@@ -49,8 +48,10 @@ export function createMediaToolWorkerHandler({ supabaseClient, env = process.env
           if(entry.job_id&&validJobId(entry.job_id))jobIds.add(String(entry.job_id));if(entry.asset_id&&validJobId(entry.asset_id))assetIds.add(String(entry.asset_id));
         }
         for(const [bucket,paths] of grouped){const {error:removeError}=await supabaseClient.storage.from(bucket).remove([...paths]);if(removeError)throw removeError;}
-        const {data:marked,error:markError}=await supabaseClient.rpc('mark_expired_media_tool_storage',{p_job_ids:[...jobIds],p_asset_ids:[...assetIds]});if(markError)throw markError;
-        return res.status(200).json({ok:true,deleted_objects:entries.length,expired_jobs:jobIds.size,expired_inputs:assetIds.size,marked});
+        let marked=null;
+        if(entries.length){const {data,error:markError}=await supabaseClient.rpc('mark_expired_media_tool_storage',{p_job_ids:[...jobIds],p_asset_ids:[...assetIds]});if(markError)throw markError;marked=data;}
+        const {data:pruned,error:pruneError}=await supabaseClient.rpc('prune_media_tool_job_history',{p_retention_days:14});if(pruneError)throw pruneError;
+        return res.status(200).json({ok:true,deleted_objects:entries.length,expired_jobs:jobIds.size,expired_inputs:assetIds.size,marked,pruned_jobs:Number(pruned||0)});
       }
       if (action === 'has_work') {
         const { data, error } = await supabaseClient.rpc('has_pending_media_tool_jobs');

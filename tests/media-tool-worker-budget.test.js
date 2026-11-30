@@ -28,9 +28,17 @@ test('cleanup removes allowlisted expired objects before marking references',asy
  const res=response();await handler(request({action:'cleanup'}),res);assert.equal(res.statusCode,200);assert.equal(res.body.deleted_objects,2);
  assert.deepEqual(removed.map(x=>x.bucket).sort(),['autopolis-media-tool-artifacts','autopolis-media-tool-inputs']);
  assert.equal(calls[1].name,'mark_expired_media_tool_storage');assert.deepEqual(calls[1].args.p_job_ids,[jobId]);assert.deepEqual(calls[1].args.p_asset_ids,[assetId]);
+  assert.equal(calls[2].name,'prune_media_tool_job_history');assert.equal(calls[2].args.p_retention_days,14);
 });
 test('cleanup refuses expired objects outside private bucket paths',async()=>{
  const client={rpc:async()=>({data:[{bucket:'autopolis-media-tool-artifacts',object_path:'public/other.png',job_id:null,asset_id:null}],error:null}),storage:{from:()=>({remove:async()=>({data:[],error:null})})}};
  const handler=createMediaToolWorkerHandler({supabaseClient:client,env:{MEDIA_TOOL_WORKER_TOKEN:'worker-secret'}});
  const res=response();await handler(request({action:'cleanup'}),res);assert.equal(res.statusCode,500);
+});
+
+test('cleanup prunes history when no storage objects are expired',async()=>{
+ const calls=[];const client={rpc:async(name)=>{calls.push(name);if(name==='list_expired_media_tool_storage')return {data:[],error:null};if(name==='prune_media_tool_job_history')return {data:3,error:null};return {data:null,error:null};}};
+ const handler=createMediaToolWorkerHandler({supabaseClient:client,env:{MEDIA_TOOL_WORKER_TOKEN:'worker-secret'}});
+ const res=response();await handler(request({action:'cleanup'}),res);assert.equal(res.statusCode,200);assert.equal(res.body.pruned_jobs,3);
+ assert.deepEqual(calls,['list_expired_media_tool_storage','prune_media_tool_job_history']);
 });
