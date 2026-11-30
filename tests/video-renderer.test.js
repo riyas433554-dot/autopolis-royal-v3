@@ -356,3 +356,26 @@ test('retries transient renderer gateway failure with the same idempotency key',
   assert.equal(requests[0],requests[1]);
   assert.deepEqual(delays,[1500]);
 });
+
+test('render idempotency key changes when title or profile changes', async () => {
+  const keys=[];
+  for (const variant of [
+    {title:'Original title',profile:'cinematic'},
+    {title:'Updated title',profile:'cinematic'},
+    {title:'Original title',profile:'gaming'},
+  ]) {
+    await dispatchVideoRender({
+      task:{id:109,title:variant.title,deliverable_type:'video'},
+      result:'Same script',
+      profile:variant.profile,
+      env:{VIDEO_RENDERER_URL:'https://renderer.example',VIDEO_RENDERER_TOKEN:'secret'},
+      sleepImpl:async()=>{},
+      fetchImpl:async (_url,options)=>{
+        keys.push(options.headers['idempotency-key']);
+        return new Response(JSON.stringify({job_id:'job-'+keys.length,status:'queued'}),{status:202});
+      },
+    });
+  }
+  assert.notEqual(keys[0],keys[1]);
+  assert.notEqual(keys[0],keys[2]);
+});
