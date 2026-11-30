@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, readdir, readFile, writeFile, stat } from 'node:fs/prom
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { resolveMediaInputPath } from './input-path.js';
+import { resolveMediaInputPath, resolveBlenderScenePath } from './input-path.js';
 
 const API = String(process.env.MEDIA_WORKER_API || '').replace(/\/$/, '');
 const TOKEN = String(process.env.MEDIA_TOOL_WORKER_TOKEN || '');
