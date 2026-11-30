@@ -11,14 +11,14 @@ function has(text, pattern) {
 
 function videoProfile(text, companyId) {
   if (has(text, /anime|manga/)) {
-    return has(text, /vertical|9\\s*:\\s*16|reel|short|shorts/) ? 'anime-short-vertical' : 'anime-episode';
+    return has(text, /vertical|9\s*:\s*16|reel|short|shorts/) ? 'anime-short-vertical' : 'anime-episode';
   }
   if (has(text, /agent vlog|agent-vlog|avatar vlog|virtual host/)) return 'agent-vlog';
   if (has(text, /casual|daily|lifestyle|behind[- ]the[- ]scenes/)) return 'casual-video';
   if (has(text, /3d educational|3d math|3d lesson|three[- ]dimensional lesson/)) return 'educational-3d';
   if (has(text, /2d educational|2d math|2d lesson|flat explainer/)) return 'educational-2d';
   if (has(text, /cartoon|2d motion|motion graphics|explainer animation/)) return '2d-motion';
-  if (has(text, /vertical|9\\s*:\\s*16|reel|short|shorts|tiktok/)) return 'short-form-vertical';
+  if (has(text, /vertical|9\s*:\s*16|reel|short|shorts|tiktok/)) return 'short-form-vertical';
   if (has(text, /cinematic|movie|film|trailer/)) return 'cinematic';
   if (has(text, /documentary|archive/)) return 'documentary';
   if (has(text, /educational|math|lesson|tutorial/)) return 'educational';
