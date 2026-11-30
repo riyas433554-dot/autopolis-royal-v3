@@ -10,6 +10,11 @@ export const COMPANY_PRODUCTION_PRESETS = Object.freeze([
     description: 'Create a long-form video with outline, complete script, scene/shot plan, narration coverage, captions, thumbnail and source/rights notes. Render through the configured pipeline; verify actual MP4 metadata and QC receipt before calling the video complete.',
   },
   {
+    id: 'video-documentary', label: 'Video · Documentary / Archive', company_id: 3, deliverable_type: 'video',
+    title: 'Produce a documentary or archive episode',
+    description: 'Create a documentary episode with research outline, source-checked script, archival/source rights log, interview/voiceover plan, shot list, captions, thumbnail and rendered review video. Keep factual claims tied to cited sources and label licensed/public-domain archive assets. Verify actual render metadata and QC before calling it complete.',
+  },
+  {
     id: 'video-cinematic', label: 'Video · Cinematic / Movie scene', company_id: 4, deliverable_type: 'movie',
     title: 'Produce a cinematic movie-style scene',
     description: 'Create a cinematic scene package: treatment, screenplay/shot list, camera and lighting plan, original or licensed assets, narration/dialogue plan and rendered scene. Label template-based fallback honestly; require a terminal render/QC receipt and real artifact metadata.',
