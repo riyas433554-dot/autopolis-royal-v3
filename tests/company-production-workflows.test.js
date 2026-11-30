@@ -50,9 +50,9 @@ test('VFX/editing company gets a Blender-to-composite-to-QC workflow', () => {
     description: 'Render a CGI shot, composite, add SFX, and deliver the edit.',
     deliverable_type: 'video',
   });
-  assert.deepEqual(workflow.requiredActions, [
-    'blender_validate', 'cgi_render', 'vfx_composite', 'sfx_generate', 'ffmpeg_probe',
-  ]);
+  assert.equal(workflow.business, 'VFX & Editing Studio');
+  assert.deepEqual(workflow.requiredActions, ['vfx_pipeline']);
+  assert.ok(workflow.qualityGates.some(item => /placeholder SFX|review preview/i.test(item)));
 });
 
 test('Vyom Construction gets a planning and evidence workflow, not an unverified build claim', () => {
