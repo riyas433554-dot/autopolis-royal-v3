@@ -4,7 +4,7 @@ import path from 'node:path';
 const MAX_PRIVATE_ARTIFACT_BYTES = 50 * 1024 * 1024;
 
 function safeRelative(value) {
-  const normalized = String(value || '').replaceAll('\\\\', '/');
+  const normalized = String(value || '').replaceAll('\\', '/');
   const segments = normalized.split('/');
   if (!normalized || normalized.startsWith('/') || /^[a-zA-Z]:/.test(normalized) ||
       segments.some(segment => !segment || segment === '.' || segment === '..' || segment.startsWith('.'))) {
@@ -104,7 +104,8 @@ export async function runGame3dPipeline({ job, root, out, docker }) {
   const exportPreset = await ensureLinuxExportPreset(project);
   const buildPath = path.join(out, 'autopolis-game.x86_64');
   const exported = await docker(job, root, out, [
-    'godot', '--headless', '--path', godotPath, '--export-release', exportPreset, '/out/autopolis-game.x86_64',
+    'bash', '-lc', 'mkdir -p "$HOME/.local/share/godot/export_templates/4.4.1.stable" && cp -a /usr/local/share/godot/export_templates/4.4.1.stable/. "$HOME/.local/share/godot/export_templates/4.4.1.stable/" && exec godot --headless --path "$1" --export-release "$2" "$3"',
+    'bash', godotPath, exportPreset, '/out/autopolis-game.x86_64',
   ], 900000);
   const buildInfo = await stat(buildPath).catch(() => null);
   if (!buildInfo?.isFile() || buildInfo.size <= 0) throw new Error('Godot export did not produce a playable Linux build');
