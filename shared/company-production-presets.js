@@ -52,7 +52,7 @@ export const COMPANY_PRODUCTION_PRESETS = Object.freeze([
   {
     id: 'game-3d', label: 'Game · 3D playable game', company_id: 17, deliverable_type: 'game',
     title: 'Build a playable 3D game release candidate',
-    description: 'Build a 3D Godot game in game/ plus a Blender scene at game/blender/scene.blend or game/blender/create_assets.py (assets/ equivalents accepted). Submit game_3d_pipeline with project_path=game: Blender exports generated-assets.glb into game/assets/, then the same job imports, headless-tests, validates a PCK and packages a runnable Linux preview bundle with Godot runtime plus project source. Deliver tested source, GLB and preview bundle; standalone store export is a separate release step. No publish/sale claim without platform evidence.',
+    description: 'Build a 3D Godot game in game/ plus a Blender scene at game/blender/scene.blend or game/blender/create_assets.py (assets/ equivalents accepted). Submit game_3d_pipeline with project_path=game: Blender exports generated-assets.glb into game/assets/; reference res://assets/generated-assets.glb from the Godot main scene. The same job imports, headless-tests, validates a PCK and packages a runnable Linux preview bundle with Godot runtime plus project source. Deliver tested source, GLB and preview bundle; standalone store export is a separate release step. No publish/sale claim without platform evidence.',
   },
   {
     id: 'vfx-cgi-edit-sfx', label: 'Studio · VFX / CGI / Editing / SFX', company_id: 7, deliverable_type: 'video',
