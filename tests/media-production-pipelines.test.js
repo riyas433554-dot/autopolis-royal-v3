@@ -38,7 +38,7 @@ test('3D pipeline exports Blender GLB into the Godot project, tests and produces
     const docker = async (_job, _root, outputDir, args) => {
       calls.push(args);
       if (args[0] === 'blender') await writeFile(path.join(outputDir, 'generated-assets.glb'), Buffer.from('GLB-test'));
-      if (args[0] === 'godot' && args.includes('--export-release')) {
+      if (args.includes('--export-release')) {
         await writeFile(path.join(outputDir, 'autopolis-game.x86_64'), Buffer.from('playable-build'));
       }
       return { stdout: 'ok', stderr: '' };
@@ -51,7 +51,7 @@ test('3D pipeline exports Blender GLB into the Godot project, tests and produces
     });
     assert.equal(result.status, 'succeeded');
     assert.equal(result.export_preset, 'Linux/X11');
-    assert.deepEqual(calls.map(args => args[0]), ['blender', 'godot', 'godot', 'godot']);
+    assert.deepEqual(calls.map(args => args[0]), ['blender', 'godot', 'godot', 'bash']);
     assert.ok(calls[3].includes('--export-release'));
     assert.equal((await readFile(path.join(project, 'assets', 'generated-assets.glb'))).toString(), 'GLB-test');
     assert.equal((await readFile(path.join(out, 'autopolis-game.x86_64'))).toString(), 'playable-build');
