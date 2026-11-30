@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { resolveMediaInputPath } from './input-path.js';
-import { runGame3dPipeline } from './production-pipelines.js';
+import { runGame3dPipeline, runVfxPipeline, writeProceduralSfx } from './production-pipelines.js';
 
 const API = String(process.env.MEDIA_WORKER_API || '').replace(/\/$/, '');
 const TOKEN = String(process.env.MEDIA_TOOL_WORKER_TOKEN || '');
@@ -96,6 +96,7 @@ function projectRoot(job,root) {
 async function execute(job,root,out) {
   const action=String(job.action||''),project=projectRoot(job,root);
   if(action==='game_3d_pipeline') return runGame3dPipeline({job,root,out,docker});
+  if(action==='vfx_pipeline') return runVfxPipeline({job,root,out,docker});
   if(action.startsWith('godot_')) {
     if(!(await stat(path.join(project,'project.godot'))).isFile()) throw new Error('Godot project.godot missing');
     const p='/work'+(job.project_path?'/'+safePath(job.project_path):'');
@@ -148,13 +149,8 @@ async function execute(job,root,out) {
     return {message:'FFmpeg transcode completed',logs:(result.stdout+result.stderr).slice(-MAX_LOG)};
   }
   if(action==='sfx_generate') {
-    const rate=44100,frames=Math.floor(rate*0.8),dataBytes=frames*2,buffer=Buffer.alloc(44+dataBytes);
-    buffer.write('RIFF',0);buffer.writeUInt32LE(36+dataBytes,4);buffer.write('WAVE',8);buffer.write('fmt ',12);
-    buffer.writeUInt32LE(16,16);buffer.writeUInt16LE(1,20);buffer.writeUInt16LE(1,22);buffer.writeUInt32LE(rate,24);
-    buffer.writeUInt32LE(rate*2,28);buffer.writeUInt16LE(2,32);buffer.writeUInt16LE(16,34);buffer.write('data',36);buffer.writeUInt32LE(dataBytes,40);
-    for(let i=0;i<frames;i++){const env=1-i/frames;buffer.writeInt16LE(Math.round(9000*env*Math.sin(2*Math.PI*660*i/rate)),44+i*2);}
-    await writeFile(path.join(out,'generated-sfx.wav'),buffer);
-    return {message:'Deterministic original SFX generated',logs:'0.8s mono 44.1kHz PCM WAV.'};
+    const artifact=await writeProceduralSfx(out,0.8,660);
+    return {message:'Deterministic procedural placeholder SFX generated',logs:'0.8s mono 44.1kHz PCM WAV; not AI-generated audio.',artifact};
   }
   throw new Error('Action is not supported by this sandbox worker: '+action);
 }
