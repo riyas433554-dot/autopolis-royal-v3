@@ -4,6 +4,8 @@ const ACTIONS = {
   godot_validate: 'godot',
   godot_test: 'godot',
   godot_export: 'godot',
+  game_3d_pipeline: 'godot',
+  vfx_pipeline: 'vfx',
   blender_validate: 'blender',
   blender_render: 'blender',
   blender_export: 'blender',
@@ -20,7 +22,7 @@ const MAX_PATHS = 30;
 const MAX_PROJECT_FILES = 20;
 const MAX_PROJECT_BYTES = 500000;
 const PROJECT_REQUIRED_ACTIONS = new Set([
-  'godot_validate', 'godot_test', 'godot_export',
+  'godot_validate', 'godot_test', 'godot_export', 'game_3d_pipeline',
   'blender_validate', 'blender_render', 'blender_export',
   'ffmpeg_probe', 'ffmpeg_transcode', 'vfx_composite', 'cgi_render',
 ]);
