@@ -33,3 +33,10 @@ test('FFmpeg rejects input paths that escape the task workspace', () => {
   const unrelated='/tmp/secret.mp4';
   assert.equal(selectMediaInput([unrelated],['../secret.mp4'],root,''),null);
 });
+
+test('Blender selects the exact requested scene when multiple scene files are attached', () => {
+  const root='/tmp/autopolis-job';
+  const blend=path.join(root,'scenes','shot.blend');
+  const script=path.join(root,'scenes','other.py');
+  assert.equal(selectMediaInput([script,blend],['scenes/shot.blend'],root,''),blend);
+});
