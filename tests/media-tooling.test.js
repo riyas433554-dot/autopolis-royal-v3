@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import {
   buildProjectFileBundle,
   dispatchMediaToolJob,
@@ -287,4 +288,9 @@ test('remote media workers must explicitly advertise composite production action
     env,
     fetchImpl,
   }), /does not explicitly advertise composite action/);
+});
+
+test('private worker migration exposes task assets to composite game and VFX pipelines', async () => {
+  const migration = await readFile(new URL('../supabase/migrations/20261129180000_github_media_worker_queue.sql', import.meta.url), 'utf8');
+  assert.match(migration, /j\.action in \('game_2d_pipeline','game_3d_pipeline','vfx_pipeline','cgi_render','vfx_composite'\)/);
 });
