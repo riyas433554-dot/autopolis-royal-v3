@@ -189,7 +189,7 @@ async function uploadArtifacts(job,out,onReceipt=()=>{},archiveMode=false) {
       if(!response.ok)throw new Error('R2 archive verification HEAD failed HTTP '+response.status);
       const remoteSize=Number(response.headers.get('content-length')),remoteSha=String(response.headers.get('x-amz-meta-sha256')||'').toLowerCase();
       const remoteEtag=String(response.headers.get('etag')||'').replace(/^\"|\"$/g,'').toLowerCase();
-      if(remoteSize!==size||remoteSha!==digest||remoteEtag!==integrity.hex)throw new Error('R2 archive verification mismatch: Content-MD5, ETag, size or SHA-256 differs);
+      if(remoteSize!==size||remoteSha!==digest||remoteEtag!==integrity.hex)throw new Error('R2 archive verification mismatch: Content-MD5, ETag, size or SHA-256 differs');
       const receipt={object_path:'media-tool-jobs/'+job.id+'/'+rel,path:rel,mime_type:mime(rel),size_bytes:size,sha256:digest,
         storage_class:'archive',retention_class:'final',
         archive_receipt:{verified:true,uri:signed.object_uri,source_sha256:digest,archive_sha256:remoteSha,
