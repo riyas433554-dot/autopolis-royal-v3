@@ -93,7 +93,7 @@ test('VFX pipeline renders a Blender scene, muxes procedural SFX and requires vi
       }), stderr: '' };
       return { stdout: 'ok', stderr: '' };
     };
-    const result = await runVfxPipeline({ job: { action: 'vfx_pipeline', project_path: 'vfx' }, root: work, out, docker });
+    const result = await runVfxPipeline({ job: { action: 'vfx_pipeline', project_path: 'vfx', request: 'whoosh transition SFX' }, root: work, out, docker });
     assert.equal(result.status, 'succeeded');
     assert.equal(result.preview_duration_seconds, 3);
     assert.equal(result.sfx.profile, 'whoosh');
