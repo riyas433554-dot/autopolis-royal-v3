@@ -38,3 +38,7 @@ test('non-expired artifacts are retained regardless of archive receipt', () => {
 test('unknown retention classes fail closed', () => {
   assert.equal(canDeleteArtifact({ retentionClass: 'unknown', retentionExpired: true, archiveReceipt: receipt }), false);
 });
+
+test('malformed non-string checksum fields fail closed without throwing', () => {
+  assert.equal(canDeleteArtifact({ retentionClass: 'final', retentionExpired: true, archiveReceipt: { ...receipt, source_sha256: 123 } }), false);
+});
