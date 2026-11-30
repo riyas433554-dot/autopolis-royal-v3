@@ -265,3 +265,26 @@ test('2D game composite action requires a private Godot project bundle', () => {
     { path: 'game/main.tscn', content: '[gd_scene]' },
   ], validated).map(file => file.path), ['game/project.godot', 'game/main.tscn']);
 });
+
+test('remote media workers must explicitly advertise composite production actions', async () => {
+  const env = { MEDIA_TOOL_WORKER_URL: 'https://worker.example.test', MEDIA_TOOL_WORKER_TOKEN: 'token' };
+  const fetchImpl = async () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({ features: ['godot'], supported_actions: ['godot_validate'] }),
+  });
+  const status = await getMediaToolchainStatus({ env, fetchImpl });
+  assert.ok(status.supported_actions.includes('godot_validate'));
+  assert.ok(!status.supported_actions.includes('game_2d_pipeline'));
+  await assert.rejects(() => dispatchMediaToolJob({
+    task: { id: 7, company_id: 12 },
+    profile: { lifecycle_status: 'company', company_id: 12 },
+    args: { action: 'game_2d_pipeline', request: 'Build game', project_path: 'game' },
+    projectFiles: [
+      { path: 'game/project.godot', content: 'config' },
+      { path: 'game/main.tscn', content: '[gd_scene]' },
+    ],
+    env,
+    fetchImpl,
+  }), /does not explicitly advertise composite action/);
+});
