@@ -25,7 +25,7 @@ const MAX_PROJECT_BYTES = 500000;
 const PROJECT_REQUIRED_ACTIONS = new Set([
   'godot_validate', 'godot_test', 'godot_export', 'game_2d_pipeline', 'game_3d_pipeline',
   'blender_validate', 'blender_render', 'blender_export',
-  'ffmpeg_probe', 'ffmpeg_transcode', 'vfx_composite', 'cgi_render',
+  'ffmpeg_probe', 'ffmpeg_transcode', 'vfx_composite', 'cgi_render', 'vfx_pipeline',
 ]);
 
 function requiredEnv(env) {
