@@ -41,7 +41,7 @@ export function isR2Configured(env = process.env) {
 
 export function createR2PresignedUrl({ method = 'PUT', key, env = process.env, now = new Date(), expiresSeconds = 900 } = {}) {
   const verb = String(method || '').toUpperCase();
-  if (!['PUT', 'HEAD'].includes(verb)) throw new Error('Archive presign method must be PUT or HEAD');
+  if (!['PUT', 'HEAD', 'GET'].includes(verb)) throw new Error('Archive presign method must be PUT, HEAD or GET');
   if (!Number.isSafeInteger(expiresSeconds) || expiresSeconds < 60 || expiresSeconds > 604800) {
     throw new Error('Archive presign expiry must be between 60 and 604800 seconds');
   }
