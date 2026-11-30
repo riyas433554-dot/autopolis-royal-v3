@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import supabase from './db-client.js';
 import { buildCompanyOutput } from './company-output.js';
+import { buildCompanyArtifactFallback } from './company-artifact-fallback.js';
 import { getLlmConfig, callChatCompletion, responseText } from './llm-runtime.js';
 import { executeAgentTool } from './agent-tools.js';
 import { dispatchVideoRender, isPrivateVideoTestTask } from './video-renderer.js';
@@ -346,6 +347,12 @@ export default async function handler(req, res) {
       }
       output = responseText(responsePayload);
       if (output) break;
+    }
+    if (!output && profile.lifecycle_status === 'company') {
+      const { data: fallbackFiles, error: fallbackFilesError } = await supabase.rpc(
+        'list_company_artifact_files_for_task', { p_task_id: taskId });
+      if (fallbackFilesError) throw fallbackFilesError;
+      output = buildCompanyArtifactFallback({ task, files: fallbackFiles || [] });
     }
     if (!output) throw new Error('Agent did not produce a final deliverable after tool execution');
     if (productionWorkflow?.requiredActions?.length) {
