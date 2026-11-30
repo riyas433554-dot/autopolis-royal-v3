@@ -96,6 +96,7 @@ test('VFX pipeline renders a Blender scene, muxes procedural SFX and requires vi
     const result = await runVfxPipeline({ job: { action: 'vfx_pipeline', project_path: 'vfx' }, root: work, out, docker });
     assert.equal(result.status, 'succeeded');
     assert.equal(result.preview_duration_seconds, 3);
+    assert.equal(result.sfx.profile, 'whoosh');
     assert.deepEqual(calls.map(args => args[0]), ['blender', 'ffmpeg', 'ffprobe']);
     assert.equal((await readFile(path.join(out, 'vfx-review.mp4'))).toString(), 'mp4');
     assert.ok((await stat(path.join(out, 'generated-sfx.wav'))).size > 44);
