@@ -1,0 +1,62 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, readFile, writeFile, stat, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { ensureLinuxExportPreset, runGame3dPipeline } from '../scripts/media-worker/production-pipelines.js';
+
+test('adds a Linux/X11 preset without deleting existing presets and is idempotent', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'autopolis-export-preset-'));
+  try {
+    const existing = '[preset.0]\\nname="Windows Desktop"\\nplatform="Windows Desktop"\\n';
+    await writeFile(path.join(root, 'export_presets.cfg'), existing);
+    assert.equal(await ensureLinuxExportPreset(root), 'Linux/X11');
+    const first = await readFile(path.join(root, 'export_presets.cfg'), 'utf8');
+    assert.match(first, /Windows Desktop/);
+    assert.match(first, /name="Linux\\/X11"/);
+    assert.match(first, /platform="Linux"/);
+    assert.equal(await ensureLinuxExportPreset(root), 'Linux/X11');
+    const second = await readFile(path.join(root, 'export_presets.cfg'), 'utf8');
+    assert.equal((second.match(/name="Linux\\/X11"/g) || []).length, 1);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('3D pipeline exports Blender GLB into the Godot project, tests and produces a build', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'autopolis-game-pipeline-'));
+  const work = path.join(root, 'work');
+  const out = path.join(root, 'out');
+  const project = path.join(work, 'game');
+  try {
+    await mkdir(path.join(project, 'assets'), { recursive: true });
+    await mkdir(out, { recursive: true });
+    await writeFile(path.join(project, 'project.godot'), 'config_version=5\\n');
+    await writeFile(path.join(project, 'assets', 'create_assets.py'), 'import bpy\\n');
+    await writeFile(path.join(project, 'main.tscn'), '[gd_scene]\\n');
+    const calls = [];
+    const docker = async (_job, _root, outputDir, args) => {
+      calls.push(args);
+      if (args[0] === 'blender') await writeFile(path.join(outputDir, 'generated-assets.glb'), Buffer.from('GLB-test'));
+      if (args[0] === 'godot' && args.includes('--export-release')) {
+        await writeFile(path.join(outputDir, 'autopolis-game.x86_64'), Buffer.from('playable-build'));
+      }
+      return { stdout: 'ok', stderr: '' };
+    };
+    const result = await runGame3dPipeline({
+      job: { action: 'game_3d_pipeline', project_path: 'game' },
+      root: work,
+      out,
+      docker,
+    });
+    assert.equal(result.status, 'succeeded');
+    assert.equal(result.export_preset, 'Linux/X11');
+    assert.deepEqual(calls.map(args => args[0]), ['blender', 'godot', 'godot', 'godot']);
+    assert.ok(calls[3].includes('--export-release'));
+    assert.equal((await readFile(path.join(project, 'assets', 'generated-assets.glb'))).toString(), 'GLB-test');
+    assert.equal((await readFile(path.join(out, 'autopolis-game.x86_64'))).toString(), 'playable-build');
+    assert.ok((await stat(path.join(out, 'autopolis-game.x86_64'))).size > 0);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
