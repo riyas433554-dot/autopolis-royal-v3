@@ -33,7 +33,7 @@ export async function resolveMediaInputPath({root,projectPath='',inputPaths=[],i
 
 export async function resolveBlenderScenePath({root,projectPath='',inputPaths=[],scenePaths=[]}={}) {
   const allowed=new Set((Array.isArray(scenePaths)?scenePaths:[])
-    .filter(file=>/\\.(blend|py)$/i.test(String(file)))
+    .filter(file=>/\.(blend|py)$/i.test(String(file)))
     .map(file=>path.resolve(String(file))));
   return resolveMediaInputPath({
     root,projectPath,inputPaths,
