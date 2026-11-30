@@ -1,3 +1,11 @@
+-- Private Storage buckets for worker output artifacts and owner-attached media inputs.
+-- Keep both buckets private; access is via short-lived signed URLs generated server-side.
+insert into storage.buckets (id, name, public, file_size_limit)
+values
+  ('autopolis-media-tool-artifacts', 'autopolis-media-tool-artifacts', false, 104857600),
+  ('autopolis-media-tool-inputs', 'autopolis-media-tool-inputs', false, 52428800)
+on conflict (id) do nothing;
+
 create schema if not exists autopolis_private;
 revoke all on schema autopolis_private from public, anon, authenticated;
 grant usage on schema autopolis_private to service_role;
