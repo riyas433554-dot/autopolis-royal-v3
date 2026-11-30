@@ -8,16 +8,16 @@ import { ensureLinuxExportPreset, runGame2dPipeline, runGame3dPipeline } from '.
 test('adds a Linux/X11 preset without deleting existing presets and is idempotent', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'autopolis-export-preset-'));
   try {
-    const existing = '[preset.0]\\nname="Windows Desktop"\\nplatform="Windows Desktop"\\n';
+    const existing = '[preset.0]\nname="Windows Desktop"\nplatform="Windows Desktop"\n';
     await writeFile(path.join(root, 'export_presets.cfg'), existing);
     assert.equal(await ensureLinuxExportPreset(root), 'Linux/X11');
     const first = await readFile(path.join(root, 'export_presets.cfg'), 'utf8');
     assert.match(first, /Windows Desktop/);
-    assert.match(first, /name="Linux\\/X11"/);
+    assert.match(first, /name="Linux\/X11"/);
     assert.match(first, /platform="Linux"/);
     assert.equal(await ensureLinuxExportPreset(root), 'Linux/X11');
     const second = await readFile(path.join(root, 'export_presets.cfg'), 'utf8');
-    assert.equal((second.match(/name="Linux\\/X11"/g) || []).length, 1);
+    assert.equal((second.match(/name="Linux\/X11"/g) || []).length, 1);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -31,9 +31,9 @@ test('3D pipeline exports Blender GLB into the Godot project, tests and produces
   try {
     await mkdir(path.join(project, 'assets'), { recursive: true });
     await mkdir(out, { recursive: true });
-    await writeFile(path.join(project, 'project.godot'), 'config_version=5\\n');
-    await writeFile(path.join(project, 'assets', 'create_assets.py'), 'import bpy\\n');
-    await writeFile(path.join(project, 'main.tscn'), '[gd_scene]\\n');
+    await writeFile(path.join(project, 'project.godot'), 'config_version=5\n');
+    await writeFile(path.join(project, 'assets', 'create_assets.py'), 'import bpy\n');
+    await writeFile(path.join(project, 'main.tscn'), '[gd_scene]\n');
     const calls = [];
     const docker = async (_job, _root, outputDir, args) => {
       calls.push(args);
@@ -69,7 +69,7 @@ test('VFX pipeline renders a Blender scene, muxes procedural SFX and requires vi
   try {
     await mkdir(path.join(project, 'blender'), { recursive: true });
     await mkdir(out, { recursive: true });
-    await writeFile(path.join(project, 'blender', 'create_scene.py'), 'import bpy\\n');
+    await writeFile(path.join(project, 'blender', 'create_scene.py'), 'import bpy\n');
     const calls = [];
     const docker = async (_job, _root, outputDir, args) => {
       calls.push(args);
@@ -109,8 +109,8 @@ test('2D game pipeline imports, headless-tests and exports a Linux build with pi
   try {
     await mkdir(project, { recursive: true });
     await mkdir(out, { recursive: true });
-    await writeFile(path.join(project, 'project.godot'), 'config_version=5\\n');
-    await writeFile(path.join(project, 'main.tscn'), '[gd_scene]\\n');
+    await writeFile(path.join(project, 'project.godot'), 'config_version=5\n');
+    await writeFile(path.join(project, 'main.tscn'), '[gd_scene]\n');
     const calls = [];
     const docker = async (_job, _root, outputDir, args) => {
       calls.push(args);
