@@ -33,7 +33,7 @@ test('rejects unsafe archive object keys', () => {
 });
 
 test('requires all R2 credentials before signing', () => {
-  assert.throws(() => createR2PresignedUrl({ method: 'PUT', key: 'safe/file.mp4', env: {}, now: new Date() }), /archive R2 configuration/i);
+  assert.throws(() => createR2PresignedUrl({ method: 'PUT', key: 'media-tool-jobs/123e4567-e89b-12d3-a456-426614174000/safe-file.mp4', env: {}, now: new Date() }), /archive R2 configuration/i);
 });
 
 test('only signs PUT and HEAD methods', () => {
