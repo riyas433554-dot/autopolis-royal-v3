@@ -66,6 +66,8 @@ function findBlenderSource(project) {
   const candidates = [
     'blender/scene.blend',
     'assets/scene.blend',
+    'blender/create_scene.py',
+    'assets/create_scene.py',
     'blender/create_assets.py',
     'assets/create_assets.py',
   ];
@@ -74,7 +76,7 @@ function findBlenderSource(project) {
     if (!fullPath.startsWith(project + path.sep)) continue;
     return { relative, fullPath, kind: relative.endsWith('.blend') ? 'blend' : 'script' };
   }
-  throw new Error('Production pipeline requires blender/scene.blend or blender/create_assets.py (assets/ equivalents are also accepted)');
+  throw new Error('Production pipeline requires a Blender scene (.blend) or create_scene.py/create_assets.py under blender/ or assets/');
 }
 
 export async function runGame3dPipeline({ job, root, out, docker }) {
