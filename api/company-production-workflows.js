@@ -10,6 +10,7 @@ function has(text, pattern) {
 }
 
 function videoProfile(text, companyId) {
+  if (has(text, /gameplay trailer|game trailer|game teaser/)) return 'game-trailer';
   if (has(text, /anime|manga/)) {
     return has(text, /vertical|9\s*:\s*16|reel|short|shorts/) ? 'anime-short-vertical' : 'anime-episode';
   }
@@ -108,7 +109,7 @@ export function getCompanyProductionWorkflow(task = {}) {
   let profile = '';
 
   const deliverableType = String(task.deliverable_type || '').toLowerCase();
-  if (GAME_COMPANIES.has(companyId) || deliverableType === 'game') {
+  if (deliverableType === 'game' || (GAME_COMPANIES.has(companyId) && !['video', 'reel', 'anime', 'movie'].includes(deliverableType))) {
     key = 'game';
     profile = has(text, /\b3d\b|three[- ]dimensional|third[- ]person|3d assets/) ? '3d-game' : '2d-game';
   } else if (companyId === 7) {
