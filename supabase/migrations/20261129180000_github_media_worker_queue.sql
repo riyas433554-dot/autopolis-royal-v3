@@ -69,7 +69,17 @@ create table if not exists autopolis_private.media_archive_receipts (
   company_id integer not null,
   object_key text not null,
   object_uri text not null,
-  sha256 text not null check (sha256 ~ '^[a-f0-9]{64}
+  sha256 text not null check (sha256 ~ '^[a-f0-9]{64}$'),
+  size_bytes bigint not null check (size_bytes>0),
+  mime_type text not null,
+  verified_at timestamptz not null,
+  created_at timestamptz not null default now(),
+  unique(job_id,object_key)
+);
+create index if not exists media_archive_receipts_company_task_idx
+  on autopolis_private.media_archive_receipts(company_id,task_id,created_at desc);
+revoke all on table autopolis_private.media_archive_receipts from public,anon,authenticated;
+grant select,insert,update on table autopolis_private.media_archive_receipts to service_role;
 
 create table if not exists autopolis_private.media_tool_task_assets (
   id uuid primary key default gen_random_uuid(),
