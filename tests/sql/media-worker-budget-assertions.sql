@@ -27,7 +27,7 @@ begin
  if (egress_result->>'reservation_bytes')::bigint<>10485760 then raise exception 'Monthly egress reservation amount incorrect';end if;
  perform public.reserve_media_tool_egress(egress_job,egress_token,10485760);
  if (select reserved_bytes from autopolis_private.media_tool_egress_usage where usage_month=date_trunc('month',now())::date)<>10485760 then raise exception 'Egress reservation was not idempotent';end if;
- insert into autopolis_private.media_tool_egress_usage(usage_month,reserved_bytes) values(date_trunc('month',now())::date,4294967295)
+ insert into autopolis_private.media_tool_egress_usage(usage_month,reserved_bytes) values(date_trunc('month',now())::date,4294967296)
  on conflict(usage_month) do update set reserved_bytes=excluded.reserved_bytes;
  update autopolis_private.media_tool_jobs set status='running',lease_token=egress_token2,attempt_count=1 where id=egress_job2;
  failed:=false;begin perform public.reserve_media_tool_egress(egress_job2,egress_token2,1);
