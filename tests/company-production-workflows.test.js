@@ -187,5 +187,5 @@ test('VFX production requires its private preview, SFX and QC artifact from the 
     job_id: 'job-vfx', status: 'succeeded',
     receipt: { runner: 'github-actions-ephemeral', action: 'vfx_pipeline', artifact_count: artifacts.length },
     artifacts: artifacts.slice(0, 2),
-  }]), /expected artifact/i);
+  }]), /artifact metadata|expected artifact/i);
 });
