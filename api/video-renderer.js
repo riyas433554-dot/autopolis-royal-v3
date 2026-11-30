@@ -3,6 +3,15 @@ import { createHash } from 'node:crypto';
 const VIDEO_TYPES = new Set(['video', 'reel', 'anime', 'movie']);
 const VIDEO_RESOLUTIONS = new Set(['source', '720p', '1080p', '1440p']);
 
+function getVideoAspectRatio(task, profile) {
+  const type = String(task?.deliverable_type || '').trim().toLowerCase();
+  const brief = String(task?.title || '') + ' ' + String(task?.description || '');
+  const productionProfile = String(profile || '').toLowerCase();
+  return type === 'reel' || /vertical|9\s*:\s*16|reel|shorts|tiktok/.test(brief.toLowerCase()) ||
+    /vertical/.test(productionProfile) ? '9:16' : '16:9';
+}
+
+
 export function normalizeVideoResolution(deliverableType, value = 'source') {
   const type = String(deliverableType || '').trim().toLowerCase();
   if (!VIDEO_TYPES.has(type)) return 'source';
@@ -172,7 +181,14 @@ export function validateRendererQcReport(qcReport, maxUnnarratedSeconds = 3, { r
     };
     const target = dimensions[profile];
     if (!target) return 'QC report contains an unsupported resolution profile';
-    const expected = report.deliverable_type === 'reel' ? [target[1], target[0]] : target;
+    const aspectRatio = String(report.aspect_ratio || '').trim();
+    if (aspectRatio && !['9:16', '16:9'].includes(aspectRatio)) return 'QC report contains an unsupported aspect_ratio';
+    const vertical = report.deliverable_type === 'reel' || aspectRatio === '9:16' ||
+      /vertical/.test(String(report.profile || report.production_profile || '').toLowerCase());
+    if (aspectRatio && ((vertical && aspectRatio !== '9:16') || (!vertical && aspectRatio !== '16:9'))) {
+      return 'QC failed: aspect_ratio does not match the requested production profile';
+    }
+    const expected = vertical ? [target[1], target[0]] : target;
     if (width < expected[0] || height < expected[1]) {
       return 'QC failed: requested ' + profile + ' profile requires at least ' +
         expected[0] + 'x' + expected[1] + '; got ' + width + 'x' + height;
@@ -201,6 +217,7 @@ export function buildVideoRenderPayload({ task, result, callbackUrl, profile, re
     deliverable_type: type,
     script,
     profile: String(profile || 'cinematic').slice(0, 40),
+    aspect_ratio: getVideoAspectRatio(task, profile || 'cinematic'),
     resolution: requestedResolution,
   };
   if (callbackUrl) {
@@ -245,7 +262,7 @@ export async function dispatchVideoRender({
     headers: {
       authorization: 'Bearer ' + token,
       'content-type': 'application/json',
-      'idempotency-key': 'autopolis-task-' + payload.task_id + '-' + createHash('sha256').update(payload.script + '\\0' + payload.resolution + '\\0' + payload.profile + '\\0' + payload.deliverable_type).digest('hex').slice(0, 16),
+      'idempotency-key': 'autopolis-task-' + payload.task_id + '-' + createHash('sha256').update(payload.script + '\\0' + payload.resolution + '\\0' + payload.profile + '\\0' + payload.deliverable_type + '\\0' + payload.aspect_ratio).digest('hex').slice(0, 16),
     },
     body: JSON.stringify(payload),
     signal: AbortSignal.timeout(30000),
