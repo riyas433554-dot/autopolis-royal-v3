@@ -246,7 +246,7 @@ export async function runVfxPipeline({ job, root, out, docker }) {
   const sourceInContainer = '/work/' + path.posix.join(projectPath, source.relative);
   const framesDirectory = path.join(out, 'frames');
   await mkdir(framesDirectory, { recursive: true });
-  const setupExpression = "import bpy; s=bpy.context.scene; s.render.filepath='/out/frames/frame_'; s.render.image_settings.file_format='PNG'; s.render.resolution_x=1280; s.render.resolution_y=720; s.render.resolution_percentage=100; s.render.fps=24; s.frame_start=1; s.frame_end=72";
+  const setupExpression = "import bpy; s=bpy.context.scene; s.render.engine='BLENDER_WORKBENCH'; s.display.shading.light='STUDIO'; s.display.shading.color_type='MATERIAL'; s.render.filepath='/out/frames/frame_'; s.render.image_settings.file_format='PNG'; s.render.resolution_x=1280; s.render.resolution_y=720; s.render.resolution_percentage=100; s.render.fps=24; s.frame_start=1; s.frame_end=72";
   const blenderArgs = source.kind === 'blend'
     ? ['blender', '--background', sourceInContainer, '--python-expr', setupExpression, '--render-anim']
     : ['blender', '--background', '--python', sourceInContainer, '--python-expr', setupExpression, '--render-anim'];
