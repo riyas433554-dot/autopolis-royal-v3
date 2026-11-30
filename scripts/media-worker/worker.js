@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { resolveMediaInputPath } from './input-path.js';
-import { runGame3dPipeline, runVfxPipeline, writeProceduralSfx } from './production-pipelines.js';
+import { runGame2dPipeline, runGame3dPipeline, runVfxPipeline, writeProceduralSfx } from './production-pipelines.js';
 
 const API = String(process.env.MEDIA_WORKER_API || '').replace(/\/$/, '');
 const TOKEN = String(process.env.MEDIA_TOOL_WORKER_TOKEN || '');
@@ -95,6 +95,7 @@ function projectRoot(job,root) {
 }
 async function execute(job,root,out) {
   const action=String(job.action||''),project=projectRoot(job,root);
+  if(action==='game_2d_pipeline') return runGame2dPipeline({job,root,out,docker});
   if(action==='game_3d_pipeline') return runGame3dPipeline({job,root,out,docker});
   if(action==='vfx_pipeline') return runVfxPipeline({job,root,out,docker});
   if(action.startsWith('godot_')) {
