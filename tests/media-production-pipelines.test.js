@@ -100,3 +100,29 @@ test('VFX pipeline renders a Blender scene, muxes procedural SFX and requires vi
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('2D game pipeline imports, headless-tests and exports a Linux build with pinned templates', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'autopolis-2d-game-pipeline-'));
+  const work = path.join(root, 'work');
+  const out = path.join(root, 'out');
+  const project = path.join(work, 'game2d');
+  try {
+    await mkdir(project, { recursive: true });
+    await mkdir(out, { recursive: true });
+    await writeFile(path.join(project, 'project.godot'), 'config_version=5\\n');
+    await writeFile(path.join(project, 'main.tscn'), '[gd_scene]\\n');
+    const calls = [];
+    const docker = async (_job, _root, outputDir, args) => {
+      calls.push(args);
+      if (args[0] === 'bash') await writeFile(path.join(outputDir, 'autopolis-game.x86_64'), Buffer.from('2d-build'));
+      return { stdout: 'ok', stderr: '' };
+    };
+    const result = await runGame2dPipeline({ job: { action: 'game_2d_pipeline', project_path: 'game2d' }, root: work, out, docker });
+    assert.equal(result.status, 'succeeded');
+    assert.deepEqual(calls.map(args => args[0]), ['godot', 'godot', 'bash']);
+    assert.equal(result.export_preset, 'Linux/X11');
+    assert.equal((await readFile(path.join(out, 'autopolis-game.x86_64'))).toString(), '2d-build');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
