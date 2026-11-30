@@ -92,3 +92,14 @@ test('video routing distinguishes agent vlogs, casual videos and 2D/3D education
     assert.equal(getCompanyProductionWorkflow(task).profile, expected);
   }
 });
+
+test('3D game workflow uses one composite pipeline so Blender assets feed the Godot build', () => {
+  const workflow = getCompanyProductionWorkflow({
+    company_id: 17,
+    title: 'Create a 3D game prototype',
+    description: 'Build a playable third-person game and export a Linux release candidate.',
+    deliverable_type: 'game',
+  });
+  assert.deepEqual(workflow.requiredActions, ['game_3d_pipeline']);
+  assert.ok(workflow.phases.some(item => /same pipeline|generated-assets\.glb/i.test(item)));
+});
