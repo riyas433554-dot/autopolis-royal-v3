@@ -3,6 +3,7 @@ import { mkdtemp, mkdir, readdir, readFile, writeFile, stat } from 'node:fs/prom
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { resolveMediaInputPath } from './input-path.js';
 
 const API = String(process.env.MEDIA_WORKER_API || '').replace(/\/$/, '');
 const TOKEN = String(process.env.MEDIA_TOOL_WORKER_TOKEN || '');
@@ -132,19 +133,10 @@ async function execute(job,root,out) {
     return {message:'Blender frame render completed',logs:(result.stdout+result.stderr).slice(-MAX_LOG)};
   }
   if(action==='ffmpeg_probe'||action==='ffmpeg_transcode') {
-    const candidates=await collectFiles(root),mediaExts=new Set(['.mp4','.mov','.mkv','.webm','.wav','.mp3','.ogg','.flac','.aac','.m4a','.avi','.mpeg','.mpg']);
-    const requested=Array.isArray(job.input_paths)?job.input_paths:[];
-    let input=null;
-    for(const raw of requested) {
-      const rel=safePath(raw),projectPrefix=job.project_path?safePath(job.project_path)+'/':'';
-      for(const candidate of [path.resolve(root,projectPrefix+rel),path.resolve(root,rel)]) {
-        if(!candidate.startsWith(root+path.sep))continue;
-        try{if((await stat(candidate)).isFile()){input=candidate;break;}}catch{}
-      }
-      if(input)break;
-    }
-    if(!input)input=candidates.find(f=>mediaExts.has(path.extname(f).toLowerCase()));
-    if(!input) throw new Error('FFmpeg action requires a private uploaded media input asset; attach a video/audio file to the task and set its exact input_path');
+    const input=await resolveMediaInputPath({
+      root,projectPath:job.project_path,inputPaths:job.input_paths,
+      isFile:async candidate=>{try{return (await stat(candidate)).isFile();}catch{return false;}}
+    });
     const rel='/work/'+path.relative(root,input).split(path.sep).join('/');
     if(action==='ffmpeg_probe') {
       const result=await docker(job,root,out,['ffprobe','-v','error','-show_streams','-show_format','-of','json',rel]);
