@@ -15,7 +15,7 @@ function awsEncode(value) {
 function safeKey(key) {
   const value = String(key || '');
   const parts = value.split('/');
-  if (!value.startsWith('media-tool-jobs/') || value.startsWith('/') || value.includes('\\\\') ||
+  if (!value.startsWith('media-tool-jobs/') || value.startsWith('/') || value.includes('\\') ||
       parts.length < 3 || !UUID.test(parts[1]) ||
       parts.some(part => !part || part === '.' || part === '..' || part.startsWith('.'))) {
     throw new Error('Unsafe archive key');
@@ -45,7 +45,7 @@ export function createR2PresignedUrl({ method = 'PUT', key, env = process.env, n
   const config = requiredConfig(env);
   const host = config.accountId + '.r2.cloudflarestorage.com';
   const region = 'auto', service = 's3';
-  const date = now.toISOString().replace(/[:-]|\\.\\d{3}/g, '');
+  const date = now.toISOString().replace(/[:-]|\.\d{3}/g, '');
   const day = date.slice(0, 8);
   const scope = day + '/' + region + '/' + service + '/aws4_request';
   const canonicalUri = '/' + awsEncode(config.bucket) + '/' + objectKey;
@@ -61,8 +61,8 @@ export function createR2PresignedUrl({ method = 'PUT', key, env = process.env, n
     .sort((a, b) => a[0].localeCompare(b[0]))
     .map(([name, value]) => name + '=' + value)
     .join('&');
-  const canonicalRequest = [verb, canonicalUri, canonicalQuery, 'host:' + host + '\\n', 'host', 'UNSIGNED-PAYLOAD'].join('\\n');
-  const stringToSign = ['AWS4-HMAC-SHA256', date, scope, sha256(canonicalRequest)].join('\\n');
+  const canonicalRequest = [verb, canonicalUri, canonicalQuery, 'host:' + host + '\n', 'host', 'UNSIGNED-PAYLOAD'].join('\n');
+  const stringToSign = ['AWS4-HMAC-SHA256', date, scope, sha256(canonicalRequest)].join('\n');
   const signingKey = hmac(hmac(hmac(hmac('AWS4' + config.secretAccessKey, day), region), service), 'aws4_request');
   const signature = createHmac('sha256', signingKey).update(stringToSign).digest('hex');
   const url = 'https://' + host + canonicalUri + '?' + canonicalQuery + '&X-Amz-Signature=' + signature;
