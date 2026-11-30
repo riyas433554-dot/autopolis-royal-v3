@@ -54,7 +54,7 @@ test('3D pipeline exports Blender GLB into the Godot project, tests and packages
     assert.equal(result.status, 'succeeded');
     assert.equal(result.export_preset, 'Linux/X11');
     assert.deepEqual(calls.map(args => args[0]), ['blender', 'godot', 'godot', 'godot', 'bash']);
-    assert.ok(calls[0].includes('/work/game/blender/create_assets.py'));
+    assert.ok(calls[0].includes('/work/game/assets/create_assets.py'));
     assert.ok(calls[3].includes('--export-pack'));
     assert.equal((await readFile(path.join(project, 'assets', 'generated-assets.glb'))).toString(), 'GLB-test');
     assert.equal(result.generated_asset.path, 'assets/generated-assets.glb');
