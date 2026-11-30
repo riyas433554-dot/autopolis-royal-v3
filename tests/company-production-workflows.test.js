@@ -4,6 +4,7 @@ import {
   getCompanyProductionWorkflow,
   buildCompanyProductionWorkflowPrompt,
   shouldDispatchVideoRenderer,
+  validateRequiredMediaEvidence,
 } from '../api/company-production-workflows.js';
 
 test('game studios get an executable 2D/3D Godot production and release workflow', () => {
@@ -142,4 +143,49 @@ test('game studio video deliverables use the video renderer rather than game bui
   assert.equal(workflow.renderPipeline, 'video-renderer');
   assert.equal(workflow.profile, 'game-trailer');
   assert.equal(shouldDispatchVideoRenderer({ company_id: 17, deliverable_type: 'video' }), true);
+});
+
+test('game production cannot complete without a terminal verified worker receipt and expected artifacts', () => {
+  const workflow = getCompanyProductionWorkflow({ company_id: 12, title: '2D game', deliverable_type: 'game' });
+  const submission = [{ action: 'game_2d_pipeline', job_id: 'job-2d' }];
+  assert.match(validateRequiredMediaEvidence(workflow, [], []), /not dispatched/i);
+  assert.match(validateRequiredMediaEvidence(workflow, submission, []), /terminal success/i);
+  assert.match(validateRequiredMediaEvidence(workflow, submission, [{
+    job_id: 'job-2d', status: 'succeeded',
+    receipt: { runner: 'github-actions-ephemeral', action: 'game_2d_pipeline', artifact_count: 1 },
+    artifacts: [{ path: 'game-build-receipt.json', size_bytes: 100, sha256: 'a'.repeat(64) }],
+  }]), /expected artifact/i);
+});
+
+test('game production accepts matching successful job with runtime, project and launch artifacts', () => {
+  const workflow = getCompanyProductionWorkflow({ company_id: 17, title: '3D game', description: 'third-person 3D', deliverable_type: 'game' });
+  const submission = [{ action: 'game_3d_pipeline', job_id: 'job-3d' }];
+  const artifacts = [
+    'autopolis-godot-runtime.tar.xz',
+    'autopolis-game-project.tar.gz',
+    'run-game.sh',
+    'game-build-receipt.json',
+  ].map((file, index) => ({ path: file, size_bytes: 100 + index, sha256: 'b'.repeat(64) }));
+  assert.equal(validateRequiredMediaEvidence(workflow, submission, [{
+    job_id: 'job-3d', status: 'succeeded',
+    receipt: { runner: 'github-actions-ephemeral', action: 'game_3d_pipeline', artifact_count: artifacts.length },
+    artifacts,
+  }]), null);
+});
+
+test('VFX production requires its private preview, SFX and QC artifact from the matching job', () => {
+  const workflow = getCompanyProductionWorkflow({ company_id: 7, title: 'CGI VFX', deliverable_type: 'video' });
+  const submission = [{ action: 'vfx_pipeline', job_id: 'job-vfx' }];
+  const artifacts = ['vfx-review.mp4', 'generated-sfx.wav', 'vfx-qc.json']
+    .map((file, index) => ({ path: file, size_bytes: 200 + index, sha256: 'c'.repeat(64) }));
+  assert.equal(validateRequiredMediaEvidence(workflow, submission, [{
+    job_id: 'job-vfx', status: 'succeeded',
+    receipt: { runner: 'github-actions-ephemeral', action: 'vfx_pipeline', artifact_count: artifacts.length },
+    artifacts,
+  }]), null);
+  assert.match(validateRequiredMediaEvidence(workflow, submission, [{
+    job_id: 'job-vfx', status: 'succeeded',
+    receipt: { runner: 'github-actions-ephemeral', action: 'vfx_pipeline', artifact_count: artifacts.length },
+    artifacts: artifacts.slice(0, 2),
+  }]), /expected artifact/i);
 });
