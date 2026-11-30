@@ -60,3 +60,43 @@ test('3D pipeline exports Blender GLB into the Godot project, tests and produces
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('VFX pipeline renders a Blender scene, muxes procedural SFX and requires video/audio QC', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'autopolis-vfx-pipeline-'));
+  const work = path.join(root, 'work');
+  const out = path.join(root, 'out');
+  const project = path.join(work, 'vfx');
+  try {
+    await mkdir(path.join(project, 'blender'), { recursive: true });
+    await mkdir(out, { recursive: true });
+    await writeFile(path.join(project, 'blender', 'create_scene.py'), 'import bpy\\n');
+    const calls = [];
+    const docker = async (_job, _root, outputDir, args) => {
+      calls.push(args);
+      if (args[0] === 'blender') {
+        await mkdir(path.join(outputDir, 'frames'), { recursive: true });
+        await writeFile(path.join(outputDir, 'frames', 'frame_0001.png'), Buffer.from('png'));
+        await writeFile(path.join(outputDir, 'frames', 'frame_0002.png'), Buffer.from('png'));
+      }
+      if (args[0] === 'ffmpeg') await writeFile(path.join(outputDir, 'vfx-review.mp4'), Buffer.from('mp4'));
+      if (args[0] === 'ffprobe') return { stdout: JSON.stringify({
+        format: { duration: '3.0' },
+        streams: [
+          { codec_type: 'video', codec_name: 'h264', width: 1280, height: 720 },
+          { codec_type: 'audio', codec_name: 'aac' },
+        ],
+      }), stderr: '' };
+      return { stdout: 'ok', stderr: '' };
+    };
+    const result = await runVfxPipeline({ job: { action: 'vfx_pipeline', project_path: 'vfx' }, root: work, out, docker });
+    assert.equal(result.status, 'succeeded');
+    assert.equal(result.preview_duration_seconds, 3);
+    assert.deepEqual(calls.map(args => args[0]), ['blender', 'ffmpeg', 'ffprobe']);
+    assert.equal((await readFile(path.join(out, 'vfx-review.mp4'))).toString(), 'mp4');
+    assert.ok((await stat(path.join(out, 'generated-sfx.wav'))).size > 44);
+    assert.ok((await stat(path.join(out, 'vfx-qc.json'))).size > 0);
+    await assert.rejects(() => stat(path.join(out, 'frames')), { code: 'ENOENT' });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
