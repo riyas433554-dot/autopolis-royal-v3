@@ -79,49 +79,6 @@ function findBlenderSource(project) {
   throw new Error('Production pipeline requires a Blender scene (.blend) or create_scene.py/create_assets.py under blender/ or assets/');
 }
 
-export async function runGame3dPipeline({ job, root, out, docker }) {
-  if (typeof docker !== 'function') throw new TypeError('A sandbox docker adapter is required');
-  const { project, projectPath } = projectDirectoryFor(job, root);
-  const projectConfig = await stat(path.join(project, 'project.godot')).catch(() => null);
-  if (!projectConfig?.isFile()) throw new Error('3D game pipeline requires project.godot');
-  const source = findBlenderSource(project);
-  const sourceInContainer = '/work/' + path.posix.join(projectPath, source.relative);
-  const exportExpression = "import bpy; bpy.ops.export_scene.gltf(filepath='/out/generated-assets.glb', export_format='GLB')";
-  const blenderArgs = source.kind === 'blend'
-    ? ['blender', '--background', sourceInContainer, '--python-expr', exportExpression]
-    : ['blender', '--background', '--python', sourceInContainer, '--python-expr', exportExpression];
-
-  const blender = await docker(job, root, out, blenderArgs, 900000);
-  const generatedAsset = path.join(out, 'generated-assets.glb');
-  const assetInfo = await stat(generatedAsset).catch(() => null);
-  if (!assetInfo?.isFile() || assetInfo.size <= 0) throw new Error('Blender did not produce generated-assets.glb');
-  if (assetInfo.size > MAX_PRIVATE_ARTIFACT_BYTES) throw new Error('Generated GLB exceeds 50 MB artifact limit');
-  const projectAsset = path.join(project, 'assets', 'generated-assets.glb');
-  await mkdir(path.dirname(projectAsset), { recursive: true });
-  await copyFile(generatedAsset, projectAsset);
-
-  const godotPath = '/work/' + projectPath;
-  const imported = await docker(job, root, out, ['godot', '--headless', '--path', godotPath, '--editor', '--quit']);
-  const tested = await docker(job, root, out, ['godot', '--headless', '--path', godotPath, '--quit-after', '120']);
-  const exportPreset = await ensureLinuxExportPreset(project);
-  const buildPath = path.join(out, 'autopolis-game.x86_64');
-  const exported = await docker(job, root, out, [
-    'bash', '-lc', 'mkdir -p "$HOME/.local/share/godot/export_templates/4.4.1.stable" && cp -a /usr/local/share/godot/export_templates/4.4.1.stable/. "$HOME/.local/share/godot/export_templates/4.4.1.stable/" && exec godot --headless --path "$1" --export-release "$2" "$3"',
-    'bash', godotPath, exportPreset, '/out/autopolis-game.x86_64',
-  ], 900000);
-  const buildInfo = await stat(buildPath).catch(() => null);
-  if (!buildInfo?.isFile() || buildInfo.size <= 0) throw new Error('Godot export did not produce a playable Linux build');
-  if (buildInfo.size > MAX_PRIVATE_ARTIFACT_BYTES) throw new Error('Godot build exceeds 50 MB artifact limit');
-  return {
-    status: 'succeeded',
-    message: 'Blender GLB was copied into the Godot project; Godot import, headless launch and Linux export completed.',
-    export_preset: exportPreset,
-    generated_asset: { path: 'assets/generated-assets.glb', size_bytes: assetInfo.size },
-    build: { path: 'autopolis-game.x86_64', size_bytes: buildInfo.size },
-    logs: [blender, imported, tested, exported].map(item => String(item.stdout || '') + String(item.stderr || '')).join('\\n').slice(-60000),
-  };
-}
-
 async function packageGameRuntime({ job, root, out, docker, projectPath, exportPreset, packInfo, logs }) {
   const godotPath = '/work/' + projectPath;
   const packageScript = [
