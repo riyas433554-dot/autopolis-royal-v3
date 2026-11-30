@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, writeFile, stat, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { ensureLinuxExportPreset, runGame2dPipeline, runGame3dPipeline } from '../scripts/media-worker/production-pipelines.js';
+import { ensureLinuxExportPreset, runGame2dPipeline, runGame3dPipeline, runVfxPipeline } from '../scripts/media-worker/production-pipelines.js';
 
 test('adds a Linux/X11 preset without deleting existing presets and is idempotent', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'autopolis-export-preset-'));
@@ -38,7 +38,7 @@ test('3D pipeline exports Blender GLB into the Godot project, tests and produces
     const docker = async (_job, _root, outputDir, args) => {
       calls.push(args);
       if (args[0] === 'blender') await writeFile(path.join(outputDir, 'generated-assets.glb'), Buffer.from('GLB-test'));
-      if (args.includes('--export-release')) {
+      if (args[0] === 'bash') {
         await writeFile(path.join(outputDir, 'autopolis-game.x86_64'), Buffer.from('playable-build'));
       }
       return { stdout: 'ok', stderr: '' };
