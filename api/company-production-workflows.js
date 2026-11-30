@@ -53,7 +53,7 @@ const WORKFLOWS = {
       'Choose 2D or 3D from the task brief; define core loop, controls, win/lose state and target platform.',
       'Write a complete Godot project under game/ with project.godot, scenes, scripts, input map, a launch scene, controls, restart/exit and a concise README.',
       'For 3D, create a Blender source at game/blender/scene.blend or game/blender/create_assets.py (assets/ equivalents accepted); the worker exports and copies generated-assets.glb automatically.',
-      'Submit game_2d_pipeline for 2D or game_3d_pipeline for 3D with project_path=game; the single sandbox job imports, headless-tests and exports a Linux build using the pinned Godot 4.4.1 export templates.',
+      'Submit game_2d_pipeline for 2D or game_3d_pipeline for 3D with project_path=game; the single sandbox job imports, headless-tests, validates a PCK and packages a runnable Linux preview with Godot runtime plus project source.',
       'Require the pipeline terminal receipt and non-empty Linux build artifact; if export fails, report the exact worker error and keep the tested source project private.',
       'Prepare a release candidate with version, controls, screenshots, license/asset credits and store-ready description.',
     ],
@@ -63,7 +63,7 @@ const WORKFLOWS = {
       'Verify launch scene, controls, core gameplay loop, restart/exit and absence of critical runtime errors.',
       'Do not claim a published or sale-ready game without a playable export, rights-cleared assets, platform checklist and explicit release evidence.',
     ],
-    deliverables: ['Godot source project', 'Test receipt/log', 'Playable export or explicit export-template blocker', 'README/control guide', 'Release checklist, screenshots and asset credits'],
+    deliverables: ['Godot source project', 'Test receipt/log', 'Runnable preview bundle or explicit worker blocker', 'README/control guide', 'Release checklist, screenshots and asset credits'],
   },
   vfx: {
     business: 'VFX & Editing Studio',
@@ -153,7 +153,7 @@ export function getCompanyProductionWorkflow(task = {}) {
 
   if (key === 'game' && profile === '3d-game') {
     workflow.requiredActions = ['game_3d_pipeline'];
-    workflow.phases.splice(2, 0, 'Create a Blender scene at game/blender/scene.blend or game/blender/create_assets.py (assets/ equivalents accepted). The composite worker exports generated-assets.glb into game/assets/generated-assets.glb, then imports, tests and exports the Godot project in the same job.');
+    workflow.phases.splice(2, 0, 'Create a Blender scene at game/blender/scene.blend or game/blender/create_assets.py (assets/ equivalents accepted). The composite worker exports generated-assets.glb into game/assets/generated-assets.glb, then imports, tests, pack-validates and packages the runnable Godot preview in the same job.');
   }
   if (key === 'video' && profile === 'social-ad-creative') {
     workflow.business = 'Social & Ads Agency';
