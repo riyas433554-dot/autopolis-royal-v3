@@ -97,8 +97,8 @@ def test_ltx_provider_uses_documented_preset_then_crops_to_720p(monkeypatch, tmp
     commands = []
 
     class FakeClient:
-        def __init__(self, space, token=None, verbose=False):
-            calls.append(("client", space, token, verbose))
+        def __init__(self, space, hf_token=None, verbose=False):
+            calls.append(("client", space, hf_token, verbose))
 
         def predict(self, *args, **kwargs):
             calls.append(("predict", args, kwargs))
@@ -133,7 +133,7 @@ def test_ltx_provider_uses_documented_portrait_preset_then_crops_to_vertical_720
     commands = []
 
     class FakeClient:
-        def __init__(self, space, token=None, verbose=False):
+        def __init__(self, space, hf_token=None, verbose=False):
             pass
 
         def predict(self, *args, **kwargs):
@@ -196,7 +196,7 @@ def test_ltx_concat_manifest_separates_multiple_clips_with_real_newlines(monkeyp
     manifests = []
 
     class FakeClient:
-        def __init__(self, space, token=None, verbose=False):
+        def __init__(self, space, hf_token=None, verbose=False):
             pass
 
         def predict(self, *args, **kwargs):
