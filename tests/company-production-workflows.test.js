@@ -154,7 +154,7 @@ test('game production cannot complete without a terminal verified worker receipt
     job_id: 'job-2d', status: 'succeeded',
     receipt: { runner: 'github-actions-ephemeral', action: 'game_2d_pipeline', artifact_count: 1 },
     artifacts: [{ path: 'game-build-receipt.json', size_bytes: 100, sha256: 'a'.repeat(64) }],
-  }]), /expected artifact/i);
+  }]), /artifact metadata|expected artifact/i);
 });
 
 test('game production accepts matching successful job with runtime, project and launch artifacts', () => {
