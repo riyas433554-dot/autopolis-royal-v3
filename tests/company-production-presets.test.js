@@ -8,6 +8,8 @@ import {
 
 test('production presets cover video formats, 2D/3D games, VFX/CGI/edit/SFX and construction', () => {
   const ids = COMPANY_PRODUCTION_PRESETS.map(item => item.id);
+  assert.equal(COMPANY_PRODUCTION_PRESETS.length, 14);
+  assert.equal(getCompanyProductionPreset('social-ad').deliverable_type, 'video');
   for (const id of [
     'video-short-vertical', 'video-long-form', 'video-documentary', 'video-cinematic', 'video-anime',
     'video-cartoon-2d', 'video-agent-vlog', 'video-educational-2d', 'video-educational-3d',
