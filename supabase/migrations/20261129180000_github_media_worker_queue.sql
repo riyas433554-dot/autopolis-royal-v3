@@ -224,7 +224,7 @@ end $$;
 
 create or replace function public.list_expired_media_tool_storage(p_retention_hours integer default 48)
 returns table(bucket text,object_path text,job_id uuid,asset_id uuid)
-language sql security definer set search_path=pg_catalog,autopolis_private as $
+language sql security definer set search_path=pg_catalog,autopolis_private as $expire$
  with retention as (select make_interval(hours=>greatest(24,least(coalesce(p_retention_hours,48),168))) age)
  select 'autopolis-media-tool-artifacts'::text,item->>'object_path',j.id,null::uuid
  from autopolis_private.media_tool_jobs j
@@ -235,11 +235,11 @@ language sql security definer set search_path=pg_catalog,autopolis_private as $
  union all
  select 'autopolis-media-tool-inputs'::text,a.object_path,null::uuid,a.id
  from autopolis_private.media_tool_task_assets a cross join retention r
- where a.uploaded_at is not null and a.uploaded_at<now()-r.age
+ where coalesce(a.uploaded_at,a.created_at)<now()-r.age
  and not exists(select 1 from autopolis_private.media_tool_jobs j where j.task_id=a.task_id and j.company_id=a.company_id and j.status in ('queued','running'));
-$;
+$expire$;
 create or replace function public.mark_expired_media_tool_storage(p_job_ids uuid[],p_asset_ids uuid[])
-returns jsonb language plpgsql security definer set search_path=pg_catalog,autopolis_private as $
+returns jsonb language plpgsql security definer set search_path=pg_catalog,autopolis_private as $expire$
 declare v_jobs integer;v_assets integer;
 begin
  update autopolis_private.media_tool_jobs set artifacts='[]'::jsonb,
@@ -248,11 +248,11 @@ begin
  where id=any(coalesce(p_job_ids,'{}'::uuid[])) and status in ('succeeded','failed') and updated_at<now()-interval '48 hours';
  get diagnostics v_jobs=row_count;
  delete from autopolis_private.media_tool_task_assets a where a.id=any(coalesce(p_asset_ids,'{}'::uuid[]))
- and a.uploaded_at<now()-interval '48 hours'
+ and coalesce(a.uploaded_at,a.created_at)<now()-interval '48 hours'
  and not exists(select 1 from autopolis_private.media_tool_jobs j where j.task_id=a.task_id and j.company_id=a.company_id and j.status in ('queued','running'));
  get diagnostics v_assets=row_count;
  return jsonb_build_object('jobs_expired',v_jobs,'inputs_expired',v_assets);
-end $;
+end $expire$;
 revoke all on function public.list_expired_media_tool_storage(integer) from public,anon,authenticated;
 revoke all on function public.mark_expired_media_tool_storage(uuid[],uuid[]) from public,anon,authenticated;
 grant execute on function public.list_expired_media_tool_storage(integer) to service_role;
