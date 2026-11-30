@@ -330,3 +330,16 @@ test('private callback mode cannot satisfy the public publisher guard', () => {
 
 
 test('private QC requires a valid artifact hash and byte size',()=>{const report={duration_seconds:10,voice_duration_seconds:9,width:1280,height:720,video_codec:'h264',audio_codec:'aac',resolution_profile:'720p',size_bytes:1234,artifact_sha256:'a'.repeat(64)};assert.equal(validateRendererQcReport(report,3,{requireArtifactHash:true}),null);assert.match(validateRendererQcReport({...report,artifact_sha256:'bad'},3,{requireArtifactHash:true}),/invalid artifact_sha256/);assert.match(validateRendererQcReport({...report,artifact_sha256:undefined},3,{requireArtifactHash:true}),/valid artifact_sha256/);assert.match(validateRendererQcReport({...report,size_bytes:0},3,{requireArtifactHash:true}),/positive size_bytes/);});
+
+test('render idempotency key changes when production profile changes', async () => {
+  const keys = [];
+  const fetchImpl = async (_url, options) => {
+    keys.push(options.headers['idempotency-key']);
+    return { ok: true, status: 200, json: async () => ({ job_id: 'profile-job-' + keys.length, provider: 'test' }) };
+  };
+  const task = { id: 42, title: 'A video', description: 'A short video', deliverable_type: 'video' };
+  const result = '### Voiceover Script\\nA spoken line.';
+  await dispatchVideoRender({ task, result, profile: 'documentary', env: { VIDEO_RENDERER_URL: 'https://renderer.example.test', VIDEO_RENDERER_TOKEN: 'token' }, fetchImpl });
+  await dispatchVideoRender({ task, result, profile: 'agent-vlog', env: { VIDEO_RENDERER_URL: 'https://renderer.example.test', VIDEO_RENDERER_TOKEN: 'token' }, fetchImpl });
+  assert.notEqual(keys[0], keys[1]);
+});
