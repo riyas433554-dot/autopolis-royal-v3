@@ -122,29 +122,131 @@ export async function runGame3dPipeline({ job, root, out, docker }) {
   };
 }
 
+async function packageGameRuntime({ job, root, out, docker, project, projectPath, exportPreset, packInfo, logs }) {
+  const godotPath = '/work/' + projectPath;
+  const packageScript = [
+    'set -eu',
+    'mkdir -p /out/runtime',
+    'cp /opt/godot/Godot_v4.4.1-stable_linux.x86_64 /out/runtime/Godot_v4.4.1-stable_linux.x86_64',
+    'chmod 755 /out/runtime/Godot_v4.4.1-stable_linux.x86_64',
+    'tar -czf /out/autopolis-godot-runtime.tar.gz -C /out/runtime Godot_v4.4.1-stable_linux.x86_64',
+    'tar --exclude=.godot -czf /out/autopolis-game-project.tar.gz -C "$1" .',
+    'rm -rf /out/runtime',
+  ].join('\n');
+  const packaged = await docker(job, root, out, [
+    'bash', '-lc', packageScript, 'bash', godotPath,
+  ], 900000);
+  const runtimePath = path.join(out, 'autopolis-godot-runtime.tar.gz');
+  const projectBundlePath = path.join(out, 'autopolis-game-project.tar.gz');
+  const runtimeInfo = await stat(runtimePath).catch(() => null);
+  const projectInfo = await stat(projectBundlePath).catch(() => null);
+  if (!runtimeInfo?.isFile() || runtimeInfo.size <= 0) throw new Error('Godot runtime archive was not produced');
+  if (!projectInfo?.isFile() || projectInfo.size <= 0) throw new Error('Godot project archive was not produced');
+  if (runtimeInfo.size > MAX_PRIVATE_ARTIFACT_BYTES || projectInfo.size > MAX_PRIVATE_ARTIFACT_BYTES) {
+    throw new Error('Playable game preview bundle exceeds the 50 MB per-artifact limit');
+  }
+  const launcher = [
+    '#!/usr/bin/env sh',
+    'set -eu',
+    'ROOT="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"',
+    'exec "$ROOT/Godot_v4.4.1-stable_linux.x86_64" --path "$ROOT/game"',
+    '',
+  ].join('\n');
+  const readme = [
+    'AUTOPOLIS PLAYABLE LINUX PREVIEW BUNDLE',
+    '',
+    '1. Extract autopolis-godot-runtime.tar.gz into a folder.',
+    '2. Create a game/ folder in that same folder.',
+    '3. Extract autopolis-game-project.tar.gz into game/.',
+    '4. Run: chmod +x run-game.sh && ./run-game.sh',
+    '',
+    'This bundle runs the project with the Godot 4.4.1 editor/runtime binary.',
+    'It is a playable preview bundle, not a stripped standalone store release.',
+    '',
+  ].join('\n');
+  await writeFile(path.join(out, 'run-game.sh'), launcher, { mode: 0o755 });
+  await writeFile(path.join(out, 'README.txt'), readme, 'utf8');
+  const receipt = {
+    status: 'passed',
+    pipeline: 'godot-playable-linux-preview',
+    engine_version: '4.4.1-stable',
+    export_preset: exportPreset,
+    pack_validation: { passed: true, size_bytes: packInfo.size },
+    runtime_bundle: { path: 'autopolis-godot-runtime.tar.gz', size_bytes: runtimeInfo.size },
+    project_bundle: { path: 'autopolis-game-project.tar.gz', size_bytes: projectInfo.size },
+    launch_script: 'run-game.sh',
+    standalone_export: false,
+    note: 'Runnable preview bundle using the Godot editor/runtime binary; not a stripped standalone commercial release.',
+  };
+  await writeFile(path.join(out, 'game-build-receipt.json'), JSON.stringify(receipt, null, 2));
+  return {
+    status: 'succeeded',
+    message: 'Godot import, headless launch and PCK validation passed; a runnable Linux preview bundle was packaged.',
+    export_preset: exportPreset,
+    pack_validation: receipt.pack_validation,
+    runtime_bundle: receipt.runtime_bundle,
+    project_bundle: receipt.project_bundle,
+    launch_script: receipt.launch_script,
+    receipt: 'game-build-receipt.json',
+    logs: [...logs, packaged].map(item => String(item.stdout || '') + String(item.stderr || '')).join('\n').slice(-60000),
+  };
+}
+
+async function runGodotPreviewPipeline({ job, root, out, docker, project, projectPath, initialLogs = [] }) {
+  const godotPath = '/work/' + projectPath;
+  const imported = await docker(job, root, out, ['godot', '--headless', '--path', godotPath, '--editor', '--quit']);
+  const tested = await docker(job, root, out, ['godot', '--headless', '--path', godotPath, '--quit-after', '120']);
+  const exportPreset = await ensureLinuxExportPreset(project);
+  const packPath = path.join(out, 'autopolis-game.pck');
+  const packed = await docker(job, root, out, [
+    'godot', '--headless', '--path', godotPath, '--export-pack', exportPreset, '/out/autopolis-game.pck',
+  ], 900000);
+  const packInfo = await stat(packPath).catch(() => null);
+  if (!packInfo?.isFile() || packInfo.size <= 0) throw new Error('Godot export-pack did not produce a project PCK');
+  if (packInfo.size > MAX_PRIVATE_ARTIFACT_BYTES) throw new Error('Godot PCK exceeds 50 MB private artifact limit');
+  await rm(packPath, { force: true });
+  return packageGameRuntime({
+    job, root, out, docker, project, projectPath, exportPreset, packInfo,
+    logs: [...initialLogs, imported, tested, packed],
+  });
+}
+
 export async function runGame2dPipeline({ job, root, out, docker }) {
   if (typeof docker !== 'function') throw new TypeError('A sandbox docker adapter is required');
   const { project, projectPath } = projectDirectoryFor(job, root);
   const projectConfig = await stat(path.join(project, 'project.godot')).catch(() => null);
   if (!projectConfig?.isFile()) throw new Error('2D game pipeline requires project.godot');
-  const godotPath = '/work/' + projectPath;
-  const imported = await docker(job, root, out, ['godot', '--headless', '--path', godotPath, '--editor', '--quit']);
-  const tested = await docker(job, root, out, ['godot', '--headless', '--path', godotPath, '--quit-after', '120']);
-  const exportPreset = await ensureLinuxExportPreset(project);
-  const buildPath = path.join(out, 'autopolis-game.x86_64');
-  const exported = await docker(job, root, out, [
-    'bash', '-lc', 'mkdir -p "$HOME/.local/share/godot/export_templates/4.4.1.stable" && cp -a /usr/local/share/godot/export_templates/4.4.1.stable/. "$HOME/.local/share/godot/export_templates/4.4.1.stable/" && exec godot --headless --path "$1" --export-release "$2" "$3"',
-    'bash', godotPath, exportPreset, '/out/autopolis-game.x86_64',
-  ], 900000);
-  const buildInfo = await stat(buildPath).catch(() => null);
-  if (!buildInfo?.isFile() || buildInfo.size <= 0) throw new Error('Godot export did not produce a playable Linux build');
-  if (buildInfo.size > MAX_PRIVATE_ARTIFACT_BYTES) throw new Error('Godot build exceeds 50 MB artifact limit');
+  return runGodotPreviewPipeline({ job, root, out, docker, project, projectPath });
+}
+
+export async function runGame3dPipeline({ job, root, out, docker }) {
+  if (typeof docker !== 'function') throw new TypeError('A sandbox docker adapter is required');
+  const { project, projectPath } = projectDirectoryFor(job, root);
+  const projectConfig = await stat(path.join(project, 'project.godot')).catch(() => null);
+  if (!projectConfig?.isFile()) throw new Error('3D game pipeline requires project.godot');
+  const source = findBlenderSource(project);
+  const sourceInContainer = '/work/' + path.posix.join(projectPath, source.relative);
+  const exportExpression = "import bpy; bpy.ops.export_scene.gltf(filepath='/out/generated-assets.glb', export_format='GLB')";
+  const blenderArgs = source.kind === 'blend'
+    ? ['blender', '--background', sourceInContainer, '--python-expr', exportExpression]
+    : ['blender', '--background', '--python', sourceInContainer, '--python-expr', exportExpression];
+
+  const blender = await docker(job, root, out, blenderArgs, 900000);
+  const generatedAsset = path.join(out, 'generated-assets.glb');
+  const assetInfo = await stat(generatedAsset).catch(() => null);
+  if (!assetInfo?.isFile() || assetInfo.size <= 0) throw new Error('Blender did not produce generated-assets.glb');
+  if (assetInfo.size > MAX_PRIVATE_ARTIFACT_BYTES) throw new Error('Generated GLB exceeds 50 MB artifact limit');
+  const projectAsset = path.join(project, 'assets', 'generated-assets.glb');
+  await mkdir(path.dirname(projectAsset), { recursive: true });
+  await copyFile(generatedAsset, projectAsset);
+  await rm(generatedAsset, { force: true });
+
+  const result = await runGodotPreviewPipeline({
+    job, root, out, docker, project, projectPath, initialLogs: [blender],
+  });
   return {
-    status: 'succeeded',
-    message: 'Godot import, headless launch and Linux export completed.',
-    export_preset: exportPreset,
-    build: { path: 'autopolis-game.x86_64', size_bytes: buildInfo.size },
-    logs: [imported, tested, exported].map(item => String(item.stdout || '') + String(item.stderr || '')).join('\\n').slice(-60000),
+    ...result,
+    generated_asset: { path: 'assets/generated-assets.glb', size_bytes: assetInfo.size },
   };
 }
 
