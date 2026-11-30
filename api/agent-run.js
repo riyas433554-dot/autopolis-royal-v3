@@ -5,7 +5,7 @@ import { buildCompanyOutput } from './company-output.js';
 import { getLlmConfig, callChatCompletion, responseText } from './llm-runtime.js';
 import { executeAgentTool } from './agent-tools.js';
 import { dispatchVideoRender, isPrivateVideoTestTask } from './video-renderer.js';
-import { buildCompanyProductionWorkflowPrompt, shouldDispatchVideoRenderer } from './company-production-workflows.js';
+import { buildCompanyProductionWorkflowPrompt, getCompanyProductionWorkflow, shouldDispatchVideoRenderer } from './company-production-workflows.js';
 
 const ECC_REPO = 'affaan-m/ECC';
 const MAX_OUTPUT_CHARS = 50000;
@@ -433,7 +433,8 @@ export default async function handler(req, res) {
               renderRow = insertedRender;
             }
             const callbackUrl = new URL('/api/video-render-callback', publicBase).toString();
-            const dispatched = await dispatchVideoRender({ task, result, callbackUrl });
+            const videoWorkflow = getCompanyProductionWorkflow(task);
+            const dispatched = await dispatchVideoRender({ task, result, callbackUrl, profile: videoWorkflow?.profile });
             const { error: renderUpdateError } = await supabase.from('video_render_jobs').update({
               renderer_job_id: dispatched.job_id,
               provider: privateVideoTest ? 'private_test' : dispatched.provider,
