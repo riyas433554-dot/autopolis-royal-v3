@@ -222,3 +222,19 @@ test('Godot bundles project text files even when input_paths selects an attached
   const bundle=buildProjectFileBundle([{path:'game/project.godot',content:'config_version=5'},{path:'game/main.gd',content:'extends Node'}],validated,[assetPath]);
   assert.deepEqual(bundle.map(file=>file.path),['game/project.godot','game/main.gd']);
 });
+
+test('3D game composite action bundles the Godot project and Blender source into one job', () => {
+  const validated = validateMediaToolRequest({
+    action: 'game_3d_pipeline',
+    request: 'Render Blender assets, import into Godot, run headless tests and export a Linux build',
+    project_path: 'game',
+  });
+  assert.equal(validated.feature, 'godot');
+  const files = [
+    { path: 'game/project.godot', content: 'config' },
+    { path: 'game/main.tscn', content: '[gd_scene]' },
+    { path: 'game/assets/create_assets.py', content: 'import bpy' },
+  ];
+  assert.deepEqual(buildProjectFileBundle(files, validated).map(file => file.path), files.map(file => file.path));
+  assert.throws(() => buildProjectFileBundle([], validated), /requires private project source files/);
+});
