@@ -27,6 +27,10 @@ AI_STUDIO_URL = os.getenv("AI_VIDEO_STUDIO_URL", "http://127.0.0.1:7860").rstrip
 MAX_VIDEO_BYTES = 100 * 1024 * 1024
 MAX_SOURCE_BYTES = 1024 * 1024 * 1024
 
+def _create_hf_client(space: str, token: str | None = None):
+    """Create a Gradio Client using the gradio_client 1.x auth keyword."""
+    return Client(space, hf_token=token or None, verbose=False)
+
 
 class RenderJobRequest(BaseModel):
     task_id: int = Field(gt=0)
@@ -200,7 +204,7 @@ def _generate_kokoro_hf_audio(script: str, target: str):
     space = os.getenv("KOKORO_HF_SPACE", "Nymbo/Kokoro-TTS").strip()
     voice = os.getenv("KOKORO_HF_VOICE", "af_heart").strip()
     speed = float(os.getenv("KOKORO_HF_SPEED", "1.0"))
-    client = Client(space, token=os.getenv("HF_TOKEN", "").strip() or None, verbose=False)
+    client = _create_hf_client(space, os.getenv("HF_TOKEN", "").strip() or None)
     result = client.predict(script, speed, voice, api_name="/generate_speech")
 
     # Gradio Audio may return a path/URL, a path dictionary, or (sample_rate, waveform).
@@ -805,7 +809,7 @@ def _render_with_hf_zerogpu(script: str, title: str, deliverable_type: str, temp
     """Generate short visual clips through a public Hugging Face ZeroGPU Gradio Space."""
     space = os.getenv("HF_ZEROGPU_SPACE", "alexcheng0072/wan27-free-video-generator").strip()
     token = os.getenv("HF_TOKEN", "").strip() or None
-    client = Client(space, token=token, verbose=False)
+    client = _create_hf_client(space, token)
     prompts = _scene_prompts(script, limit=int(os.getenv("HF_ZEROGPU_SCENE_WORDS", "42")))
     if not prompts:
         raise RuntimeError("No script scenes available for ZeroGPU video generation")
@@ -907,7 +911,7 @@ def _render_with_ltx_zerogpu(script: str, title: str, deliverable_type: str,
     request_width, request_height = (1024, 1536) if deliverable_type == "reel" else (1536, 1024)
     # Initialize the remote client only after local profile validation, so
     # rejected dimensions do not even contact the public Space.
-    client = Client(space, token=token, verbose=False)
+    client = _create_hf_client(space, token)
     max_clip_seconds = float(os.getenv("LTX_ZEROGPU_MAX_CLIP_SECONDS", "10"))
     if not 1 <= max_clip_seconds <= 10:
         raise RuntimeError("LTX_ZEROGPU_MAX_CLIP_SECONDS must be between 1 and 10 seconds")
