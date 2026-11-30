@@ -241,10 +241,20 @@ export async function dispatchVideoRender({
     profile: profile || env.VIDEO_RENDER_PROFILE,
     resolution: resolution || task?.video_resolution || task?.resolution || env.VIDEO_RENDER_RESOLUTION,
   });
+  const renderIdentity = {
+    private_test: payload.private_test,
+    title: payload.title,
+    description: payload.description,
+    deliverable_type: payload.deliverable_type,
+    script: payload.script,
+    profile: payload.profile,
+    resolution: payload.resolution,
+  };
+  const renderHash = createHash('sha256').update(JSON.stringify(renderIdentity)).digest('hex').slice(0, 16);
   const headers = {
     authorization: 'Bearer ' + token,
     'content-type': 'application/json',
-    'idempotency-key': 'autopolis-task-' + payload.task_id + '-' + createHash('sha256').update(payload.script + '\\0' + payload.resolution).digest('hex').slice(0, 16),
+    'idempotency-key': 'autopolis-task-' + payload.task_id + '-' + renderHash,
   };
   const request = {
     method: 'POST',
