@@ -1,4 +1,4 @@
-const VIDEO_COMPANIES = new Set([4, 5, 6, 10, 14]);
+const VIDEO_COMPANIES = new Set([3, 4, 5, 6, 10, 14]);
 const GAME_COMPANIES = new Set([12, 17]);
 
 function taskText(task = {}) {
@@ -108,26 +108,31 @@ export function getCompanyProductionWorkflow(task = {}) {
   let key = null;
   let profile = '';
 
-  if (GAME_COMPANIES.has(companyId) || String(task.deliverable_type || '').toLowerCase() === 'game') {
+  const deliverableType = String(task.deliverable_type || '').toLowerCase();
+  if (GAME_COMPANIES.has(companyId) || deliverableType === 'game') {
     key = 'game';
-    profile = has(text, /\b3d\b|three[- ]dimensional|third[- ]person|3d assets/) ? '3d-game' : '2d-game';
-  } else if (companyId === 7 || has(text, /vfx|cgi|composit|visual effects|sound effects|\bsfx\b|post[- ]production/)) {
+    profile = has(text, /\\b3d\\b|three[- ]dimensional|third[- ]person|3d assets/) ? '3d-game' : '2d-game';
+  } else if (companyId === 7) {
     key = 'vfx';
     profile = 'vfx-cgi-edit-sfx';
   } else if (companyId === 16 || has(text, /construction|bill of materials|site work|building project/)) {
     key = 'construction';
     profile = 'construction-planning';
-  } else if (VIDEO_COMPANIES.has(companyId) || ['video', 'reel', 'anime', 'movie'].includes(String(task.deliverable_type || '').toLowerCase())) {
-    key = 'video';
-    profile = videoProfile(text, companyId);
   } else if (companyId === 13 || has(text, /social campaign|ad creative|advertisement/)) {
     key = 'video';
     profile = 'social-ad-creative';
+  } else if (VIDEO_COMPANIES.has(companyId) || ['video', 'reel', 'anime', 'movie'].includes(deliverableType)) {
+    key = 'video';
+    profile = videoProfile(text, companyId);
+  } else if (has(text, /vfx|cgi|composit|visual effects|sound effects|\\bsfx\\b|post[- ]production/)) {
+    key = 'vfx';
+    profile = 'vfx-cgi-edit-sfx';
   }
 
   if (!key) return null;
   const base = WORKFLOWS[key];
   const companyNames = {
+    3: 'Documentary & Archive Studio',
     4: 'Royal Film & Movie Studio',
     5: 'Autopolis Cartoon Studio',
     6: 'Video & Content Studio 1',
@@ -142,11 +147,12 @@ export function getCompanyProductionWorkflow(task = {}) {
     requiredActions: [...base.requiredActions],
     qualityGates: [...base.qualityGates],
     deliverables: [...base.deliverables],
+    releaseChecklist: [...base.qualityGates],
   };
 
   if (key === 'game' && profile === '3d-game') {
-    workflow.requiredActions = ['blender_validate', 'blender_export', 'godot_validate', 'godot_test', 'godot_export'];
-    workflow.phases.splice(2, 0, 'Create/export 3D assets in Blender, then import the exact exported assets into the Godot project.');
+    workflow.requiredActions = ['game_3d_pipeline'];
+    workflow.phases.splice(2, 0, 'Create a Blender scene at blender/scene.blend or blender/create_assets.py (assets/ equivalents accepted). The composite worker exports generated-assets.glb into game/assets/generated-assets.glb, then imports, tests and exports the Godot project in the same job.');
   }
   if (key === 'video' && profile === 'social-ad-creative') {
     workflow.business = 'Social & Ads Agency';
