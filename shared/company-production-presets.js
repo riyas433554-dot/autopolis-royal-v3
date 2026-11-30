@@ -65,7 +65,7 @@ export const COMPANY_PRODUCTION_PRESETS = Object.freeze([
     description: 'Prepare scope, site assumptions and missing data, phased schedule, quantity/Bill of Materials with units and calculation basis, cost estimate with price source/date, concept drawing or non-structural model if requested, risk/safety checklist, inspection points and change log. Flag permits and structural/safety decisions for licensed local professionals. Do not claim engineering certification or physical construction.',
   },
   {
-    id: 'social-ad', label: 'Business · Social ad campaign', company_id: 13, deliverable_type: 'ad',
+    id: 'social-ad', label: 'Business · Social ad campaign', company_id: 13, deliverable_type: 'video',
     title: 'Produce a social ad campaign draft',
     description: 'Create campaign objective, audience/placement, CTA, copy variants, storyboard, original or rights-cleared creative, platform-specific format, captions, factual-claim/brand/rights checks and a private handoff package. Publishing is separate and requires connected account and configured quality/safety checks.',
   },
