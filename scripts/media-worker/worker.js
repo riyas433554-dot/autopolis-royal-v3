@@ -108,10 +108,11 @@ async function execute(job,root,out) {
     return {message:'Godot import '+(action==='godot_test'?'and headless launch ':'')+'passed',logs:logs.slice(-MAX_LOG)};
   }
   if(action.startsWith('blender_')||action==='cgi_render'||action==='vfx_composite') {
-    const candidates=await collectFiles(root),blend=candidates.find(f=>f.toLowerCase().endsWith('.blend')),
-      script=candidates.find(f=>f.toLowerCase().endsWith('.py'));
-    if(!blend&&!script) throw new Error('Blender requires a private .blend file or a procedural .py scene script');
-    const source=blend||script,rel='/work/'+path.relative(root,source).split(path.sep).join('/');
+    const candidates=await collectFiles(root);
+    const source=await resolveBlenderScenePath({
+      root,projectPath:job.project_path,inputPaths:job.input_paths,scenePaths:candidates,
+    });
+    const blend=source.toLowerCase().endsWith('.blend'),rel='/work/'+path.relative(root,source).split(path.sep).join('/');
     const loadArgs=blend?['--background',rel]:['--background','--python',rel];
     if(action==='blender_validate') {
       const result=await docker(job,root,out,[...loadArgs,'--python-expr',"import bpy; print('AUTOPOLIS_BLEND_SCENES', len(bpy.data.scenes))"]);
