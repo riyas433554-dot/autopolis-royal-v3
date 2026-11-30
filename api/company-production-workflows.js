@@ -195,3 +195,59 @@ export function shouldDispatchVideoRenderer(task = {}) {
   const type = String(task.deliverable_type || '').toLowerCase();
   return Number(task.company_id) !== 7 && ['video', 'reel', 'anime', 'movie'].includes(type);
 }
+
+const REQUIRED_MEDIA_ARTIFACTS = Object.freeze({
+  game_2d_pipeline: [
+    'autopolis-godot-runtime.tar.xz',
+    'autopolis-game-project.tar.gz',
+    'run-game.sh',
+    'game-build-receipt.json',
+  ],
+  game_3d_pipeline: [
+    'autopolis-godot-runtime.tar.xz',
+    'autopolis-game-project.tar.gz',
+    'run-game.sh',
+    'game-build-receipt.json',
+  ],
+  vfx_pipeline: [
+    'vfx-review.mp4',
+    'generated-sfx.wav',
+    'vfx-qc.json',
+  ],
+});
+
+export function validateRequiredMediaEvidence(workflow, submissions = [], polls = []) {
+  const requiredActions = Array.isArray(workflow?.requiredActions) ? workflow.requiredActions : [];
+  for (const action of requiredActions) {
+    const submission = submissions.find(item => item?.action === action && typeof item.job_id === 'string' && item.job_id.trim());
+    if (!submission) return 'Required production action was not dispatched: ' + action;
+    const matchingPolls = polls.filter(item => item?.job_id === submission.job_id);
+    const completed = matchingPolls.find(item => item?.status === 'succeeded');
+    if (!completed) {
+      const failed = matchingPolls.find(item => item?.status === 'failed');
+      return failed
+        ? 'Required production action failed: ' + action + (failed.error ? ' · ' + String(failed.error).slice(0, 240) : '')
+        : 'Required production action has no terminal success receipt: ' + action;
+    }
+    const receipt = completed.receipt && typeof completed.receipt === 'object' ? completed.receipt : null;
+    if (!receipt || receipt.runner !== 'github-actions-ephemeral' || receipt.action !== action ||
+        !Number.isInteger(Number(receipt.artifact_count)) || Number(receipt.artifact_count) < 1) {
+      return 'Required production action has an invalid worker receipt: ' + action;
+    }
+    const artifacts = Array.isArray(completed.artifacts) ? completed.artifacts : [];
+    const validArtifacts = artifacts.filter(item =>
+      typeof item?.path === 'string' && item.path.trim() &&
+      Number.isSafeInteger(Number(item.size_bytes)) && Number(item.size_bytes) > 0 &&
+      /^[a-f0-9]{64}$/i.test(String(item.sha256 || '')));
+    if (validArtifacts.length !== artifacts.length || artifacts.length !== Number(receipt.artifact_count)) {
+      return 'Required production action artifact metadata is incomplete: ' + action;
+    }
+    const expected = REQUIRED_MEDIA_ARTIFACTS[action] || [];
+    for (const requiredPath of expected) {
+      if (!validArtifacts.some(item => item.path.split('/').pop() === requiredPath)) {
+        return 'Required production action is missing expected artifact ' + requiredPath + ': ' + action;
+      }
+    }
+  }
+  return null;
+}
