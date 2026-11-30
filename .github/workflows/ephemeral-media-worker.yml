@@ -37,6 +37,10 @@ jobs:
           load: true
           cache-from: type=gha,scope=autopolis-media-sandbox
           cache-to: type=gha,mode=max,scope=autopolis-media-sandbox
+      - name: Run connected 2D, 3D and VFX production pipelines in isolated sandbox
+        env:
+          MEDIA_SANDBOX_IMAGE: autopolis-media-sandbox:local
+        run: node scripts/media-worker/production-pipeline-smoke.js
       - name: Run Godot, Blender and FFmpeg inside network-disabled sandbox
         shell: bash
         run: |
