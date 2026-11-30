@@ -80,7 +80,7 @@ test('archive URL action signs only a current leased job output', async () => {
   const calls=[];
   const env={MEDIA_TOOL_WORKER_TOKEN:'worker-secret',MEDIA_ARCHIVE_R2_ACCOUNT_ID:'0123456789abcdef0123456789abcdef',
     MEDIA_ARCHIVE_R2_BUCKET:'autopolis-archive',MEDIA_ARCHIVE_R2_ACCESS_KEY_ID:'test-access-key',MEDIA_ARCHIVE_R2_SECRET_ACCESS_KEY:'test-secret-key'};
-  const handler=createMediaToolWorkerHandler({supabaseClient:{rpc:async(name,args)=>{calls.push({name,args});return {data:name==='get_media_tool_job_for_worker'?{id:jobId}:null,error:null;}}},env});
+  const handler=createMediaToolWorkerHandler({supabaseClient:{rpc:async(name,args)=>{calls.push({name,args});return {data:name==='get_media_tool_job_for_worker'?{id:jobId}:null,error:null}}},env});
   const res=response();await handler(request({action:'archive_url',job_id:jobId,lease_token:lease,path:'final/movie.mp4',size_bytes:20*1024*1024,sha256:'a'.repeat(64)}),res);
   assert.equal(res.statusCode,200);assert.match(res.body.put_url,/X-Amz-Signature=/);assert.match(res.body.head_url,/X-Amz-Signature=/);
   assert.equal(res.body.key,'media-tool-jobs/'+jobId+'/final/movie.mp4');assert.equal(calls[0].name,'get_media_tool_job_for_worker');
