@@ -130,3 +130,15 @@ test('VFX company video tasks use the VFX pipeline without duplicate generic vid
   assert.equal(shouldDispatchVideoRenderer({ company_id: 6, deliverable_type: 'video' }), true);
   assert.equal(shouldDispatchVideoRenderer({ company_id: 13, deliverable_type: 'video' }), true);
 });
+
+test('game studio video deliverables use the video renderer rather than game build workflow', () => {
+  const workflow = getCompanyProductionWorkflow({
+    company_id: 17,
+    title: 'Create a gameplay trailer',
+    description: 'Cinematic video trailer for a 3D game.',
+    deliverable_type: 'video',
+  });
+  assert.equal(workflow.renderPipeline, 'video-renderer');
+  assert.equal(workflow.profile, 'game-trailer');
+  assert.equal(shouldDispatchVideoRenderer({ company_id: 17, deliverable_type: 'video' }), true);
+});
