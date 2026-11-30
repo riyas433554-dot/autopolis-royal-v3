@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, writeFile, stat, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { ensureLinuxExportPreset, runGame3dPipeline } from '../scripts/media-worker/production-pipelines.js';
+import { ensureLinuxExportPreset, runGame2dPipeline, runGame3dPipeline } from '../scripts/media-worker/production-pipelines.js';
 
 test('adds a Linux/X11 preset without deleting existing presets and is idempotent', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'autopolis-export-preset-'));
