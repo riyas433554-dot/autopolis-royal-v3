@@ -51,11 +51,17 @@ test('fails closed when renderer configuration is absent or response is not acce
   await assert.rejects(dispatchVideoRender({
     task: { id: 42, title: 'Reel', deliverable_type: 'reel' }, result: 'Script', env: {},
   }), /VIDEO_RENDERER_URL and VIDEO_RENDERER_TOKEN/);
+  let attempts=0;
   await assert.rejects(dispatchVideoRender({
     task: { id: 42, title: 'Reel', deliverable_type: 'reel' }, result: 'Script',
     env: { VIDEO_RENDERER_URL: 'https://renderer.example', VIDEO_RENDERER_TOKEN: 'secret' },
-    fetchImpl: async () => new Response(JSON.stringify({ error: 'busy' }), { status: 503 }),
+    sleepImpl: async () => {},
+    fetchImpl: async () => {
+      attempts+=1;
+      return new Response(JSON.stringify({ error: 'busy' }), { status: 503 });
+    },
   }), /renderer rejected job/);
+  assert.equal(attempts,3);
 });
 
 test('extracts only spoken lines from a markdown voiceover table', () => {
