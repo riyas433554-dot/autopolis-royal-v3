@@ -38,8 +38,10 @@ test('3D pipeline exports Blender GLB into the Godot project, tests and produces
     const docker = async (_job, _root, outputDir, args) => {
       calls.push(args);
       if (args[0] === 'blender') await writeFile(path.join(outputDir, 'generated-assets.glb'), Buffer.from('GLB-test'));
+      if (args[0] === 'godot' && args.includes('--export-pack')) await writeFile(path.join(outputDir, 'autopolis-game.pck'), Buffer.from('pack-test'));
       if (args[0] === 'bash') {
-        await writeFile(path.join(outputDir, 'autopolis-game.x86_64'), Buffer.from('playable-build'));
+        await writeFile(path.join(outputDir, 'autopolis-godot-runtime.tar.gz'), Buffer.from('runtime-archive'));
+        await writeFile(path.join(outputDir, 'autopolis-game-project.tar.gz'), Buffer.from('project-archive'));
       }
       return { stdout: 'ok', stderr: '' };
     };
@@ -51,11 +53,14 @@ test('3D pipeline exports Blender GLB into the Godot project, tests and produces
     });
     assert.equal(result.status, 'succeeded');
     assert.equal(result.export_preset, 'Linux/X11');
-    assert.deepEqual(calls.map(args => args[0]), ['blender', 'godot', 'godot', 'bash']);
-    assert.ok(calls[3].includes('--export-release'));
+    assert.deepEqual(calls.map(args => args[0]), ['blender', 'godot', 'godot', 'godot', 'bash']);
+    assert.ok(calls[3].includes('--export-pack'));
     assert.equal((await readFile(path.join(project, 'assets', 'generated-assets.glb'))).toString(), 'GLB-test');
-    assert.equal((await readFile(path.join(out, 'autopolis-game.x86_64'))).toString(), 'playable-build');
-    assert.ok((await stat(path.join(out, 'autopolis-game.x86_64'))).size > 0);
+    assert.equal(result.generated_asset.path, 'assets/generated-assets.glb');
+    assert.equal((await readFile(path.join(out, 'autopolis-godot-runtime.tar.gz'))).toString(), 'runtime-archive');
+    assert.equal((await readFile(path.join(out, 'autopolis-game-project.tar.gz'))).toString(), 'project-archive');
+    assert.ok((await stat(path.join(out, 'game-build-receipt.json'))).size > 0);
+    await assert.rejects(() => stat(path.join(out, 'autopolis-game.pck')), { code: 'ENOENT' });
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -114,14 +119,19 @@ test('2D game pipeline imports, headless-tests and exports a Linux build with pi
     const calls = [];
     const docker = async (_job, _root, outputDir, args) => {
       calls.push(args);
-      if (args[0] === 'bash') await writeFile(path.join(outputDir, 'autopolis-game.x86_64'), Buffer.from('2d-build'));
+      if (args[0] === 'godot' && args.includes('--export-pack')) await writeFile(path.join(outputDir, 'autopolis-game.pck'), Buffer.from('pack-test'));
+      if (args[0] === 'bash') {
+        await writeFile(path.join(outputDir, 'autopolis-godot-runtime.tar.gz'), Buffer.from('runtime-archive'));
+        await writeFile(path.join(outputDir, 'autopolis-game-project.tar.gz'), Buffer.from('project-archive'));
+      }
       return { stdout: 'ok', stderr: '' };
     };
     const result = await runGame2dPipeline({ job: { action: 'game_2d_pipeline', project_path: 'game2d' }, root: work, out, docker });
     assert.equal(result.status, 'succeeded');
-    assert.deepEqual(calls.map(args => args[0]), ['godot', 'godot', 'bash']);
+    assert.deepEqual(calls.map(args => args[0]), ['godot', 'godot', 'godot', 'bash']);
     assert.equal(result.export_preset, 'Linux/X11');
-    assert.equal((await readFile(path.join(out, 'autopolis-game.x86_64'))).toString(), '2d-build');
+    assert.equal(result.runtime_bundle.path, 'autopolis-godot-runtime.tar.gz');
+    assert.equal((await readFile(path.join(out, 'autopolis-game-project.tar.gz'))).toString(), 'project-archive');
   } finally {
     await rm(root, { recursive: true, force: true });
   }
