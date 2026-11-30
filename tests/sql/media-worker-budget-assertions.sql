@@ -1,6 +1,6 @@
 -- Disposable PostgreSQL assertions for queue and private-storage budgets.
 do $$
-declare tasks integer[]:='{}'::integer[];t integer;j jsonb;jid uuid;asset jsonb;aid uuid;pending_id uuid;expired integer;i integer;n integer;failed boolean;started timestamptz:=now();old_id uuid;recent_id uuid;pruned integer;
+declare tasks integer[]:='{}'::integer[];t integer;j jsonb;jid uuid;asset jsonb;aid uuid;pending_id uuid;expired integer;i integer;n integer;failed boolean;started timestamptz:=now();old_id uuid;recent_id uuid;pruned integer;egress_job uuid;egress_job2 uuid;egress_token uuid:='00000000-0000-4000-8000-000000000021';egress_token2 uuid:='00000000-0000-4000-8000-000000000022';egress_result jsonb;
 begin
  update public.agent_lifecycle_profiles set lifecycle_status='company',company_id=agent_id where agent_id between 1 and 8;
  update public.company_members set is_active=true where agent_id between 1 and 8;
@@ -20,6 +20,20 @@ begin
  exception when others then if position('Global media output storage budget' in sqlerrm)=0 then raise;end if;failed:=true;end;
  if not failed then raise exception '200 MB output storage cap did not reject another job';end if;
  update autopolis_private.media_tool_jobs set artifacts='[]'::jsonb,updated_at=now() where created_at>=started;
+ select id into egress_job from autopolis_private.media_tool_jobs where created_at>=started order by id limit 1;
+ select id into egress_job2 from autopolis_private.media_tool_jobs where created_at>=started order by id offset 1 limit 1;
+ update autopolis_private.media_tool_jobs set status='running',lease_token=egress_token,attempt_count=1 where id=egress_job;
+ select public.reserve_media_tool_egress(egress_job,egress_token,10485760) into egress_result;
+ if (egress_result->>'reservation_bytes')::bigint<>10485760 then raise exception 'Monthly egress reservation amount incorrect';end if;
+ perform public.reserve_media_tool_egress(egress_job,egress_token,10485760);
+ if (select reserved_bytes from autopolis_private.media_tool_egress_usage where usage_month=date_trunc('month',now())::date)<>10485760 then raise exception 'Egress reservation was not idempotent';end if;
+ insert into autopolis_private.media_tool_egress_usage(usage_month,reserved_bytes) values(date_trunc('month',now())::date,4294967295)
+ on conflict(usage_month) do update set reserved_bytes=excluded.reserved_bytes;
+ update autopolis_private.media_tool_jobs set status='running',lease_token=egress_token2,attempt_count=1 where id=egress_job2;
+ failed:=false;begin perform public.reserve_media_tool_egress(egress_job2,egress_token2,1);
+ exception when others then if position('Monthly media input egress budget' in sqlerrm)=0 then raise;end if;failed:=true;end;
+ if not failed then raise exception '4 GB monthly media input egress cap did not reject reservation';end if;
+ update autopolis_private.media_tool_jobs set status='succeeded',lease_token=null,updated_at=now() where id in (egress_job,egress_job2);
  for i in 2..8 loop select public.create_media_tool_task_asset(tasks[i],'asset-'||i||'.bin','application/octet-stream',52428800) into asset;
  aid:=(asset->>'asset_id')::uuid;if not public.confirm_media_tool_task_asset(tasks[i],aid,52428800) then raise exception 'Asset confirmation failed';end if;end loop;
  failed:=false;begin perform public.create_media_tool_task_asset(tasks[1],'global-overflow.bin','application/octet-stream',52428800);

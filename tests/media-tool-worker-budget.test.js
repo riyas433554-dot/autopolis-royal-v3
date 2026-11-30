@@ -42,3 +42,17 @@ test('cleanup prunes history when no storage objects are expired',async()=>{
  const res=response();await handler(request({action:'cleanup'}),res);assert.equal(res.statusCode,200);assert.equal(res.body.pruned_jobs,3);
  assert.deepEqual(calls,['list_expired_media_tool_storage','prune_media_tool_job_history']);
 });
+
+test('worker egress reservation requires a valid leased job and records byte amount',async()=>{
+ const jobId='00000000-0000-4000-8000-000000000021',token='00000000-0000-4000-8000-000000000022',calls=[];
+ const client={rpc:async(name,args)=>{calls.push({name,args});return {data:{reserved_bytes:1024},error:null};}};
+ const handler=createMediaToolWorkerHandler({supabaseClient:client,env:{MEDIA_TOOL_WORKER_TOKEN:'worker-secret'}});
+ const res=response();await handler(request({action:'reserve_egress',job_id:jobId,lease_token:token,bytes:1024}),res);
+ assert.equal(res.statusCode,200);assert.equal(calls[0].name,'reserve_media_tool_egress');assert.equal(calls[0].args.p_bytes,1024);
+});
+test('worker egress reservation rejects more than 50 MB per job before database call',async()=>{
+ let calls=0;const client={rpc:async()=>{calls++;return {data:null,error:null};}};
+ const handler=createMediaToolWorkerHandler({supabaseClient:client,env:{MEDIA_TOOL_WORKER_TOKEN:'worker-secret'}});
+ const res=response();await handler(request({action:'reserve_egress',job_id:'00000000-0000-4000-8000-000000000031',lease_token:'00000000-0000-4000-8000-000000000032',bytes:52428801}),res);
+ assert.equal(res.statusCode,400);assert.equal(calls,0);
+});

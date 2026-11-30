@@ -53,6 +53,13 @@ export function createMediaToolWorkerHandler({ supabaseClient, env = process.env
         const {data:pruned,error:pruneError}=await supabaseClient.rpc('prune_media_tool_job_history',{p_retention_days:14});if(pruneError)throw pruneError;
         return res.status(200).json({ok:true,deleted_objects:entries.length,expired_jobs:jobIds.size,expired_inputs:assetIds.size,marked,pruned_jobs:Number(pruned||0)});
       }
+      if (action === 'reserve_egress') {
+        const jobId=validJobId(req.body?.job_id),leaseToken=validJobId(req.body?.lease_token),bytes=Number(req.body?.bytes);
+        if(!jobId||!leaseToken||!Number.isSafeInteger(bytes)||bytes<0||bytes>50*1024*1024) return res.status(400).json({error:'Invalid media input egress reservation'});
+        const {data,error}=await supabaseClient.rpc('reserve_media_tool_egress',{p_job_id:jobId,p_lease_token:leaseToken,p_bytes:bytes});
+        if(error)throw error;
+        return res.status(200).json({ok:true,reservation:data});
+      }
       if (action === 'has_work') {
         const { data, error } = await supabaseClient.rpc('has_pending_media_tool_jobs');
         if (error) throw error;

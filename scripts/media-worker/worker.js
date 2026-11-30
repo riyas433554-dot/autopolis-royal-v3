@@ -65,19 +65,22 @@ async function downloadInputAssets(job,root) {
   const assets=Array.isArray(job.input_assets)?job.input_assets:[];
   if(assets.length>10)throw new Error('Input asset count exceeds 10');
   const projectPrefix=job.project_path?safePath(job.project_path)+'/':'';
-  let total=0;
+  let total=0;const prepared=[];
   for(const asset of assets) {
     const rel=safePath(projectPrefix+safePath(asset.relative_path)),target=path.resolve(root,rel);
     if(!target.startsWith(root+path.sep))throw new Error('Input asset path escaped workspace');
     const size=Number(asset.size_bytes);
     if(!Number.isSafeInteger(size)||size<1||size>50*1024*1024)throw new Error('Private input asset exceeds 50 MB limit');
-    total+=size;if(total>200*1024*1024)throw new Error('Private input assets exceed 200 MB total');
-    const url=validateStorageUrl(asset.signed_url,'/storage/v1/object/sign/autopolis-media-tool-inputs/');
-    const response=await fetch(url,{signal:AbortSignal.timeout(120000)});
+    total+=size;if(total>50*1024*1024)throw new Error('Private input assets exceed 50 MB total');
+    prepared.push({asset,rel,target,size,url:validateStorageUrl(asset.signed_url,'/storage/v1/object/sign/autopolis-media-tool-inputs/')});
+  }
+  if(total>0)await apiJson('reserve_egress',{job_id:job.id,lease_token:job.lease_token,bytes:total});
+  for(const item of prepared) {
+    const response=await fetch(item.url,{signal:AbortSignal.timeout(120000)});
     if(!response.ok)throw new Error('Private input asset download failed HTTP '+response.status);
     const bytes=Buffer.from(await response.arrayBuffer());
-    if(bytes.length!==size)throw new Error('Private input asset size mismatch for '+String(asset.file_name||'asset'));
-    await mkdir(path.dirname(target),{recursive:true});await writeFile(target,bytes,{mode:0o600});
+    if(bytes.length!==item.size)throw new Error('Private input asset size mismatch for '+String(item.asset.file_name||'asset'));
+    await mkdir(path.dirname(item.target),{recursive:true});await writeFile(item.target,bytes,{mode:0o600});
   }
 }
 async function docker(job,root,out,args,timeoutMs=600000) {

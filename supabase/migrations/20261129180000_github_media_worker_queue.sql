@@ -41,6 +41,22 @@ create table if not exists autopolis_private.media_tool_jobs (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+create table if not exists autopolis_private.media_tool_egress_usage (
+  usage_month date primary key,
+  reserved_bytes bigint not null default 0 check (reserved_bytes>=0)
+);
+create table if not exists autopolis_private.media_tool_egress_reservations (
+  job_id uuid not null references autopolis_private.media_tool_jobs(id) on delete cascade,
+  attempt_count integer not null,
+  usage_month date not null,
+  reserved_bytes bigint not null check (reserved_bytes between 1 and 52428800),
+  created_at timestamptz not null default now(),
+  primary key(job_id,attempt_count,usage_month)
+);
+revoke all on table autopolis_private.media_tool_egress_usage from public,anon,authenticated;
+revoke all on table autopolis_private.media_tool_egress_reservations from public,anon,authenticated;
+grant select,insert,update on table autopolis_private.media_tool_egress_usage to service_role;
+grant select,insert,update,delete on table autopolis_private.media_tool_egress_reservations to service_role;
 create index if not exists media_tool_jobs_claim_idx
   on autopolis_private.media_tool_jobs(status,created_at) where status in ('queued','running');
 revoke all on table autopolis_private.media_tool_jobs from public, anon, authenticated;
@@ -200,6 +216,34 @@ begin
   return to_jsonb(v_job);
 end $$;
 
+
+create or replace function public.reserve_media_tool_egress(p_job_id uuid,p_lease_token uuid,p_bytes bigint)
+returns jsonb language plpgsql security definer set search_path=pg_catalog,autopolis_private as $expire$
+declare v_month date:=date_trunc('month',now())::date;v_attempt integer;v_existing bigint;v_used bigint;v_found boolean;
+begin
+ if p_bytes<0 or p_bytes>52428800 then raise exception 'Media input egress reservation must be 0..50 MB'; end if;
+ select attempt_count into v_attempt from autopolis_private.media_tool_jobs
+ where id=p_job_id and status='running' and lease_token=p_lease_token for update;
+ if not found then raise exception 'Media job lease is invalid for egress reservation'; end if;
+ if p_bytes=0 then return jsonb_build_object('usage_month',v_month,'reserved_bytes',0); end if;
+ perform pg_advisory_xact_lock(2026113003);
+ select reserved_bytes into v_existing from autopolis_private.media_tool_egress_reservations
+ where job_id=p_job_id and attempt_count=v_attempt and usage_month=v_month;
+ v_found:=found;
+ if v_found then
+   if v_existing<>p_bytes then raise exception 'Egress reservation differs for this job attempt'; end if;
+   select reserved_bytes into v_used from autopolis_private.media_tool_egress_usage where usage_month=v_month;
+   return jsonb_build_object('usage_month',v_month,'reserved_bytes',v_used,'reservation_bytes',v_existing,'idempotent',true);
+ end if;
+ insert into autopolis_private.media_tool_egress_usage(usage_month,reserved_bytes) values(v_month,0) on conflict (usage_month) do nothing;
+ select reserved_bytes into v_used from autopolis_private.media_tool_egress_usage where usage_month=v_month for update;
+ if v_used+p_bytes>4294967296 then raise exception 'Monthly media input egress budget reached (4 GB)'; end if;
+ insert into autopolis_private.media_tool_egress_reservations(job_id,attempt_count,usage_month,reserved_bytes)
+ values(p_job_id,v_attempt,v_month,p_bytes);
+ update autopolis_private.media_tool_egress_usage set reserved_bytes=reserved_bytes+p_bytes where usage_month=v_month;
+ return jsonb_build_object('usage_month',v_month,'reserved_bytes',v_used+p_bytes,'reservation_bytes',p_bytes,'idempotent',false);
+end $expire$;
+
 create or replace function public.get_media_tool_job_for_worker(p_job_id uuid,p_lease_token uuid)
 returns jsonb language sql security definer set search_path=pg_catalog,autopolis_private as $$
   select to_jsonb(j) from autopolis_private.media_tool_jobs j
@@ -274,6 +318,8 @@ begin
  get diagnostics v_deleted=row_count;
  return v_deleted;
 end $expire$;
+revoke all on function public.reserve_media_tool_egress(uuid,uuid,bigint) from public,anon,authenticated;
+grant execute on function public.reserve_media_tool_egress(uuid,uuid,bigint) to service_role;
 revoke all on function public.prune_media_tool_job_history(integer) from public,anon,authenticated;
 grant execute on function public.prune_media_tool_job_history(integer) to service_role;
 revoke all on function public.list_expired_media_tool_storage(integer) from public,anon,authenticated;
