@@ -31,3 +31,10 @@ test('FFmpeg input path rejects traversal', async () => {
     /Unsafe media input path/
   );
 });
+
+test('FFmpeg input path rejects Windows traversal separators', async () => {
+  await assert.rejects(
+    resolveMediaInputPath({root:'/tmp/task-work',inputPaths:['..\\outside.mp4'],isFile:async()=>true}),
+    /Unsafe media input path/
+  );
+});
