@@ -252,3 +252,17 @@ def test_render_request_preserves_private_test_flag():
         callback_url="https://autopolis.example/callback",
     )
     assert request.private_test is True
+
+
+def test_gradio_client_uses_the_v1_hf_token_keyword(monkeypatch):
+    calls = []
+
+    class LegacyGradioClient:
+        def __init__(self, space, *, hf_token=None, verbose=True):
+            calls.append((space, hf_token, verbose))
+
+    monkeypatch.setattr(main, "Client", LegacyGradioClient)
+    client = main._create_hf_client("open-source-space", "hf-test-token")
+
+    assert isinstance(client, LegacyGradioClient)
+    assert calls == [("open-source-space", "hf-test-token", False)]
