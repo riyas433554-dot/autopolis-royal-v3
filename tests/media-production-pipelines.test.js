@@ -54,6 +54,7 @@ test('3D pipeline exports Blender GLB into the Godot project, tests and packages
     assert.equal(result.status, 'succeeded');
     assert.equal(result.export_preset, 'Linux/X11');
     assert.deepEqual(calls.map(args => args[0]), ['blender', 'godot', 'godot', 'godot', 'bash']);
+    assert.ok(calls[0].includes('/work/game/blender/create_assets.py'));
     assert.ok(calls[3].includes('--export-pack'));
     assert.equal((await readFile(path.join(project, 'assets', 'generated-assets.glb'))).toString(), 'GLB-test');
     assert.equal(result.generated_asset.path, 'assets/generated-assets.glb');
@@ -98,6 +99,7 @@ test('VFX pipeline renders a Blender scene, muxes procedural SFX and requires vi
     assert.equal(result.preview_duration_seconds, 3);
     assert.equal(result.sfx.profile, 'whoosh');
     assert.deepEqual(calls.map(args => args[0]), ['blender', 'ffmpeg', 'ffprobe']);
+    assert.ok(calls[0].includes('/work/vfx/blender/create_scene.py'));
     assert.equal((await readFile(path.join(out, 'vfx-review.mp4'))).toString(), 'mp4');
     assert.ok((await stat(path.join(out, 'generated-sfx.wav'))).size > 44);
     assert.ok((await stat(path.join(out, 'vfx-qc.json'))).size > 0);
