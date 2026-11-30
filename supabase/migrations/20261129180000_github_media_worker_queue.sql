@@ -340,10 +340,8 @@ revoke all on function public.prune_media_tool_job_history(integer) from public,
 grant execute on function public.prune_media_tool_job_history(integer) to service_role;
 revoke all on function public.list_expired_media_tool_storage(integer) from public,anon,authenticated;
 revoke all on function public.mark_expired_media_tool_storage(uuid[],uuid[],text[]) from public,anon,authenticated;
-revoke all on function public.mark_expired_media_tool_storage(uuid[],uuid[]) from public,anon,authenticated;
 grant execute on function public.list_expired_media_tool_storage(integer) to service_role;
 grant execute on function public.mark_expired_media_tool_storage(uuid[],uuid[],text[]) to service_role;
-grant execute on function public.mark_expired_media_tool_storage(uuid[],uuid[]) to service_role;
 revoke all on function public.create_media_tool_job(integer,integer,text,text,text,text,text[],jsonb) from public,anon,authenticated;
 revoke all on function public.claim_media_tool_job(text,integer) from public,anon,authenticated;
 revoke all on function public.get_media_tool_job_for_worker(uuid,uuid) from public,anon,authenticated;
