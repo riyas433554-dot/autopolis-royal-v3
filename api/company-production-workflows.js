@@ -169,6 +169,51 @@ export function getCompanyProductionWorkflow(task = {}) {
     workflow.requiredActions = [];
   }
 
+  const videoDeliverables = ['video', 'reel', 'anime', 'movie'];
+  if (key === 'vfx' && !videoDeliverables.includes(deliverableType)) {
+    workflow.requiredActions = [];
+    workflow.renderPipeline = null;
+    workflow.phases = [
+      'Define the VFX/editing service catalog, supported formats and realistic preview/final-delivery boundaries.',
+      'Create representative demo briefs for CGI, compositing, editing, motion graphics and SFX.',
+      'Document the production pipeline, review stages, revision policy and private client handoff.',
+      'Write portfolio page copy with clearly labelled sample work and no fabricated client claims.',
+    ];
+    workflow.qualityGates = [
+      'Separate capabilities verified by the worker from planned or aspirational services.',
+      'Label sample briefs as examples; do not claim a rendered video or finished SFX mix for a planning deliverable.',
+      'Keep all draft portfolio content private until owner review.',
+    ];
+    workflow.deliverables = [
+      'VFX/CGI/editing service catalog',
+      'Sample demo briefs',
+      'Production pipeline and revision policy',
+      'Portfolio page copy',
+      'Client handoff checklist',
+    ];
+  }
+  if (key === 'game' && deliverableType !== 'game') {
+    workflow.requiredActions = [];
+    workflow.renderPipeline = null;
+    workflow.phases = [
+      'Define the game studio services, target genres, supported platforms and production stages.',
+      'Prepare a game studio proposal/planning package with scope, milestones, team roles and assumptions.',
+      'Describe prototype, QA, asset-rights and release-readiness gates without claiming a playable build.',
+      'Prepare a client handoff and estimate template; keep commercial terms as assumptions unless confirmed.',
+    ];
+    workflow.qualityGates = [
+      'Distinguish a design/proposal deliverable from an executed playable game.',
+      'Mark estimates, schedules and staffing assumptions clearly.',
+      'Do not claim a published or sale-ready game without a verified build and release evidence.',
+    ];
+    workflow.deliverables = [
+      'Game studio services and capabilities',
+      'Proposal and milestone plan',
+      'Prototype/QA/release checklist',
+      'Client handoff and estimate template',
+    ];
+  }
+
   return workflow;
 }
 
