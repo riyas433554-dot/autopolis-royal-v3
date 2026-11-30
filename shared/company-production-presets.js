@@ -57,7 +57,7 @@ export const COMPANY_PRODUCTION_PRESETS = Object.freeze([
   {
     id: 'vfx-cgi-edit-sfx', label: 'Studio · VFX / CGI / Editing / SFX', company_id: 7, deliverable_type: 'video',
     title: 'Produce a VFX / CGI edit with SFX',
-    description: 'Create a Blender scene at game? no; use blender/create_scene.py or blender/scene.blend. Submit vfx_pipeline with project_path=vfx. It renders a 72-frame Blender scene, assembles a 3-second 1280x720 review cut, muxes deterministic procedural placeholder SFX and verifies H.264/AAC streams with ffprobe. Deliver the scene source, review cut, placeholder WAV and QC receipt; do not label the 3-second preview or tone as final commercial video/SFX.',
+    description: 'Create a Blender scene at vfx/blender/create_scene.py or vfx/blender/scene.blend (assets/ equivalents accepted). Submit vfx_pipeline with project_path=vfx. It renders a 72-frame Blender scene, assembles a 3-second 1280x720 review cut, muxes deterministic procedural placeholder SFX and verifies H.264/AAC streams with ffprobe. Deliver the scene source, review cut, placeholder WAV and QC receipt; do not label the 3-second preview or tone as final commercial video/SFX.',
   },
   {
     id: 'vyom-construction', label: 'Vyom Construction · Project plan', company_id: 16, deliverable_type: 'proposal',
