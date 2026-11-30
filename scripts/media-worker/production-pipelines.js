@@ -199,7 +199,7 @@ export async function runVfxPipeline({ job, root, out, docker }) {
     'ffmpeg', '-hide_banner', '-loglevel', 'error', '-y',
     '-framerate', '24', '-start_number', '1', '-i', '/out/frames/frame_%04d.png',
     '-i', '/out/generated-sfx.wav', '-t', '3',
-    '-vf', 'scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih),drawbox=x=24:y=24:w=240:h=64:color=white@0.12:t=fill',
+    '-vf', 'scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,drawbox=x=24:y=24:w=240:h=64:color=white@0.12:t=fill',
     '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p',
     '-c:a', 'aac', '-b:a', '128k', '-shortest', '/out/vfx-review.mp4',
   ], 900000);
