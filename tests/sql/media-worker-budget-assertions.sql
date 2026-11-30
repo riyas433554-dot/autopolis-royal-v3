@@ -1,6 +1,6 @@
 -- Disposable PostgreSQL assertions for queue and private-storage budgets.
 do $$
-declare tasks integer[]:='{}'::integer[];t integer;j jsonb;jid uuid;asset jsonb;aid uuid;pending_id uuid;expired integer;i integer;n integer;failed boolean;
+declare tasks integer[]:='{}'::integer[];t integer;j jsonb;jid uuid;asset jsonb;aid uuid;pending_id uuid;expired integer;i integer;n integer;failed boolean;started timestamptz:=now();
 begin
  update public.agent_lifecycle_profiles set lifecycle_status='company',company_id=agent_id where agent_id between 1 and 8;
  update public.company_members set is_active=true where agent_id between 1 and 8;
@@ -14,7 +14,12 @@ begin
  failed:=false;begin perform public.create_media_tool_job(tasks[7],7,'sfx_generate','audio','global cap','',array[]::text[],'[]'::jsonb);
  exception when others then if position('Global media queue limit' in sqlerrm)=0 then raise;end if;failed:=true;end;
  if not failed then raise exception 'Global cap did not reject job 21';end if;
- update autopolis_private.media_tool_jobs set status='succeeded',updated_at=now() where status='queued';
+ update autopolis_private.media_tool_jobs set status='succeeded',updated_at=now() where status='queued' and created_at>=started;
+ update autopolis_private.media_tool_jobs set artifacts=jsonb_build_array(jsonb_build_object('size_bytes',10485760)),updated_at=now() where created_at>=started;
+ failed:=false;begin perform public.create_media_tool_job(tasks[1],1,'sfx_generate','audio','output budget test','',array[]::text[],'[]'::jsonb);
+ exception when others then if position('Global media output storage budget' in sqlerrm)=0 then raise;end if;failed:=true;end;
+ if not failed then raise exception '200 MB output storage cap did not reject another job';end if;
+ update autopolis_private.media_tool_jobs set artifacts='[]'::jsonb,updated_at=now() where created_at>=started;
  for i in 2..8 loop select public.create_media_tool_task_asset(tasks[i],'asset-'||i||'.bin','application/octet-stream',52428800) into asset;
  aid:=(asset->>'asset_id')::uuid;if not public.confirm_media_tool_task_asset(tasks[i],aid,52428800) then raise exception 'Asset confirmation failed';end if;end loop;
  failed:=false;begin perform public.create_media_tool_task_asset(tasks[1],'global-overflow.bin','application/octet-stream',52428800);
