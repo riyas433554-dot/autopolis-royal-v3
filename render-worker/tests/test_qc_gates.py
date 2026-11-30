@@ -85,3 +85,37 @@ def test_callback_non_2xx_and_invalid_json_fail_closed():
             raise ValueError("invalid")
     with pytest.raises(RuntimeError, match="invalid JSON"):
         main._validate_callback_response(InvalidJson(), "render callback")
+
+
+def test_script_caption_fallback_writes_timed_srt(tmp_path):
+    script = "This is one sentence. This is another sentence."
+    target = tmp_path / "fallback.srt"
+
+    result = main._script_captions(script, duration_seconds=4.0, target=str(target))
+
+    assert result == str(target)
+    captions = target.read_text(encoding="utf-8")
+    assert "This is one sentence." in captions
+    assert "This is another sentence." in captions
+    assert "00:00:00,000 -->" in captions
+    assert "--> 00:00:04,000" in captions
+
+
+def test_caption_generation_falls_back_when_asr_endpoint_fails(monkeypatch, tmp_path):
+    def fail_asr(audio_path, target):
+        raise RuntimeError("VoiceStudio ASR failed with HTTP 404")
+
+    monkeypatch.setattr(main, "_transcribe_voice_studio_audio", fail_asr)
+    target = tmp_path / "captions.srt"
+
+    path, error, source = main._caption_with_fallback(
+        "Autopolis builds reliable creative tools.",
+        audio_path="voice.wav",
+        target=str(target),
+        duration_seconds=3.0,
+    )
+
+    assert path == str(target)
+    assert "HTTP 404" in error
+    assert source == "script_fallback"
+    assert "Autopolis builds reliable creative tools." in target.read_text(encoding="utf-8")

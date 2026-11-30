@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import supabase from './db-client.js';
 import { getLlmConfig, callChatCompletion, responseText } from './llm-runtime.js';
+import { buildAcademyAssignment } from './academy-curriculum.js';
 
 const ECC_REPO = 'affaan-m/ECC';
 const ECC_REF = '4adeee6732a12d1540f49a4d50a38ce8c97f9a53';
@@ -84,9 +85,7 @@ async function runAiTraining(agentId, track) {
   });
   if (startError) throw startError;
   const instructions = await getTrainingInstructions(profile, agent);
-  const assignment = 'ACADEMY PRACTICAL ASSESSMENT\n' +
-    'Agent: ' + agent.name + '\nRole: ' + agent.role + '\nTraining level: ' + profile.training_level + '\nTrack: ' + started.track + '\n\n' +
-    'Produce one complete, practical role-specific work sample for Autopolis Royal. Show the reasoning needed for the deliverable, state assumptions, include validation/checklist, and demonstrate safety and quality. Do not claim external actions or tool use. Make the result strong enough to be reviewed and reused.';
+  const assignment = buildAcademyAssignment(agent, profile, started);
   const submissionPayload = await callChatCompletion(config, [
     { role: 'system', content: instructions + '\n\nYou are taking an Academy assessment. Follow the role instructions, but produce a concrete, verifiable work sample rather than a generic description.' },
     { role: 'user', content: assignment },
@@ -181,12 +180,25 @@ export default async function handler(req, res) {
     if (body.action === 'run_training' || body.action === 'train_next') {
       try {
         const result = await runAiTraining(agentId, typeof body.track === 'string' ? body.track : null);
-        if (body.action === 'train_next' && hireCompanyId && result.completion?.passed) {
-          const { data: hiring, error: hiringError } = await supabase.rpc('hire_lifecycle_agent', {
-            p_agent_id: agentId, p_company_id: hireCompanyId,
-          });
-          if (hiringError) result.hire_error = String(hiringError.message || hiringError).slice(0, 300);
-          else result.hiring = hiring;
+        if (body.action === 'train_next' && result.completion?.passed) {
+          let hired = false;
+          if (hireCompanyId) {
+            const { data: hiring, error: hiringError } = await supabase.rpc('hire_lifecycle_agent', {
+              p_agent_id: agentId, p_company_id: hireCompanyId,
+            });
+            if (hiringError) result.hire_error = String(hiringError.message || hiringError).slice(0, 300);
+            else {
+              result.hiring = hiring;
+              hired = hiring?.ok === true;
+            }
+          }
+          if (!hired) {
+            const { data: promotion, error: promotionError } = await supabase.rpc('promote_academy_agent_level', {
+              p_agent_id: agentId,
+            });
+            if (promotionError) result.promotion_error = String(promotionError.message || promotionError).slice(0, 300);
+            else result.promotion = promotion;
+          }
         }
         return res.status(200).json(result);
       } catch (trainingError) {

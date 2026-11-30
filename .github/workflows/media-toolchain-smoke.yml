@@ -1,0 +1,135 @@
+name: Media toolchain smoke
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/media-toolchain-smoke.yml"
+      - "scripts/media-smoke/**"
+      - "voice-studio-api/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: media-toolchain-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Blender, FFmpeg and probe tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends blender ffmpeg unzip libegl1 libgl1 libxkbcommon0 espeak-ng libespeak-ng1 libgomp1 libxrender1 libxi6 libxfixes3 libxext6 libx11-6 libsm6 libice6
+          blender --version | head -n 2
+          ffmpeg -version | head -n 1
+          ffprobe -version | head -n 1
+
+      - name: Install pinned Godot 4.4.1
+        shell: bash
+        run: |
+          set -euo pipefail
+          url="https://github.com/godotengine/godot-builds/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip"
+          curl --fail --location --retry 3 --output "$RUNNER_TEMP/godot.zip" "$url"
+          mkdir -p "$RUNNER_TEMP/godot"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          godot_bin="$(find "$RUNNER_TEMP/godot" -type f -name 'Godot_v4.4.1-stable_linux.x86_64' -print -quit)"
+          test -n "$godot_bin"
+          chmod +x "$godot_bin"
+          echo "GODOT_BIN=$godot_bin" >> "$GITHUB_ENV"
+          "$godot_bin" --version
+
+      - name: Godot headless import and script smoke
+        run: |
+          set -euo pipefail
+          "$GODOT_BIN" --headless --path scripts/media-smoke/godot --editor --quit
+          "$GODOT_BIN" --headless --path scripts/media-smoke/godot --script res://smoke.gd
+          test -s scripts/media-smoke/godot/godot-smoke-receipt.json
+          cat scripts/media-smoke/godot/godot-smoke-receipt.json
+
+      - name: Blender background CGI render smoke
+        run: |
+          set -euo pipefail
+          blender --background --factory-startup --python scripts/media-smoke/blender_smoke.py -- "$RUNNER_TEMP/blender-smoke.png" "$RUNNER_TEMP/blender-receipt.json"
+          test -s "$RUNNER_TEMP/blender-smoke.png"
+          cat "$RUNNER_TEMP/blender-receipt.json"
+
+      - name: FFmpeg composite and encode, then ffprobe QC
+        run: |
+          set -euo pipefail
+          ffmpeg -hide_banner -loglevel error -y -loop 1 -framerate 24 -i "$RUNNER_TEMP/blender-smoke.png" \
+            -t 1 -vf "scale=640:360:force_original_aspect_ratio=decrease,pad=640:360:(ow-iw)/2:(oh-ih)/2,drawbox=x=20:y=20:w=160:h=40:color=red@0.35:t=fill" \
+            -c:v libx264 -pix_fmt yuv420p "$RUNNER_TEMP/composite-smoke.mp4"
+          ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height -of json "$RUNNER_TEMP/composite-smoke.mp4" > "$RUNNER_TEMP/ffprobe-receipt.json"
+          jq -e '.streams[0].codec_name == "h264" and .streams[0].width == 640 and .streams[0].height == 360' "$RUNNER_TEMP/ffprobe-receipt.json"
+          cat "$RUNNER_TEMP/ffprobe-receipt.json"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Generate deterministic SFX and run SFX tests
+        env:
+          PYTHONPATH: voice-studio-api
+        run: |
+          python -m pip install --disable-pip-version-check fastapi pytest piper-tts==1.8.0
+          pytest -q voice-studio-api/test_sfx.py
+
+      - name: Piper CPU voice synthesis smoke
+        env:
+          PIPER_VOICE_MODEL: en_US-lessac-medium
+          PIPER_VOICE_PATH: ${{ runner.temp }}/voices/en_US-lessac-medium.onnx
+          PYTHONPATH: voice-studio-api
+        run: |
+          set -euo pipefail
+          python -m piper.download_voices --data-dir "$RUNNER_TEMP/voices" en_US-lessac-medium
+          python - <<'PY'
+          import json
+          import os
+          import resource
+          import wave
+          from app import synthesize
+          audio = synthesize("Autopolis voice synthesis smoke test.", "Bella")
+          assert audio.startswith(b"RIFF") and b"WAVE" in audio[:16]
+          path = os.path.join(os.environ["RUNNER_TEMP"], "voice-smoke.wav")
+          with open(path, "wb") as output:
+              output.write(audio)
+          with wave.open(path, "rb") as source:
+              assert source.getnframes() > 0 and source.getnchannels() >= 1
+          peak_rss_bytes = int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss) * 1024
+          model_path = os.environ["PIPER_VOICE_PATH"]
+          receipt = {
+              "engine": "Piper ONNX CPU",
+              "model": os.environ["PIPER_VOICE_MODEL"],
+              "model_file_bytes": os.path.getsize(model_path),
+              "audio_file_bytes": os.path.getsize(path),
+              "process_peak_rss_bytes": peak_rss_bytes,
+              "memory_limit_comparison_bytes": 512 * 1024 * 1024,
+              "note": "GitHub runner measurement; Render process memory may differ.",
+          }
+          with open(os.path.join(os.environ["RUNNER_TEMP"], "voice-memory-receipt.json"), "w", encoding="utf-8") as output:
+              json.dump(receipt, output, indent=2)
+          print("PIPER_VOICE_SMOKE_PASS", receipt["audio_file_bytes"], "bytes")
+          print("PIPER_PEAK_RSS_BYTES", peak_rss_bytes)
+          PY
+
+      - name: Upload smoke outputs and receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: media-toolchain-smoke-${{ github.run_id }}
+          path: |
+            scripts/media-smoke/godot/godot-smoke-receipt.json
+            ${{ runner.temp }}/blender-smoke.png
+            ${{ runner.temp }}/blender-receipt.json
+            ${{ runner.temp }}/composite-smoke.mp4
+            ${{ runner.temp }}/ffprobe-receipt.json
+            ${{ runner.temp }}/voice-smoke.wav
+            ${{ runner.temp }}/voice-memory-receipt.json
+          if-no-files-found: warn
+          retention-days: 7

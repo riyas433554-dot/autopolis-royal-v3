@@ -3,6 +3,7 @@ import base64
 import hmac
 import hashlib
 import json
+import math
 import os
 import shutil
 import sqlite3
@@ -25,6 +26,10 @@ DB_PATH = os.getenv("RENDER_WORKER_DB", "/data/render-worker.sqlite")
 AI_STUDIO_URL = os.getenv("AI_VIDEO_STUDIO_URL", "http://127.0.0.1:7860").rstrip("/")
 MAX_VIDEO_BYTES = 100 * 1024 * 1024
 MAX_SOURCE_BYTES = 1024 * 1024 * 1024
+
+def _create_hf_client(space: str, token: str | None = None):
+    """Create a Gradio Client using the gradio_client 1.x auth keyword."""
+    return Client(space, hf_token=token or None, verbose=False)
 
 
 class RenderJobRequest(BaseModel):
@@ -199,7 +204,7 @@ def _generate_kokoro_hf_audio(script: str, target: str):
     space = os.getenv("KOKORO_HF_SPACE", "Nymbo/Kokoro-TTS").strip()
     voice = os.getenv("KOKORO_HF_VOICE", "af_heart").strip()
     speed = float(os.getenv("KOKORO_HF_SPEED", "1.0"))
-    client = Client(space, token=os.getenv("HF_TOKEN", "").strip() or None, verbose=False)
+    client = _create_hf_client(space, os.getenv("HF_TOKEN", "").strip() or None)
     result = client.predict(script, speed, voice, api_name="/generate_speech")
 
     # Gradio Audio may return a path/URL, a path dictionary, or (sample_rate, waveform).
@@ -285,6 +290,70 @@ def _phone_text_to_srt(text: str, start: float, duration: float, start_index: in
         index += 1
         cursor = end
     return "\n".join(entries)
+
+
+def _script_captions(script: str, duration_seconds: float, target: str) -> str:
+    """Write approximate timed captions from the exact narration script.
+
+    These are not ASR transcripts: timing is proportional to word count and is
+    marked as a script fallback in the render receipt.
+    """
+    import re
+
+    duration = float(duration_seconds)
+    if not math.isfinite(duration) or duration <= 0:
+        raise ValueError("caption duration must be a finite positive number")
+    text = str(script or "")
+    text = re.sub(r"```.*?```", " ", text, flags=re.DOTALL)
+    text = re.sub(r"(?m)^\s*(?:[-*#>]+|\d+[.)])\s*", "", text)
+    text = re.sub(r"[*_`~]+", "", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    if not text:
+        raise ValueError("caption script must not be blank")
+
+    sentences = [part.strip() for part in re.split(r"(?<=[.!?])\s+", text) if part.strip()]
+    if not sentences:
+        sentences = [text]
+    chunks = []
+    for sentence in sentences:
+        words = sentence.split()
+        chunks.extend(words[index:index + 8] for index in range(0, len(words), 8))
+    total_words = sum(len(chunk) for chunk in chunks)
+    if not total_words:
+        raise ValueError("caption script contains no words")
+
+    entries = []
+    elapsed_words = 0
+    for index, chunk in enumerate(chunks, start=1):
+        start = duration * elapsed_words / total_words
+        elapsed_words += len(chunk)
+        end = duration if index == len(chunks) else duration * elapsed_words / total_words
+        entries.append(
+            f"{index}\n{_seconds_to_srt(start)} --> {_seconds_to_srt(end)}\n{' '.join(chunk)}\n"
+        )
+    with open(target, "w", encoding="utf-8") as output:
+        output.write("\n".join(entries) + "\n")
+    return target
+
+
+def _caption_with_fallback(
+    script: str, audio_path: str, target: str, duration_seconds: float,
+) -> tuple[str | None, str | None, str]:
+    """Prefer ASR; fall back to explicitly approximate script-timed captions."""
+    error = None
+    try:
+        captions = _transcribe_voice_studio_audio(audio_path, target)
+        if captions:
+            return captions, None, "asr"
+    except Exception as exc:
+        error = str(exc)[:300]
+    try:
+        captions = _script_captions(script, duration_seconds, target)
+        return captions, error, "script_fallback"
+    except Exception as fallback_exc:
+        fallback_error = "script caption fallback failed: " + str(fallback_exc)[:250]
+        error = (error + " | " + fallback_error) if error else fallback_error
+        return None, error[:600], "none"
 
 
 def _transcribe_voice_studio_phone(audio_path: str, target: str, headers: dict) -> str | None:
@@ -740,7 +809,7 @@ def _render_with_hf_zerogpu(script: str, title: str, deliverable_type: str, temp
     """Generate short visual clips through a public Hugging Face ZeroGPU Gradio Space."""
     space = os.getenv("HF_ZEROGPU_SPACE", "alexcheng0072/wan27-free-video-generator").strip()
     token = os.getenv("HF_TOKEN", "").strip() or None
-    client = Client(space, token=token, verbose=False)
+    client = _create_hf_client(space, token)
     prompts = _scene_prompts(script, limit=int(os.getenv("HF_ZEROGPU_SCENE_WORDS", "42")))
     if not prompts:
         raise RuntimeError("No script scenes available for ZeroGPU video generation")
@@ -842,7 +911,7 @@ def _render_with_ltx_zerogpu(script: str, title: str, deliverable_type: str,
     request_width, request_height = (1024, 1536) if deliverable_type == "reel" else (1536, 1024)
     # Initialize the remote client only after local profile validation, so
     # rejected dimensions do not even contact the public Space.
-    client = Client(space, token=token, verbose=False)
+    client = _create_hf_client(space, token)
     max_clip_seconds = float(os.getenv("LTX_ZEROGPU_MAX_CLIP_SECONDS", "10"))
     if not 1 <= max_clip_seconds <= 10:
         raise RuntimeError("LTX_ZEROGPU_MAX_CLIP_SECONDS must be between 1 and 10 seconds")
@@ -988,12 +1057,9 @@ def render_and_callback(job_id: str):
                     + str(voice_error)[:250] + " | " + str(fallback_error)[:250]
                 ) from fallback_error
         voice_duration = _probe_audio_duration(voice_audio)
-        subtitle_path = None
-        caption_error = None
-        try:
-            subtitle_path = _transcribe_voice_studio_audio(voice_audio, os.path.join(temp, "captions.srt"))
-        except Exception as caption_exc:
-            caption_error = str(caption_exc)[:300]
+        subtitle_path, caption_error, caption_source = _caption_with_fallback(
+            script, voice_audio, os.path.join(temp, "captions.srt"), voice_duration,
+        )
         if resolution != "source":
             _validate_visual_coverage(source_qc["duration_seconds"], voice_duration)
         _compress_video(source, voice_audio, final, source_qc["duration_seconds"], voice_duration, subtitle_path)
@@ -1007,6 +1073,7 @@ def render_and_callback(job_id: str):
         qc["size_bytes"] = os.path.getsize(final)
         qc["artifact_sha256"] = _sha256_file(final)
         qc["captions_burned"] = bool(subtitle_path)
+        qc["caption_source"] = caption_source
         if caption_error:
             qc["caption_error"] = caption_error
         qc["voice_provider"] = voice_provider

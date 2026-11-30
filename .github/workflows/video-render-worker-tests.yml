@@ -2,8 +2,28 @@ name: Video render worker tests
 on:
   pull_request:
     paths:
+      - ".github/workflows/ephemeral-media-worker.yml"
+      - "scripts/media-worker/**"
+      - "api/media-tool-input-core.js"
+      - "api/media-tool-input.js"
+      - "tests/media-tool-input.test.js"
+      - "api/media-tool-worker-core.js"
+      - "api/media-tool-worker.js"
+      - "tests/media-tool-worker.test.js"
+      - "supabase/migrations/20261129180000_github_media_worker_queue.sql"
+      - "tests/sql/media-worker-queue-assertions.sql"
+      - "server.js"
+      - "api/owner-auth.js"
       - ".github/workflows/video-render-worker-tests.yml"
       - "api/agent-run.js"
+      - "api/agent-tools.js"
+      - "api/media-tooling.js"
+      - "voice-studio-api/**"
+      - "tests/media-tooling.test.js"
+      - "supabase/migrations/20261129170000_company_artifact_bundle.sql"
+      - "supabase/migrations/20261129160000_academy_37_company_40_fleet.sql"
+      - "tests/sql/academy-fleet-fixture.sql"
+      - "tests/sql/academy-fleet-assertions.sql"
       - "api/tasks.js"
       - "api/video-renderer.js"
       - "api/video-render-callback.js"
@@ -26,6 +46,14 @@ on:
     paths:
       - ".github/workflows/video-render-worker-tests.yml"
       - "api/agent-run.js"
+      - "api/agent-tools.js"
+      - "api/media-tooling.js"
+      - "voice-studio-api/**"
+      - "tests/media-tooling.test.js"
+      - "supabase/migrations/20261129170000_company_artifact_bundle.sql"
+      - "supabase/migrations/20261129160000_academy_37_company_40_fleet.sql"
+      - "tests/sql/academy-fleet-fixture.sql"
+      - "tests/sql/academy-fleet-assertions.sql"
       - "api/tasks.js"
       - "api/video-renderer.js"
       - "api/video-render-callback.js"
@@ -46,17 +74,30 @@ on:
 jobs:
   tests:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - run: npm ci
-      - run: node --check api/agent-run.js && node --check api/video-renderer.js && node --check api/video-render-callback.js && node --check api/video-render-publish.js && node --check api/video-render-publish-core.js && node --check api/video-render-retry.js && node --check api/video-render-storage.js && node --check api/tasks.js
-      - run: npx eslint api/agent-run.js api/video-renderer.js api/video-render-callback.js api/video-render-publish.js api/video-render-publish-core.js api/video-render-retry.js api/video-render-storage.js api/tasks.js
-      - run: node --test tests/video-renderer.test.js tests/video-render-storage.test.js tests/video-render-callback-e2e.test.js tests/video-render-publish-e2e.test.js
+      - run: node --check api/agent-run.js && node --check api/agent-tools.js && node --check api/media-tooling.js && node --check api/media-tool-worker-core.js && node --check api/media-tool-input-core.js && node --check api/media-tool-input.js && node --check api/media-tool-worker.js && node --check scripts/media-worker/worker.js && node --check scripts/media-worker/input-path.js && node --check scripts/media-worker/input-path.test.js && node --check api/video-renderer.js && node --check api/video-render-callback.js && node --check api/video-render-publish.js && node --check api/video-render-publish-core.js && node --check api/video-render-retry.js && node --check api/video-render-storage.js && node --check api/tasks.js
+      - run: npx eslint api/agent-run.js api/agent-tools.js api/media-tooling.js api/media-tool-worker-core.js api/media-tool-worker.js api/media-tool-input-core.js api/media-tool-input.js api/video-renderer.js api/video-render-callback.js api/video-render-publish.js api/video-render-publish-core.js api/video-render-retry.js api/video-render-storage.js api/tasks.js
+      - run: node --test scripts/media-worker/input-path.test.js tests/media-tooling.test.js tests/media-tool-worker.test.js tests/media-tool-input.test.js tests/video-renderer.test.js tests/video-render-storage.test.js tests/video-render-callback-e2e.test.js tests/video-render-publish-e2e.test.js
       - run: node scripts/run-private-render-e2e.js
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg postgresql-client
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -64,3 +105,17 @@ jobs:
       - run: pytest -q render-worker/tests
         env:
           PYTHONPATH: render-worker
+      - run: pytest -q voice-studio-api/test_sfx.py
+        env:
+          PYTHONPATH: voice-studio-api
+
+      - name: Academy fleet migration smoke on disposable PostgreSQL 17
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f tests/sql/academy-fleet-fixture.sql
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261129160000_academy_37_company_40_fleet.sql
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f tests/sql/academy-fleet-assertions.sql
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261129180000_github_media_worker_queue.sql
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f tests/sql/media-worker-queue-assertions.sql

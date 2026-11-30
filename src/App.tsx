@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { BrowserRouter, Routes, Route, NavLink, Link, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Crown, Building2, Bot, LayoutDashboard, ListTodo, MessagesSquare, CalendarRange, Cpu, BarChart3, Bell, UserRound, Plug, Settings as SettingsIcon, Landmark, LayoutGrid, X, LogIn, Briefcase, Inbox, LibraryBig, Trophy, Rocket, PiggyBank, Handshake } from 'lucide-react';
+import { Crown, Building2, Bot, LayoutDashboard, ListTodo, MessagesSquare, CalendarRange, Cpu, BarChart3, Bell, UserRound, Plug, Settings as SettingsIcon, Landmark, LayoutGrid, X, LogIn, Briefcase, Inbox, LibraryBig, Trophy, Rocket, PiggyBank, Handshake, ClipboardCheck } from 'lucide-react';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { api } from './lib/api';
 import { Avatar } from './components/ui';
@@ -14,6 +14,7 @@ import ManagePage from './pages/Manage';
 import { SystemsPage, AnalyticsPage, NotificationsPage, ProfilePage, SettingsPage, LoginPage, ConnectedPage, FacilitiesPage } from './pages/Misc';
 import { CompaniesPage, DispatchPage, LibraryPage, AwardsPage, PublishingPage, TreasuryPage } from './pages/Economy';
 import ClientsPage from './pages/Clients';
+import CompanyFleetReviewPage from './pages/CompanyFleetReview';
 
 const NAV = [
   { to: '/', label: 'City', icon: Crown },
@@ -23,6 +24,7 @@ const NAV = [
   { to: '/operations', label: 'Operations', icon: LayoutDashboard },
   { to: '/tasks', label: 'Tasks', icon: ListTodo },
   { to: '/companies', label: 'Companies', icon: Briefcase },
+  { to: '/company-review', label: 'Company Review', icon: ClipboardCheck },
   { to: '/clients', label: 'Clients', icon: Handshake },
   { to: '/dispatch', label: 'Dispatch Inbox', icon: Inbox },
   { to: '/library', label: 'Resource Library', icon: LibraryBig },
@@ -45,7 +47,7 @@ function Shell() {
   const location = useLocation();
   const [moreOpen, setMoreOpen] = useState(false);
   const [unread, setUnread] = useState(0);
-  useEffect(() => { setMoreOpen(false); (async () => { try { const n = await api('/api/notifications'); setUnread(n.filter((x: any) => !x.is_read).length); } catch { /* silent */ } })(); }, [location.pathname]);
+  useEffect(() => { (async () => { try { const n = await api('/api/notifications') as Array<{ is_read: boolean }>; setUnread(n.filter(x => !x.is_read).length); } catch { /* silent */ } })(); }, [location.pathname]);
   useEffect(() => { if (location.pathname !== '/') window.scrollTo(0, 0); }, [location.pathname]);
   const bottomMain = ['/', '/buildings', '/social', '/agents'].map(p => NAV.find(n => n.to === p)!).filter(Boolean);
   return (
@@ -76,6 +78,7 @@ function Shell() {
           <Route path="/operations" element={<OperationsPage />} />
           <Route path="/tasks" element={<OperationsPage initialTab="tasks" />} />
           <Route path="/companies" element={<CompaniesPage />} />
+          <Route path="/company-review" element={<CompanyFleetReviewPage />} />
           <Route path="/clients" element={<ClientsPage />} />
           <Route path="/dispatch" element={<DispatchPage />} />
           <Route path="/library" element={<LibraryPage />} />
@@ -109,7 +112,7 @@ function Shell() {
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[70] flex items-end bg-black/70 backdrop-blur-sm lg:hidden" onClick={() => setMoreOpen(false)}>
             <motion.div initial={{ y: 60 }} animate={{ y: 0 }} exit={{ y: 60 }} onClick={e => e.stopPropagation()} className="max-h-[78dvh] w-full overflow-y-auto rounded-t-3xl border-t border-amber-500/30 bg-[#100e20] p-4 pb-[calc(16px+env(safe-area-inset-bottom))]">
               <div className="mb-3 flex items-center justify-between"><p className="font-display text-lg font-bold text-white">Explore Autopolis Royal</p><button onClick={() => setMoreOpen(false)} className="rounded-full bg-white/5 p-2 text-slate-300" aria-label="Close menu"><X size={17} /></button></div>
-              <div className="grid grid-cols-3 gap-2">{NAV.map(n => <NavLink key={n.to} to={n.to} end={n.to === '/'} className={({ isActive }) => `flex flex-col items-center gap-1.5 rounded-2xl border p-3 text-center text-[11px] font-bold ${isActive ? 'border-amber-400 bg-amber-400/15 text-amber-200' : 'border-white/10 bg-white/[0.03] text-slate-100'}`}><n.icon size={20} className="text-amber-400" />{n.label}{n.to === '/notifications' && unread > 0 && <span className="rounded-full bg-red-500 px-1.5 text-[9px] font-black text-white">{unread} new</span>}</NavLink>)}{!user && <Link to="/login" className="flex flex-col items-center gap-1.5 rounded-2xl border border-amber-400 bg-amber-400 p-3 text-center text-[11px] font-black text-slate-950"><LogIn size={20} />Sign in</Link>}</div>
+              <div className="grid grid-cols-3 gap-2">{NAV.map(n => <NavLink key={n.to} to={n.to} end={n.to === '/'} onClick={() => setMoreOpen(false)} className={({ isActive }) => `flex flex-col items-center gap-1.5 rounded-2xl border p-3 text-center text-[11px] font-bold ${isActive ? 'border-amber-400 bg-amber-400/15 text-amber-200' : 'border-white/10 bg-white/[0.03] text-slate-100'}`}><n.icon size={20} className="text-amber-400" />{n.label}{n.to === '/notifications' && unread > 0 && <span className="rounded-full bg-red-500 px-1.5 text-[9px] font-black text-white">{unread} new</span>}</NavLink>)}{!user && <Link to="/login" className="flex flex-col items-center gap-1.5 rounded-2xl border border-amber-400 bg-amber-400 p-3 text-center text-[11px] font-black text-slate-950"><LogIn size={20} />Sign in</Link>}</div>
             </motion.div>
           </motion.div>
         )}

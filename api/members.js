@@ -1,5 +1,23 @@
 import supabase from './db-client.js';
 
+function positiveInteger(value) {
+  const number = Number(value);
+  return Number.isInteger(number) && number > 0 ? number : null;
+}
+
+async function setMemberActive(memberId, isActive) {
+  const { data, error } = await supabase.rpc('set_company_member_active', {
+    p_member_id: memberId,
+    p_is_active: isActive,
+  });
+  if (error) {
+    const status = error.code === 'P0001' ? 409 : 500;
+    const message = String(error.message || error).slice(0, 500);
+    return { error: { status, message } };
+  }
+  return { data: data?.member || data };
+}
+
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
@@ -13,36 +31,46 @@ export default async function handler(req, res) {
     }
     if (req.method === 'POST') {
       const { company_id, agent_id, agent_name } = req.body;
-      if (!company_id || !agent_name) return res.status(400).json({ error: 'company_id and agent_name required' });
-      const { data: dup } = await supabase.from('company_members').select('id').eq('company_id', company_id).eq('agent_name', agent_name);
+      if (!positiveInteger(company_id) || !agent_name || typeof agent_name !== 'string') {
+        return res.status(400).json({ error: 'Valid company_id and agent_name required' });
+      }
+      const { data: dup, error: dupError } = await supabase.from('company_members').select('id')
+        .eq('company_id', company_id).eq('agent_name', agent_name);
+      if (dupError) throw dupError;
       if (dup && dup.length) return res.status(400).json({ error: agent_name + ' is already on this company roster.' });
-      const { data, error } = await supabase.from('company_members').insert({ company_id, agent_id: agent_id || null, agent_name, is_active: false }).select().single();
+      const { data, error } = await supabase.from('company_members')
+        .insert({ company_id, agent_id: positiveInteger(agent_id), agent_name, is_active: false }).select().single();
       if (error) throw error;
       const { data: comp } = await supabase.from('companies').select('*').eq('id', company_id).single();
       if (comp) {
-        await supabase.from('posts').insert({ author_name: 'Autopolis Royal (Official)', author_handle: '@autopolisroyal', content: `🤝 New hire in the city! ${agent_name} just joined ${comp.name}. Welcome aboard! #CityEvents #NewHire`, image_url: '', hashtags: '#CityEvents #NewHire', likes: 0, shares: 0, is_draft: false });
-        await supabase.from('activity').insert({ type: 'event', title: `New hire: ${agent_name} joined ${comp.name}`, building_slug: comp.building_slug, detail: 'Added to company roster (activate to start work — max 2 active agents per company).' });
+        await supabase.from('activity').insert({
+          type: 'event',
+          title: 'Roster candidate: ' + agent_name + ' added to ' + comp.name,
+          building_slug: comp.building_slug,
+          detail: 'Candidate remains inactive until Academy practical qualification and company readiness review pass.',
+        });
       }
       return res.status(201).json(data);
     }
     if (req.method === 'PUT') {
-      const { id, is_active } = req.body;
-      const { data: member, error: e1 } = await supabase.from('company_members').select('*').eq('id', id).single();
-      if (e1) throw e1;
-      if (is_active === true && !member.is_active) {
-        const { data: actives } = await supabase.from('company_members').select('id').eq('company_id', member.company_id).eq('is_active', true);
-        if (actives && actives.length >= 2) return res.status(400).json({ error: 'City limit reached: this company already has 2 active agents. Deactivate one agent before activating another.' });
+      const memberId = positiveInteger(req.body?.id);
+      if (!memberId || typeof req.body?.is_active !== 'boolean') {
+        return res.status(400).json({ error: 'Valid member id and boolean is_active required' });
       }
-      const { data, error } = await supabase.from('company_members').update({ is_active }).eq('id', id).select().single();
-      if (error) throw error;
-      return res.status(200).json(data);
+      const result = await setMemberActive(memberId, req.body.is_active);
+      if (result.error) return res.status(result.error.status).json({ error: result.error.message });
+      return res.status(200).json(result.data);
     }
     if (req.method === 'DELETE') {
-      const { id } = req.body;
-      const { error } = await supabase.from('company_members').delete().eq('id', id);
-      if (error) throw error;
-      return res.status(200).json({ ok: true });
+      const memberId = positiveInteger(req.body?.id);
+      if (!memberId) return res.status(400).json({ error: 'Valid member id required' });
+      const result = await setMemberActive(memberId, false);
+      if (result.error) return res.status(result.error.status).json({ error: result.error.message });
+      return res.status(200).json({ ok: true, archived: result.data });
     }
-    res.status(405).json({ error: 'Method not allowed' });
-  } catch (err) { console.error('API error:', err); res.status(500).json({ error: err.message }); }
+    return res.status(405).json({ error: 'Method not allowed' });
+  } catch (err) {
+    console.error('API error:', err);
+    return res.status(500).json({ error: err.message });
+  }
 }

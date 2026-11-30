@@ -1,0 +1,103 @@
+name: Ephemeral media tool worker
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/ephemeral-media-worker.yml"
+      - "scripts/media-worker/**"
+      - "scripts/media-smoke/godot/**"
+      - "api/media-tool-worker-core.js"
+      - "api/media-tooling.js"
+      - "supabase/migrations/20261129180000_github_media_worker_queue.sql"
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # Supersede stale PR sandbox runs, but never cancel a production queue drain.
+  group: ${{ github.event_name == 'pull_request' && format('autopolis-media-sandbox-pr-{0}', github.event.pull_request.number) || 'autopolis-ephemeral-media-worker-production' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  sandbox-smoke:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build isolated media sandbox image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: scripts/media-worker/Dockerfile
+          tags: autopolis-media-sandbox:local
+          load: true
+          cache-from: type=gha,scope=autopolis-media-sandbox
+          cache-to: type=gha,mode=max,scope=autopolis-media-sandbox
+      - name: Run connected 2D, 3D and VFX production pipelines in isolated sandbox
+        env:
+          MEDIA_SANDBOX_IMAGE: autopolis-media-sandbox:local
+        run: node scripts/media-worker/production-pipeline-smoke.js
+      - name: Run Godot, Blender and FFmpeg inside network-disabled sandbox
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm --network none --memory 3g --cpus 1.5 --user "$(id -u):$(id -g)" \
+            -v "$GITHUB_WORKSPACE/scripts/media-smoke/godot:/work/godot:rw" \
+            autopolis-media-sandbox:local godot --headless --path /work/godot --editor --quit
+          docker run --rm --network none --memory 3g --cpus 1.5 --user "$(id -u):$(id -g)" \
+            autopolis-media-sandbox:local blender --background --factory-startup \
+            --python-expr "import bpy; bpy.ops.mesh.primitive_cube_add(); print('BLENDER_SANDBOX_PASS')"
+          docker run --rm --network none --memory 3g --cpus 1.5 --user "$(id -u):$(id -g)" \
+            autopolis-media-sandbox:local ffmpeg -hide_banner -loglevel error -f lavfi \
+            -i color=c=black:s=640x360:d=1 -c:v libx264 -pix_fmt yuv420p -f mp4 /tmp/sandbox-smoke.mp4
+          echo "EPHEMERAL_MEDIA_SANDBOX_SMOKE_PASS"
+
+  media-worker:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - name: Check whether the private media queue has work
+        id: preflight
+        env:
+          MEDIA_WORKER_API: https://autopolis-royal-v3.onrender.com/api/media-tool-worker
+          MEDIA_TOOL_WORKER_TOKEN: ${{ secrets.MEDIA_TOOL_WORKER_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$MEDIA_TOOL_WORKER_TOKEN" || { echo "::error::Add MEDIA_TOOL_WORKER_TOKEN as a repository Actions secret"; exit 1; }
+          response="$(curl --fail --silent --show-error --max-time 30 -X POST "$MEDIA_WORKER_API" \
+            -H "Authorization: Bearer $MEDIA_TOOL_WORKER_TOKEN" -H "Content-Type: application/json" \
+            --data '{"action":"has_work"}')"
+          echo "$response" | jq .
+          echo "has_work=$(echo "$response" | jq -r '.has_work == true')" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build isolated media sandbox image
+        if: steps.preflight.outputs.has_work == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: scripts/media-worker/Dockerfile
+          tags: autopolis-media-sandbox:local
+          load: true
+          cache-from: type=gha,scope=autopolis-media-sandbox
+          cache-to: type=gha,mode=max,scope=autopolis-media-sandbox
+      - name: Drain private media queue with four isolated slots
+        if: steps.preflight.outputs.has_work == 'true'
+        env:
+          MEDIA_WORKER_API: https://autopolis-royal-v3.onrender.com/api/media-tool-worker
+          MEDIA_TOOL_WORKER_TOKEN: ${{ secrets.MEDIA_TOOL_WORKER_TOKEN }}
+          MEDIA_SANDBOX_IMAGE: autopolis-media-sandbox:local
+          MEDIA_WORKER_STORAGE_HOST: ndktfnkwghcvqpunsary.supabase.co
+          MEDIA_WORKER_SLOTS: "4"
+          MEDIA_WORKER_MAX_JOBS: "3"
+        run: |
+          set -euo pipefail
+          test -n "$MEDIA_TOOL_WORKER_TOKEN" || { echo "::error::Add MEDIA_TOOL_WORKER_TOKEN as a repository Actions secret"; exit 1; }
+          node scripts/media-worker/worker.js
