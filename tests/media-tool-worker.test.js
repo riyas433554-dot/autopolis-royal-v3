@@ -88,7 +88,7 @@ test('archive URL action signs only a current leased job output', async () => {
 
 test('completion accepts a verified archive receipt above Supabase artifact size but rejects mismatch', async () => {
   const jobId='00000000-0000-4000-8000-000000000111',lease='00000000-0000-4000-8000-000000000112',calls=[];
-  const handler=createMediaToolWorkerHandler({supabaseClient:{rpc:async(name,args)=>{calls.push({name,args});return {data:true,error:null;}}},env:{MEDIA_TOOL_WORKER_TOKEN:'worker-secret'}});
+  const handler=createMediaToolWorkerHandler({supabaseClient:{rpc:async(name,args)=>{calls.push({name,args});return {data:true,error:null}}},env:{MEDIA_TOOL_WORKER_TOKEN:'worker-secret'}});
   const artifact={object_path:'media-tool-jobs/'+jobId+'/final/movie.mp4',path:'final/movie.mp4',mime_type:'video/mp4',
     size_bytes:20*1024*1024,sha256:'b'.repeat(64),storage_class:'archive',retention_class:'final',
     archive_receipt:{verified:true,uri:'https://archive.example.test/movie.mp4',source_sha256:'b'.repeat(64),archive_sha256:'b'.repeat(64),
