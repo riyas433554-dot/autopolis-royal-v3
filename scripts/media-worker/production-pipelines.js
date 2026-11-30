@@ -19,9 +19,9 @@ export async function ensureLinuxExportPreset(projectDirectory) {
     if (error?.code === 'ENOENT') return '';
     throw error;
   });
-  const presetBlocks = [...content.matchAll(/\\[preset\\.(\\d+)\\]\\s*\\n([\\s\\S]*?)(?=\\n\\[preset\\.|$)/g)];
+  const presetBlocks = [...content.matchAll(/\[preset\.(\d+)\]\s*\n([\s\S]*?)(?=\n\[preset\.|$)/g)];
   const linuxPreset = presetBlocks.find(([, , body]) =>
-    /^name="Linux\\/X11"$/m.test(body) && /^platform="Linux"$/m.test(body));
+    /^name="Linux\/X11"$/m.test(body) && /^platform="Linux"$/m.test(body));
   if (linuxPreset) return 'Linux/X11';
 
   const indices = presetBlocks.map(([, index]) => Number(index)).filter(Number.isInteger);
@@ -49,7 +49,7 @@ export async function ensureLinuxExportPreset(projectDirectory) {
     'debug/export_console_wrapper=true',
     'binary_format/architecture="x86_64"',
     '',
-  ].join('\\n');
+  ].join('\n');
   await writeFile(filePath, content.trimEnd() + preset, 'utf8');
   return 'Linux/X11';
 }
