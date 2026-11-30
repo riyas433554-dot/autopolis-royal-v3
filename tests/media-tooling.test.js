@@ -301,6 +301,6 @@ test('archive artifacts receive private R2 signed download links, not Supabase U
   ]},error:null}),storage:{from:()=>({createSignedUrl:async()=>{storageCalls++;return {data:{signedUrl:'https://wrong-supabase-url'},error:null};}})}};
   const result=await getMediaToolJobStatus({task,profile,jobId:id,env,supabaseClient});
   assert.match(result.artifacts[0].download_url,/X-Amz-Signature=/);
-  assert.match(result.artifacts[0].archive_uri,/r2\\.cloudflarestorage\\.com/);
+  assert.match(result.artifacts[0].archive_uri,/r2\.cloudflarestorage\\.com/);
   assert.equal(storageCalls,0);
 });
