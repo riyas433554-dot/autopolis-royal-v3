@@ -19,7 +19,8 @@ Use [VoiceStudio](https://github.com/debpalash/VoiceStudio) as a separate local/
 Autopolis sends an authenticated JSON `POST {VIDEO_RENDERER_URL}/v1/jobs`:
 - `Authorization: Bearer VIDEO_RENDERER_TOKEN`
 - `Idempotency-Key: autopolis-task-{task_id}`
-- `{ task_id, title, description, deliverable_type, script, profile, resolution, callback_url }`; `resolution` is `source|720p|1080p|1440p` and is included in the idempotency key.
+- `{ task_id, title, description, deliverable_type, script, profile, aspect_ratio, resolution, callback_url }`; `aspect_ratio` is `9:16` or `16:9`, and `resolution` is `source|720p|1080p|1440p`.
+- The idempotency key includes task ID plus a hash of script, resolution, production profile, deliverable type and aspect ratio. The same script in a different profile or aspect ratio must create a distinct render job.
 
 The renderer must return HTTP 202 with `{ job_id, status: "queued" }`. `job_id` must be stable for the idempotency key.
 
@@ -29,7 +30,7 @@ When the MP4 is finished, the renderer requests short-lived Supabase signed uplo
 
 Do not call the callback until QC verifies a non-empty playable MP4, video and audio streams, duration, and the final file size. The current YouTube publisher limit is 100 MB. The media URL must be HTTPS and its hostname must be Supabase or be listed in `AUTOPOLIS_MEDIA_HOSTS`.
 
-For a named resolution profile, the worker must report actual final width/height and pass dimension + aspect-ratio QC. Do not claim native generation when a model-upscale/post-process stage was used. `source` preserves the provider output; a named profile must fail if the renderer cannot meet it.
+For a named resolution profile, the worker must report actual final width/height and pass dimension + aspect-ratio QC. Echo the requested `profile` and `aspect_ratio` in `qc_report`; vertical `9:16` output must be checked as portrait even when `deliverable_type` is `anime` or `video`. Do not claim native generation when a model-upscale/post-process stage was used. `source` preserves the provider output; a named profile must fail if the renderer cannot meet it.
 
 ## Autopolis environment
 
