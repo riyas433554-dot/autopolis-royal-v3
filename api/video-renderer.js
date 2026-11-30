@@ -219,6 +219,7 @@ export async function dispatchVideoRender({
   resolution,
   env = process.env,
   fetchImpl = fetch,
+  sleepImpl = ms => new Promise(resolve => setTimeout(resolve, ms)),
 }) {
   const base = String(env.VIDEO_RENDERER_URL || '').trim();
   const token = String(env.VIDEO_RENDERER_TOKEN || '').trim();
@@ -240,24 +241,48 @@ export async function dispatchVideoRender({
     profile: profile || env.VIDEO_RENDER_PROFILE,
     resolution: resolution || task?.video_resolution || task?.resolution || env.VIDEO_RENDER_RESOLUTION,
   });
-  const response = await fetchImpl(endpoint.toString(), {
+  const headers = {
+    authorization: 'Bearer ' + token,
+    'content-type': 'application/json',
+    'idempotency-key': 'autopolis-task-' + payload.task_id + '-' + createHash('sha256').update(payload.script + '\\0' + payload.resolution).digest('hex').slice(0, 16),
+  };
+  const request = {
     method: 'POST',
-    headers: {
-      authorization: 'Bearer ' + token,
-      'content-type': 'application/json',
-      'idempotency-key': 'autopolis-task-' + payload.task_id + '-' + createHash('sha256').update(payload.script + '\\0' + payload.resolution).digest('hex').slice(0, 16),
-    },
+    headers,
     body: JSON.stringify(payload),
     signal: AbortSignal.timeout(30000),
-  });
-  const body = await response.json().catch(() => ({}));
-  if (!response.ok || !body.job_id) {
-    throw new Error('Video renderer rejected job (HTTP ' + response.status + '): ' +
-      String(body.error || body.message || 'missing job_id').slice(0, 300));
-  }
-  return {
-    job_id: String(body.job_id).slice(0, 160),
-    status: String(body.status || 'queued').slice(0, 40),
-    provider: String(body.provider || 'external').slice(0, 80),
   };
+  const retryableStatuses = new Set([500, 502, 503, 504]);
+  const retryDelays = [1500, 5000];
+
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    let response;
+    try {
+      response = await fetchImpl(endpoint.toString(), request);
+    } catch (error) {
+      if (attempt < 2) {
+        await sleepImpl(retryDelays[attempt]);
+        continue;
+      }
+      throw new Error('Video renderer request failed after 3 attempts: ' +
+        String(error?.message || error).slice(0, 300));
+    }
+
+    const body = await response.json().catch(() => ({}));
+    if (response.ok && body.job_id) {
+      return {
+        job_id: String(body.job_id).slice(0, 160),
+        status: String(body.status || 'queued').slice(0, 40),
+        provider: String(body.provider || 'external').slice(0, 80),
+      };
+    }
+
+    if (retryableStatuses.has(response.status) && attempt < 2) {
+      await sleepImpl(retryDelays[attempt]);
+      continue;
+    }
+    throw new Error('Video renderer rejected job (HTTP ' + response.status + '): ' +
+      String(body.error || body.message || body.detail || 'missing job_id').slice(0, 300));
+  }
+  throw new Error('Video renderer request failed after retries');
 }
