@@ -287,3 +287,20 @@ test('private worker migration exposes task assets to composite game and VFX pip
   const migration = await readFile(new URL('../supabase/migrations/20261129180000_github_media_worker_queue.sql', import.meta.url), 'utf8');
   assert.match(migration, /j\.action in \('game_2d_pipeline','game_3d_pipeline','vfx_pipeline','cgi_render','vfx_composite'\)/);
 });
+
+test('archive artifacts receive private R2 signed download links, not Supabase URLs', async () => {
+  const id='00000000-0000-4000-8000-000000000061';
+  const task={id:61,company_id:17},profile={lifecycle_status:'company',company_id:17};
+  const env={MEDIA_TOOL_GITHUB_ACTIONS_ENABLED:'true',MEDIA_TOOL_WORKER_TOKEN:'worker-secret',
+    MEDIA_ARCHIVE_R2_ACCOUNT_ID:'0123456789abcdef0123456789abcdef',MEDIA_ARCHIVE_R2_BUCKET:'autopolis-archive',
+    MEDIA_ARCHIVE_R2_ACCESS_KEY_ID:'test-access-key',MEDIA_ARCHIVE_R2_SECRET_ACCESS_KEY:'test-secret-key'};
+  let storageCalls=0;
+  const supabaseClient={rpc:async()=>({data:{status:'succeeded',artifacts:[
+    {object_path:'media-tool-jobs/'+id+'/final/master.mp4',storage_class:'archive',
+      archive_receipt:{uri:'https://archive.example.test/master.mp4'},size_bytes:1024,sha256:'d'.repeat(64)}
+  ]},error:null}),storage:{from:()=>({createSignedUrl:async()=>{storageCalls++;return {data:{signedUrl:'https://wrong-supabase-url'},error:null};}})}};
+  const result=await getMediaToolJobStatus({task,profile,jobId:id,env,supabaseClient});
+  assert.match(result.artifacts[0].download_url,/X-Amz-Signature=/);
+  assert.match(result.artifacts[0].archive_uri,/r2\\.cloudflarestorage\\.com/);
+  assert.equal(storageCalls,0);
+});
