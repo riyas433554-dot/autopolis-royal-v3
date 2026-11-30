@@ -1,10 +1,19 @@
 -- Private Storage buckets for worker output artifacts and owner-attached media inputs.
+-- Hosted Supabase has storage.buckets; minimal local PostgreSQL CI may not install Storage.
 -- Keep both buckets private; access is via short-lived signed URLs generated server-side.
-insert into storage.buckets (id, name, public, file_size_limit)
-values
-  ('autopolis-media-tool-artifacts', 'autopolis-media-tool-artifacts', false, 104857600),
-  ('autopolis-media-tool-inputs', 'autopolis-media-tool-inputs', false, 52428800)
-on conflict (id) do nothing;
+do $$
+begin
+  if to_regclass('storage.buckets') is not null then
+    execute $bucket$
+      insert into storage.buckets (id, name, public, file_size_limit)
+      values
+        ('autopolis-media-tool-artifacts', 'autopolis-media-tool-artifacts', false, 104857600),
+        ('autopolis-media-tool-inputs', 'autopolis-media-tool-inputs', false, 52428800)
+      on conflict (id) do nothing
+    $bucket$;
+  end if;
+end
+$$;
 
 create schema if not exists autopolis_private;
 revoke all on schema autopolis_private from public, anon, authenticated;
