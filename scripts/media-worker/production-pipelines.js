@@ -122,7 +122,7 @@ export async function runGame3dPipeline({ job, root, out, docker }) {
   };
 }
 
-async function packageGameRuntime({ job, root, out, docker, project, projectPath, exportPreset, packInfo, logs }) {
+async function packageGameRuntime({ job, root, out, docker, projectPath, exportPreset, packInfo, logs }) {
   const godotPath = '/work/' + projectPath;
   const packageScript = [
     'set -eu',
