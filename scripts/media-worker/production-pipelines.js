@@ -164,7 +164,7 @@ export async function runVfxPipeline({ job, root, out, docker }) {
     ? ['blender', '--background', sourceInContainer, '--python-expr', setupExpression, '--render-anim']
     : ['blender', '--background', '--python', sourceInContainer, '--python-expr', setupExpression, '--render-anim'];
   const blender = await docker(job, root, out, blenderArgs, 900000);
-  const frames = (await readdir(framesDirectory)).filter(name => /^frame_\\d{4}\\.png$/i.test(name)).sort();
+  const frames = (await readdir(framesDirectory)).filter(name => /^frame_\d{4}\.png$/i.test(name)).sort();
   if (!frames.length) throw new Error('Blender did not render any animation frames');
   const sfx = await writeProceduralSfx(out, 3, 660);
   const ffmpeg = await docker(job, root, out, [
