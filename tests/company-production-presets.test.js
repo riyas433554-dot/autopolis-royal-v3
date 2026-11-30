@@ -9,7 +9,7 @@ import {
 test('production presets cover video formats, 2D/3D games, VFX/CGI/edit/SFX and construction', () => {
   const ids = COMPANY_PRODUCTION_PRESETS.map(item => item.id);
   for (const id of [
-    'video-short-vertical', 'video-long-form', 'video-cinematic', 'video-anime',
+    'video-short-vertical', 'video-long-form', 'video-documentary', 'video-cinematic', 'video-anime',
     'video-cartoon-2d', 'video-agent-vlog', 'video-educational-2d', 'video-educational-3d',
     'game-2d', 'game-3d', 'vfx-cgi-edit-sfx', 'vyom-construction', 'social-ad',
   ]) assert.ok(ids.includes(id), 'missing preset ' + id);
