@@ -150,8 +150,8 @@ async function execute(job,root,out) {
     return {message:'FFmpeg transcode completed',logs:(result.stdout+result.stderr).slice(-MAX_LOG)};
   }
   if(action==='sfx_generate') {
-    const artifact=await writeProceduralSfx(out,0.8,660);
-    return {message:'Deterministic procedural placeholder SFX generated',logs:'0.8s mono 44.1kHz PCM WAV; not AI-generated audio.',artifact};
+    const artifact=await writeProceduralSfx(out,0.8,660,job.request);
+    return {message:'Deterministic procedural placeholder SFX generated',logs:'Deterministic procedural profile WAV; not AI-generated or final designed audio.',artifact};
   }
   throw new Error('Action is not supported by this sandbox worker: '+action);
 }
