@@ -173,7 +173,8 @@ begin
     into v_output_bytes
     from autopolis_private.media_tool_jobs j
     cross join lateral jsonb_array_elements(case when jsonb_typeof(j.artifacts)='array' then j.artifacts else '[]'::jsonb end) item
-    where j.status in ('succeeded','failed') and j.updated_at>now()-interval '48 hours';
+    where j.status in ('succeeded','failed') and j.updated_at>now()-interval '48 hours'
+    and coalesce(item->>'storage_class','supabase')<>'archive';
   select count(*)*10485760 into v_output_reserved from autopolis_private.media_tool_jobs where status in ('queued','running');
   if v_output_bytes+v_output_reserved+10485760>209715200 then raise exception 'Global media output storage budget reached (200 MB)'; end if;
   if jsonb_typeof(p_project_files) <> 'array' then raise exception 'Project files must be an array'; end if;
@@ -284,6 +285,7 @@ language sql security definer set search_path=pg_catalog,autopolis_private as $e
  cross join retention r
  where j.status in ('succeeded','failed') and j.updated_at<now()-r.age
  and item->>'object_path' like 'media-tool-jobs/'||j.id::text||'/%'
+ and coalesce(item->>'storage_class','supabase')<>'archive'
  and (
    item->>'retention_class'='intermediate'
    or (
