@@ -189,3 +189,36 @@ test('VFX production requires its private preview, SFX and QC artifact from the 
     artifacts: artifacts.slice(0, 2),
   }]), /artifact metadata|expected artifact/i);
 });
+
+test('VFX service portfolio design tasks do not require rendering a video', () => {
+  const workflow = getCompanyProductionWorkflow({
+    company_id: 7,
+    title: 'VFX & Editing Studio service portfolio',
+    description: 'Create VFX/CGI/editing service catalog, sample demo briefs, production pipeline, revision policy, portfolio page copy and client handoff checklist.',
+    deliverable_type: 'design',
+  });
+  assert.deepEqual(workflow.requiredActions, []);
+  assert.equal(workflow.renderPipeline, null);
+  assert.ok(workflow.phases.some(phase => /service catalog|portfolio/i.test(phase)));
+});
+
+test('Game studio proposal tasks do not require building a game binary', () => {
+  const workflow = getCompanyProductionWorkflow({
+    company_id: 17,
+    title: 'Game Studio business proposal',
+    description: 'Prepare company services, production process, pricing assumptions and client handoff.',
+    deliverable_type: 'proposal',
+  });
+  assert.deepEqual(workflow.requiredActions, []);
+  assert.equal(workflow.renderPipeline, null);
+  assert.ok(workflow.phases.some(phase => /proposal|planning/i.test(phase)));
+});
+
+test('actual game deliverables retain the composite build gate', () => {
+  assert.deepEqual(getCompanyProductionWorkflow({
+    company_id: 17, title: '2D game prototype', deliverable_type: 'game',
+  }).requiredActions, ['game_2d_pipeline']);
+  assert.deepEqual(getCompanyProductionWorkflow({
+    company_id: 17, title: '3D game prototype', description: 'third-person 3D', deliverable_type: 'game',
+  }).requiredActions, ['game_3d_pipeline']);
+});
