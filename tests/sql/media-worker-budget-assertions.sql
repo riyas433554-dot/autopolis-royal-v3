@@ -49,11 +49,12 @@ begin
  select public.create_media_tool_job(tasks[2],2,'sfx_generate','audio','retention fixture','',array[]::text[],'[]'::jsonb) into j;
  jid:=(j->>'job_id')::uuid;
  update autopolis_private.media_tool_jobs set status='succeeded',updated_at=now()-interval '49 hours',
- artifacts=jsonb_build_array(jsonb_build_object('object_path','media-tool-jobs/'||jid::text||'/review.wav','size_bytes',8,'sha256',repeat('a',64))) where id=jid;
+ artifacts=jsonb_build_array(jsonb_build_object('object_path','media-tool-jobs/'||jid::text||'/review.wav','size_bytes',8,'sha256',repeat('a',64),'retention_class','intermediate'),jsonb_build_object('object_path','media-tool-jobs/'||jid::text||'/master.mp4','size_bytes',12,'sha256',repeat('b',64),'retention_class','final')) where id=jid;
  select count(*) into expired from public.list_expired_media_tool_storage(48) where job_id=jid or asset_id in (aid,pending_id);
- if expired<>3 then raise exception 'Expected expired output/input rows including stale reservation, got %',expired;end if;
- perform public.mark_expired_media_tool_storage(array[jid],array[aid,pending_id]);
- if (select artifacts from autopolis_private.media_tool_jobs where id=jid)<>'[]'::jsonb then raise exception 'Expired artifact refs remain';end if;
+ if expired<>3 then raise exception 'Expected only expired intermediate output and two inputs; final output must remain protected. Got %',expired;end if;
+ if exists(select 1 from public.list_expired_media_tool_storage(48) where object_path='media-tool-jobs/'||jid::text||'/master.mp4') then raise exception 'Unarchived final output was listed for deletion';end if;
+ perform public.mark_expired_media_tool_storage(array[jid],array[aid,pending_id],array['media-tool-jobs/'||jid::text||'/review.wav']);
+ if jsonb_array_length((select artifacts from autopolis_private.media_tool_jobs where id=jid))<>1 or not exists(select 1 from jsonb_array_elements((select artifacts from autopolis_private.media_tool_jobs where id=jid)) item where item->>'object_path'='media-tool-jobs/'||jid::text||'/master.mp4') then raise exception 'Cleanup must remove only expired intermediate artifact references and preserve final output';end if;
  if not ((select result from autopolis_private.media_tool_jobs where id=jid)->>'artifact_expired'='true') then raise exception 'Expiration marker missing';end if;
  if exists(select 1 from autopolis_private.media_tool_task_assets where id in (aid,pending_id)) then raise exception 'Expired input metadata remains';end if;
  select id into old_id from autopolis_private.media_tool_jobs where created_at>=started order by id limit 1;

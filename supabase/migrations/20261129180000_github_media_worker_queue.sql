@@ -62,6 +62,26 @@ create index if not exists media_tool_jobs_claim_idx
 revoke all on table autopolis_private.media_tool_jobs from public, anon, authenticated;
 grant select,insert,update on table autopolis_private.media_tool_jobs to service_role;
 
+create table if not exists autopolis_private.media_archive_receipts (
+  id uuid primary key default gen_random_uuid(),
+  job_id uuid not null,
+  task_id integer not null,
+  company_id integer not null,
+  object_key text not null,
+  object_uri text not null,
+  sha256 text not null check (sha256 ~ '^[a-f0-9]{64}$'),
+  size_bytes bigint not null check (size_bytes>0),
+  mime_type text not null,
+  verified_at timestamptz not null,
+  created_at timestamptz not null default now(),
+  unique(job_id,object_key)
+);
+create index if not exists media_archive_receipts_company_task_idx
+  on autopolis_private.media_archive_receipts(company_id,task_id,created_at desc);
+revoke all on table autopolis_private.media_archive_receipts from public,anon,authenticated;
+grant select,insert,update on table autopolis_private.media_archive_receipts to service_role;
+
+
 
 create table if not exists autopolis_private.media_tool_task_assets (
   id uuid primary key default gen_random_uuid(),
@@ -173,7 +193,8 @@ begin
     into v_output_bytes
     from autopolis_private.media_tool_jobs j
     cross join lateral jsonb_array_elements(case when jsonb_typeof(j.artifacts)='array' then j.artifacts else '[]'::jsonb end) item
-    where j.status in ('succeeded','failed') and j.updated_at>now()-interval '48 hours';
+    where j.status in ('succeeded','failed') and j.updated_at>now()-interval '48 hours'
+    and coalesce(item->>'storage_class','supabase')<>'archive';
   select count(*)*10485760 into v_output_reserved from autopolis_private.media_tool_jobs where status in ('queued','running');
   if v_output_bytes+v_output_reserved+10485760>209715200 then raise exception 'Global media output storage budget reached (200 MB)'; end if;
   if jsonb_typeof(p_project_files) <> 'array' then raise exception 'Project files must be an array'; end if;
@@ -261,7 +282,7 @@ $$;
 create or replace function public.complete_media_tool_job(
   p_job_id uuid,p_lease_token uuid,p_status text,p_result jsonb,p_artifacts jsonb,p_receipt jsonb,p_error text
 ) returns boolean language plpgsql security definer set search_path=pg_catalog,autopolis_private as $$
-declare v_count integer;
+declare v_count integer;v_task integer;v_company integer;v_item jsonb;v_archive jsonb;
 begin
   if p_status not in ('succeeded','failed') then raise exception 'Invalid terminal media job status'; end if;
   update autopolis_private.media_tool_jobs set status=p_status,result=coalesce(p_result,'{}'::jsonb),
@@ -270,7 +291,19 @@ begin
     lease_token=null,lease_expires_at=null,updated_at=now()
   where id=p_job_id and status='running' and lease_token=p_lease_token;
   get diagnostics v_count=row_count;
-  return v_count=1;
+  if v_count<>1 then return false; end if;
+  select task_id,company_id into v_task,v_company from autopolis_private.media_tool_jobs where id=p_job_id;
+  for v_item in select value from jsonb_array_elements(case when jsonb_typeof(p_artifacts)='array' then p_artifacts else '[]'::jsonb end)
+    where value->>'storage_class'='archive'
+  loop
+    v_archive:=v_item->'archive_receipt';
+    insert into autopolis_private.media_archive_receipts(job_id,task_id,company_id,object_key,object_uri,sha256,size_bytes,mime_type,verified_at)
+    values(p_job_id,v_task,v_company,v_item->>'object_path',v_archive->>'uri',v_item->>'sha256',
+      (v_item->>'size_bytes')::bigint,v_item->>'mime_type',(v_archive->>'verified_at')::timestamptz)
+    on conflict(job_id,object_key) do update set object_uri=excluded.object_uri,sha256=excluded.sha256,
+      size_bytes=excluded.size_bytes,mime_type=excluded.mime_type,verified_at=excluded.verified_at;
+  end loop;
+  return true;
 end $$;
 
 
@@ -284,20 +317,48 @@ language sql security definer set search_path=pg_catalog,autopolis_private as $e
  cross join retention r
  where j.status in ('succeeded','failed') and j.updated_at<now()-r.age
  and item->>'object_path' like 'media-tool-jobs/'||j.id::text||'/%'
+ and coalesce(item->>'storage_class','supabase')<>'archive'
+ and (
+   item->>'retention_class'='intermediate'
+   or (
+     coalesce(item->>'retention_class','final')='final'
+     and item->'archive_receipt'->>'verified'='true'
+     and item->'archive_receipt'->>'source_sha256' ~* '^[a-f0-9]{64}$'
+     and lower(item->'archive_receipt'->>'source_sha256')=lower(item->'archive_receipt'->>'archive_sha256')
+     and jsonb_typeof(item->'archive_receipt'->'source_size_bytes')='number'
+     and jsonb_typeof(item->'archive_receipt'->'archive_size_bytes')='number'
+     and (item->'archive_receipt'->>'source_size_bytes')::numeric>0
+     and (item->'archive_receipt'->>'source_size_bytes')::numeric=(item->'archive_receipt'->>'archive_size_bytes')::numeric
+     and item->'archive_receipt'->>'uri' like 'https://%'
+     and item->'archive_receipt'->>'verified_at' is not null
+   )
+ )
  union all
  select 'autopolis-media-tool-inputs'::text,a.object_path,null::uuid,a.id
  from autopolis_private.media_tool_task_assets a cross join retention r
  where coalesce(a.uploaded_at,a.created_at)<now()-r.age
  and not exists(select 1 from autopolis_private.media_tool_jobs j where j.task_id=a.task_id and j.company_id=a.company_id and j.status in ('queued','running'));
 $expire$;
-create or replace function public.mark_expired_media_tool_storage(p_job_ids uuid[],p_asset_ids uuid[])
+
+create or replace function public.mark_expired_media_tool_storage(p_job_ids uuid[],p_asset_ids uuid[],p_object_paths text[] default null)
 returns jsonb language plpgsql security definer set search_path=pg_catalog,autopolis_private as $expire$
 declare v_jobs integer;v_assets integer;
 begin
- update autopolis_private.media_tool_jobs set artifacts='[]'::jsonb,
- result=coalesce(result,'{}'::jsonb)||jsonb_build_object('artifact_expired',true,'artifact_expired_at',now(),'message','Private media outputs expired after 48 hours; job receipt retained.'),
- updated_at=now()
- where id=any(coalesce(p_job_ids,'{}'::uuid[])) and status in ('succeeded','failed') and updated_at<now()-interval '48 hours';
+ if p_object_paths is null then
+  update autopolis_private.media_tool_jobs set artifacts='[]'::jsonb,
+  result=coalesce(result,'{}'::jsonb)||jsonb_build_object('artifact_expired',true,'artifact_expired_at',now(),'message','Private media outputs expired after 48 hours; job receipt retained.'),
+  updated_at=now()
+  where id=any(coalesce(p_job_ids,'{}'::uuid[])) and status in ('succeeded','failed') and updated_at<now()-interval '48 hours';
+ else
+  update autopolis_private.media_tool_jobs j set
+   artifacts=coalesce((select jsonb_agg(item) from jsonb_array_elements(case when jsonb_typeof(j.artifacts)='array' then j.artifacts else '[]'::jsonb end) item
+    where not ((item->>'object_path')=any(coalesce(p_object_paths,'{}'::text[])))), '[]'::jsonb),
+   result=coalesce(j.result,'{}'::jsonb)||jsonb_build_object('artifact_expired',true,'artifact_expired_at',now(),'message','Expired intermediate/archive-verified artifacts removed; job receipt retained.'),
+   updated_at=now()
+  where j.id=any(coalesce(p_job_ids,'{}'::uuid[])) and j.status in ('succeeded','failed')
+   and exists(select 1 from jsonb_array_elements(case when jsonb_typeof(j.artifacts)='array' then j.artifacts else '[]'::jsonb end) item
+    where (item->>'object_path')=any(coalesce(p_object_paths,'{}'::text[])));
+ end if;
  get diagnostics v_jobs=row_count;
  delete from autopolis_private.media_tool_task_assets a where a.id=any(coalesce(p_asset_ids,'{}'::uuid[]))
  and coalesce(a.uploaded_at,a.created_at)<now()-interval '48 hours'
@@ -318,14 +379,15 @@ begin
  get diagnostics v_deleted=row_count;
  return v_deleted;
 end $expire$;
+
 revoke all on function public.reserve_media_tool_egress(uuid,uuid,bigint) from public,anon,authenticated;
 grant execute on function public.reserve_media_tool_egress(uuid,uuid,bigint) to service_role;
 revoke all on function public.prune_media_tool_job_history(integer) from public,anon,authenticated;
 grant execute on function public.prune_media_tool_job_history(integer) to service_role;
 revoke all on function public.list_expired_media_tool_storage(integer) from public,anon,authenticated;
-revoke all on function public.mark_expired_media_tool_storage(uuid[],uuid[]) from public,anon,authenticated;
+revoke all on function public.mark_expired_media_tool_storage(uuid[],uuid[],text[]) from public,anon,authenticated;
 grant execute on function public.list_expired_media_tool_storage(integer) to service_role;
-grant execute on function public.mark_expired_media_tool_storage(uuid[],uuid[]) to service_role;
+grant execute on function public.mark_expired_media_tool_storage(uuid[],uuid[],text[]) to service_role;
 revoke all on function public.create_media_tool_job(integer,integer,text,text,text,text,text[],jsonb) from public,anon,authenticated;
 revoke all on function public.claim_media_tool_job(text,integer) from public,anon,authenticated;
 revoke all on function public.get_media_tool_job_for_worker(uuid,uuid) from public,anon,authenticated;

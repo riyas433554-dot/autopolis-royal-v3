@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
+import { computeFileMd5 } from './archive-integrity.js';
 import { mkdtemp, mkdir, readdir, readFile, writeFile, stat } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -11,6 +13,7 @@ const API = String(process.env.MEDIA_WORKER_API || '').replace(/\/$/, '');
 const TOKEN = String(process.env.MEDIA_TOOL_WORKER_TOKEN || '');
 const IMAGE = String(process.env.MEDIA_SANDBOX_IMAGE || 'autopolis-media-sandbox:local');
 const MAX_LOG = 12000, MAX_OUTPUT_FILES = 10, MAX_OUTPUT_BYTES = 10 * 1024 * 1024;
+const MAX_ARCHIVE_FILE_BYTES = 2 * 1024 * 1024 * 1024, MAX_ARCHIVE_BYTES = 4 * 1024 * 1024 * 1024;
 
 function validateStorageUrl(value, expectedPathPrefix) {
   let parsed;
@@ -160,8 +163,41 @@ async function execute(job,root,out) {
   }
   throw new Error('Action is not supported by this sandbox worker: '+action);
 }
-async function uploadArtifacts(job,out,onReceipt=()=>{}) {
+function sha256File(file) {
+  return new Promise((resolve, reject) => {
+    const hash = createHash('sha256'), stream = createReadStream(file);
+    stream.on('data', chunk => hash.update(chunk));
+    stream.on('error', reject);
+    stream.on('end', () => resolve(hash.digest('hex')));
+  });
+}
+async function uploadArtifacts(job,out,onReceipt=()=>{},archiveMode=false) {
   const files=await collectFiles(out);if(files.length>MAX_OUTPUT_FILES) throw new Error('Output artifact count exceeds 10');
+  if(archiveMode) {
+    let total=0;const receipts=[];
+    for(const file of files) {
+      const rel=safePath(path.relative(out,file).split(path.sep).join('/')),info=await stat(file),size=info.size;
+      if(!Number.isSafeInteger(size)||size<1||size>MAX_ARCHIVE_FILE_BYTES) throw new Error('Archive artifact exceeds 2 GB per-file limit');
+      total+=size;if(total>MAX_ARCHIVE_BYTES)throw new Error('Archive artifacts exceed 4 GB/job budget');
+      const digest=await sha256File(file), integrity=await computeFileMd5(file);
+      const signed=await apiJson('archive_url',{job_id:job.id,lease_token:job.lease_token,path:rel,size_bytes:size,sha256:digest});
+      if(!signed.put_url||!signed.head_url||!signed.object_uri)throw new Error('Archive API returned incomplete signed URLs');
+      const uploaded=await run('curl',['--fail','--silent','--show-error','--max-time','600','-X','PUT',
+        '-H','Content-Type: '+mime(rel),'-H','Content-MD5: '+integrity.contentMd5,'-H','x-amz-meta-sha256: '+digest,'--upload-file',file,signed.put_url],{timeout:600000});
+      if(uploaded.code!==0)throw new Error('R2 archive upload failed: '+String(uploaded.stderr||uploaded.stdout).slice(-1000));
+      const response=await fetch(signed.head_url,{method:'HEAD',signal:AbortSignal.timeout(30000)});
+      if(!response.ok)throw new Error('R2 archive verification HEAD failed HTTP '+response.status);
+      const remoteSize=Number(response.headers.get('content-length')),remoteSha=String(response.headers.get('x-amz-meta-sha256')||'').toLowerCase();
+      const remoteEtag=String(response.headers.get('etag')||'').replace(/^\"|\"$/g,'').toLowerCase();
+      if(remoteSize!==size||remoteSha!==digest||remoteEtag!==integrity.hex)throw new Error('R2 archive verification mismatch: Content-MD5, ETag, size or SHA-256 differs');
+      const receipt={object_path:'media-tool-jobs/'+job.id+'/'+rel,path:rel,mime_type:mime(rel),size_bytes:size,sha256:digest,
+        storage_class:'archive',retention_class:'final',
+        archive_receipt:{verified:true,uri:signed.object_uri,source_sha256:digest,archive_sha256:remoteSha,
+          source_size_bytes:size,archive_size_bytes:remoteSize,verified_at:new Date().toISOString()}};
+      receipts.push(receipt);onReceipt(receipt);
+    }
+    return receipts;
+  }
   let total=0;const prepared=[];
   for(const file of files) {
     const rel=safePath(path.relative(out,file).split(path.sep).join('/')),bytes=await readFile(file);total+=bytes.length;
@@ -180,13 +216,13 @@ async function uploadArtifacts(job,out,onReceipt=()=>{}) {
   }
   return receipts;
 }
-async function processOne(workerIndex) {
+async function processOne(workerIndex,archiveMode) {
   const claim=await apiJson('claim',{worker_id:'github-runner-'+process.env.GITHUB_RUN_ID+'-'+workerIndex}),job=claim.job;
   if(!job) return false;
   const base=await mkdtemp(path.join(tmpdir(),'autopolis-media-')),root=path.join(base,'work'),out=path.join(base,'out');
   await mkdir(root);await mkdir(out);
   let status='failed',result={},artifacts=[],error='';const start=Date.now();
-  try {await writeProject(job,root);await downloadInputAssets(job,root);result=await execute(job,root,out);await uploadArtifacts(job,out,receipt=>artifacts.push(receipt));status='succeeded';}
+  try {await writeProject(job,root);await downloadInputAssets(job,root);result=await execute(job,root,out);await uploadArtifacts(job,out,receipt=>artifacts.push(receipt),archiveMode);status='succeeded';}
   catch(e){error=String(e?.message||e).slice(0,1000);result={message:'Sandbox job failed',logs:error};}
   const receipt={runner:'github-actions-ephemeral',sandbox_image:IMAGE,action:job.action,elapsed_ms:Date.now()-start,
     sandbox_network:'disabled',container_memory_limit_bytes:3*1024*1024*1024,artifact_count:artifacts.length};
@@ -194,11 +230,14 @@ async function processOne(workerIndex) {
   console.log(JSON.stringify({job_id:job.id,status,elapsed_ms:receipt.elapsed_ms,artifact_count:artifacts.length,error:error||undefined}));
   return true;
 }
-async function slot(index,maxJobs) {let processed=0;while(processed<maxJobs){if(!await processOne(index))break;processed++;}return processed;}
+async function slot(index,maxJobs,archiveMode) {let processed=0;while(processed<maxJobs){if(!await processOne(index,archiveMode))break;processed++;}return processed;}
 async function main() {
   if(!API||!TOKEN) throw new Error('MEDIA_WORKER_API and MEDIA_TOOL_WORKER_TOKEN are required');
   const {slots,maxJobs}=resolveWorkerLimits(process.env);
-  const results=await Promise.all(Array.from({length:slots},(_,i)=>slot(i+1,maxJobs)));
+  const archiveStatus=await apiJson('archive_status');
+  const archiveMode=archiveStatus.configured===true;
+  console.log('MEDIA_ARCHIVE_MODE',archiveMode?'r2-verified':'supabase-temporary');
+  const results=await Promise.all(Array.from({length:slots},(_,i)=>slot(i+1,maxJobs,archiveMode)));
   console.log('MEDIA_WORKER_DRAIN_COMPLETE',JSON.stringify({slots,maxJobs,processed:results.reduce((a,b)=>a+b,0)}));
 }
 main().catch(error=>{console.error(String(error?.stack||error));process.exitCode=1;});
