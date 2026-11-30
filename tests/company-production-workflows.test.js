@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   getCompanyProductionWorkflow,
   buildCompanyProductionWorkflowPrompt,
+  shouldDispatchVideoRenderer,
 } from '../api/company-production-workflows.js';
 
 test('game studios get an executable 2D/3D Godot production and release workflow', () => {
@@ -122,4 +123,10 @@ test('documentary company gets documentary video profile', () => {
   });
   assert.equal(workflow.business, 'Documentary & Archive Studio');
   assert.equal(workflow.profile, 'documentary');
+});
+
+test('VFX company video tasks use the VFX pipeline without duplicate generic video renderer dispatch', () => {
+  assert.equal(shouldDispatchVideoRenderer({ company_id: 7, deliverable_type: 'video' }), false);
+  assert.equal(shouldDispatchVideoRenderer({ company_id: 6, deliverable_type: 'video' }), true);
+  assert.equal(shouldDispatchVideoRenderer({ company_id: 13, deliverable_type: 'video' }), true);
 });
