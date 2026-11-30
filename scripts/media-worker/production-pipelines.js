@@ -183,7 +183,7 @@ export async function runGame3dPipeline({ job, root, out, docker }) {
   if (!projectConfig?.isFile()) throw new Error('3D game pipeline requires project.godot');
   const source = await findBlenderSource(project);
   const sourceInContainer = '/work/' + path.posix.join(projectPath, source.relative);
-  const exportExpression = "import bpy; bpy.ops.preferences.addon_enable(module='io_scene_gltf2'); r=bpy.ops.export_scene.gltf(filepath='/out/generated-assets.glb', export_format='GLB', export_selected=False); print('GLB_EXPORT_RESULT=' + str(r))";
+  const exportExpression = "import bpy; bpy.ops.preferences.addon_enable(module='io_scene_gltf2'); r=bpy.ops.export_scene.gltf(filepath='/out/generated-assets.glb', export_format='GLB'); print('GLB_EXPORT_RESULT=' + str(r))";
   const blenderArgs = source.kind === 'blend'
     ? ['blender', '--background', sourceInContainer, '--python-expr', exportExpression]
     : ['blender', '--background', '--python', sourceInContainer, '--python-expr', exportExpression];
