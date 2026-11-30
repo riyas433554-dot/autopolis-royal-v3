@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import {
   buildProjectFileBundle,
   dispatchMediaToolJob,
@@ -221,4 +222,75 @@ test('Godot bundles project text files even when input_paths selects an attached
   const validated=validateMediaToolRequest({action:'godot_test',request:'Run project with attached texture',project_path:'game',input_paths:[assetPath]});
   const bundle=buildProjectFileBundle([{path:'game/project.godot',content:'config_version=5'},{path:'game/main.gd',content:'extends Node'}],validated,[assetPath]);
   assert.deepEqual(bundle.map(file=>file.path),['game/project.godot','game/main.gd']);
+});
+
+test('3D game composite action bundles the Godot project and Blender source into one job', () => {
+  const validated = validateMediaToolRequest({
+    action: 'game_3d_pipeline',
+    request: 'Render Blender assets, import into Godot, run headless tests and export a Linux build',
+    project_path: 'game',
+  });
+  assert.equal(validated.feature, 'godot');
+  const files = [
+    { path: 'game/project.godot', content: 'config' },
+    { path: 'game/main.tscn', content: '[gd_scene]' },
+    { path: 'game/assets/create_assets.py', content: 'import bpy' },
+  ];
+  assert.deepEqual(buildProjectFileBundle(files, validated).map(file => file.path), files.map(file => file.path));
+  assert.throws(() => buildProjectFileBundle([], validated), /requires private project source files/);
+});
+
+test('VFX pipeline accepts only company task source bundles and maps to VFX capability', () => {
+  const validated = validateMediaToolRequest({
+    action: 'vfx_pipeline',
+    request: 'Render Blender scene, composite a 3-second review cut and mux placeholder SFX',
+    project_path: 'vfx',
+  });
+  assert.equal(validated.feature, 'vfx');
+  const bundle = buildProjectFileBundle([
+    { path: 'vfx/blender/create_scene.py', content: 'import bpy' },
+  ], validated);
+  assert.deepEqual(bundle.map(file => file.path), ['vfx/blender/create_scene.py']);
+  assert.throws(() => buildProjectFileBundle([], validated), /requires private project source files/);
+});
+
+test('2D game composite action requires a private Godot project bundle', () => {
+  const validated = validateMediaToolRequest({
+    action: 'game_2d_pipeline',
+    request: 'Import, headless-test and export a 2D Godot project',
+    project_path: 'game',
+  });
+  assert.equal(validated.feature, 'godot');
+  assert.deepEqual(buildProjectFileBundle([
+    { path: 'game/project.godot', content: 'config' },
+    { path: 'game/main.tscn', content: '[gd_scene]' },
+  ], validated).map(file => file.path), ['game/project.godot', 'game/main.tscn']);
+});
+
+test('remote media workers must explicitly advertise composite production actions', async () => {
+  const env = { MEDIA_TOOL_WORKER_URL: 'https://worker.example.test', MEDIA_TOOL_WORKER_TOKEN: 'token' };
+  const fetchImpl = async () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({ features: ['godot'], supported_actions: ['godot_validate'] }),
+  });
+  const status = await getMediaToolchainStatus({ env, fetchImpl });
+  assert.ok(status.supported_actions.includes('godot_validate'));
+  assert.ok(!status.supported_actions.includes('game_2d_pipeline'));
+  await assert.rejects(() => dispatchMediaToolJob({
+    task: { id: 7, company_id: 12 },
+    profile: { lifecycle_status: 'company', company_id: 12 },
+    args: { action: 'game_2d_pipeline', request: 'Build game', project_path: 'game' },
+    projectFiles: [
+      { path: 'game/project.godot', content: 'config' },
+      { path: 'game/main.tscn', content: '[gd_scene]' },
+    ],
+    env,
+    fetchImpl,
+  }), /does not explicitly advertise composite action/);
+});
+
+test('private worker migration exposes task assets to composite game and VFX pipelines', async () => {
+  const migration = await readFile(new URL('../supabase/migrations/20261129180000_github_media_worker_queue.sql', import.meta.url), 'utf8');
+  assert.match(migration, /j\.action in \('game_2d_pipeline','game_3d_pipeline','vfx_pipeline','cgi_render','vfx_composite'\)/);
 });

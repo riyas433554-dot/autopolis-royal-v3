@@ -3,7 +3,8 @@ import { mkdtemp, mkdir, readdir, readFile, writeFile, stat } from 'node:fs/prom
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { resolveMediaInputPath } from './input-path.js';
+import { resolveMediaInputPath, resolveBlenderScenePath } from './input-path.js';
+import { runGame2dPipeline, runGame3dPipeline, runVfxPipeline, writeProceduralSfx } from './production-pipelines.js';
 
 const API = String(process.env.MEDIA_WORKER_API || '').replace(/\/$/, '');
 const TOKEN = String(process.env.MEDIA_TOOL_WORKER_TOKEN || '');
@@ -94,6 +95,9 @@ function projectRoot(job,root) {
 }
 async function execute(job,root,out) {
   const action=String(job.action||''),project=projectRoot(job,root);
+  if(action==='game_2d_pipeline') return runGame2dPipeline({job,root,out,docker});
+  if(action==='game_3d_pipeline') return runGame3dPipeline({job,root,out,docker});
+  if(action==='vfx_pipeline') return runVfxPipeline({job,root,out,docker});
   if(action.startsWith('godot_')) {
     if(!(await stat(path.join(project,'project.godot'))).isFile()) throw new Error('Godot project.godot missing');
     const p='/work'+(job.project_path?'/'+safePath(job.project_path):'');
@@ -108,10 +112,11 @@ async function execute(job,root,out) {
     return {message:'Godot import '+(action==='godot_test'?'and headless launch ':'')+'passed',logs:logs.slice(-MAX_LOG)};
   }
   if(action.startsWith('blender_')||action==='cgi_render'||action==='vfx_composite') {
-    const candidates=await collectFiles(root),blend=candidates.find(f=>f.toLowerCase().endsWith('.blend')),
-      script=candidates.find(f=>f.toLowerCase().endsWith('.py'));
-    if(!blend&&!script) throw new Error('Blender requires a private .blend file or a procedural .py scene script');
-    const source=blend||script,rel='/work/'+path.relative(root,source).split(path.sep).join('/');
+    const candidates=await collectFiles(root);
+    const source=await resolveBlenderScenePath({
+      root,projectPath:job.project_path,inputPaths:job.input_paths,scenePaths:candidates,
+    });
+    const blend=source.toLowerCase().endsWith('.blend'),rel='/work/'+path.relative(root,source).split(path.sep).join('/');
     const loadArgs=blend?['--background',rel]:['--background','--python',rel];
     if(action==='blender_validate') {
       const result=await docker(job,root,out,[...loadArgs,'--python-expr',"import bpy; print('AUTOPOLIS_BLEND_SCENES', len(bpy.data.scenes))"]);
@@ -146,13 +151,8 @@ async function execute(job,root,out) {
     return {message:'FFmpeg transcode completed',logs:(result.stdout+result.stderr).slice(-MAX_LOG)};
   }
   if(action==='sfx_generate') {
-    const rate=44100,frames=Math.floor(rate*0.8),dataBytes=frames*2,buffer=Buffer.alloc(44+dataBytes);
-    buffer.write('RIFF',0);buffer.writeUInt32LE(36+dataBytes,4);buffer.write('WAVE',8);buffer.write('fmt ',12);
-    buffer.writeUInt32LE(16,16);buffer.writeUInt16LE(1,20);buffer.writeUInt16LE(1,22);buffer.writeUInt32LE(rate,24);
-    buffer.writeUInt32LE(rate*2,28);buffer.writeUInt16LE(2,32);buffer.writeUInt16LE(16,34);buffer.write('data',36);buffer.writeUInt32LE(dataBytes,40);
-    for(let i=0;i<frames;i++){const env=1-i/frames;buffer.writeInt16LE(Math.round(9000*env*Math.sin(2*Math.PI*660*i/rate)),44+i*2);}
-    await writeFile(path.join(out,'generated-sfx.wav'),buffer);
-    return {message:'Deterministic original SFX generated',logs:'0.8s mono 44.1kHz PCM WAV.'};
+    const artifact=await writeProceduralSfx(out,0.8,660,job.request);
+    return {message:'Deterministic procedural placeholder SFX generated',logs:'Deterministic procedural profile WAV; not AI-generated or final designed audio.',artifact};
   }
   throw new Error('Action is not supported by this sandbox worker: '+action);
 }

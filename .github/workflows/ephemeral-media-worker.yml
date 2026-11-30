@@ -17,8 +17,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: autopolis-ephemeral-media-worker
-  cancel-in-progress: false
+  # Supersede stale PR sandbox runs, but never cancel a production queue drain.
+  group: ${{ github.event_name == 'pull_request' && format('autopolis-media-sandbox-pr-{0}', github.event.pull_request.number) || 'autopolis-ephemeral-media-worker-production' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   sandbox-smoke:
@@ -37,6 +38,10 @@ jobs:
           load: true
           cache-from: type=gha,scope=autopolis-media-sandbox
           cache-to: type=gha,mode=max,scope=autopolis-media-sandbox
+      - name: Run connected 2D, 3D and VFX production pipelines in isolated sandbox
+        env:
+          MEDIA_SANDBOX_IMAGE: autopolis-media-sandbox:local
+        run: node scripts/media-worker/production-pipeline-smoke.js
       - name: Run Godot, Blender and FFmpeg inside network-disabled sandbox
         shell: bash
         run: |

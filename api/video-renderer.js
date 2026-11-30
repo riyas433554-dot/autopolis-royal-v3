@@ -3,6 +3,15 @@ import { createHash } from 'node:crypto';
 const VIDEO_TYPES = new Set(['video', 'reel', 'anime', 'movie']);
 const VIDEO_RESOLUTIONS = new Set(['source', '720p', '1080p', '1440p']);
 
+function getVideoAspectRatio(task, profile) {
+  const type = String(task?.deliverable_type || '').trim().toLowerCase();
+  const brief = String(task?.title || '') + ' ' + String(task?.description || '');
+  const productionProfile = String(profile || '').toLowerCase();
+  return type === 'reel' || /vertical|9\s*:\s*16|reel|shorts|tiktok/.test(brief.toLowerCase()) ||
+    /vertical/.test(productionProfile) ? '9:16' : '16:9';
+}
+
+
 export function normalizeVideoResolution(deliverableType, value = 'source') {
   const type = String(deliverableType || '').trim().toLowerCase();
   if (!VIDEO_TYPES.has(type)) return 'source';
@@ -172,7 +181,14 @@ export function validateRendererQcReport(qcReport, maxUnnarratedSeconds = 3, { r
     };
     const target = dimensions[profile];
     if (!target) return 'QC report contains an unsupported resolution profile';
-    const expected = report.deliverable_type === 'reel' ? [target[1], target[0]] : target;
+    const aspectRatio = String(report.aspect_ratio || '').trim();
+    if (aspectRatio && !['9:16', '16:9'].includes(aspectRatio)) return 'QC report contains an unsupported aspect_ratio';
+    const vertical = report.deliverable_type === 'reel' || aspectRatio === '9:16' ||
+      /vertical/.test(String(report.profile || report.production_profile || '').toLowerCase());
+    if (aspectRatio && ((vertical && aspectRatio !== '9:16') || (!vertical && aspectRatio !== '16:9'))) {
+      return 'QC failed: aspect_ratio does not match the requested production profile';
+    }
+    const expected = vertical ? [target[1], target[0]] : target;
     if (width < expected[0] || height < expected[1]) {
       return 'QC failed: requested ' + profile + ' profile requires at least ' +
         expected[0] + 'x' + expected[1] + '; got ' + width + 'x' + height;
@@ -201,6 +217,7 @@ export function buildVideoRenderPayload({ task, result, callbackUrl, profile, re
     deliverable_type: type,
     script,
     profile: String(profile || 'cinematic').slice(0, 40),
+    aspect_ratio: getVideoAspectRatio(task, profile || 'cinematic'),
     resolution: requestedResolution,
   };
   if (callbackUrl) {
@@ -219,6 +236,7 @@ export async function dispatchVideoRender({
   resolution,
   env = process.env,
   fetchImpl = fetch,
+  sleepImpl = ms => new Promise(resolve => setTimeout(resolve, ms)),
 }) {
   const base = String(env.VIDEO_RENDERER_URL || '').trim();
   const token = String(env.VIDEO_RENDERER_TOKEN || '').trim();
@@ -240,24 +258,58 @@ export async function dispatchVideoRender({
     profile: profile || env.VIDEO_RENDER_PROFILE,
     resolution: resolution || task?.video_resolution || task?.resolution || env.VIDEO_RENDER_RESOLUTION,
   });
-  const response = await fetchImpl(endpoint.toString(), {
-    method: 'POST',
-    headers: {
-      authorization: 'Bearer ' + token,
-      'content-type': 'application/json',
-      'idempotency-key': 'autopolis-task-' + payload.task_id + '-' + createHash('sha256').update(payload.script + '\\0' + payload.resolution).digest('hex').slice(0, 16),
-    },
-    body: JSON.stringify(payload),
-    signal: AbortSignal.timeout(30000),
-  });
-  const body = await response.json().catch(() => ({}));
-  if (!response.ok || !body.job_id) {
-    throw new Error('Video renderer rejected job (HTTP ' + response.status + '): ' +
-      String(body.error || body.message || 'missing job_id').slice(0, 300));
-  }
-  return {
-    job_id: String(body.job_id).slice(0, 160),
-    status: String(body.status || 'queued').slice(0, 40),
-    provider: String(body.provider || 'external').slice(0, 80),
+  const renderIdentity = {
+    private_test: payload.private_test,
+    title: payload.title,
+    description: payload.description,
+    deliverable_type: payload.deliverable_type,
+    script: payload.script,
+    profile: payload.profile,
+    resolution: payload.resolution,
+    aspect_ratio: payload.aspect_ratio,
   };
+  const renderHash = createHash('sha256').update(JSON.stringify(renderIdentity)).digest('hex').slice(0, 16);
+  const headers = {
+    authorization: 'Bearer ' + token,
+    'content-type': 'application/json',
+    'idempotency-key': 'autopolis-task-' + payload.task_id + '-' + renderHash,
+  };
+  const request = {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(payload),
+  };
+  const retryableStatuses = new Set([500, 502, 503, 504]);
+  const retryDelays = [1500, 5000];
+
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    let response;
+    try {
+      response = await fetchImpl(endpoint.toString(), { ...request, signal: AbortSignal.timeout(30000) });
+    } catch (error) {
+      if (attempt < 2) {
+        await sleepImpl(retryDelays[attempt]);
+        continue;
+      }
+      throw new Error('Video renderer request failed after 3 attempts: ' +
+        String(error?.message || error).slice(0, 300));
+    }
+
+    const body = await response.json().catch(() => ({}));
+    if (response.ok && body.job_id) {
+      return {
+        job_id: String(body.job_id).slice(0, 160),
+        status: String(body.status || 'queued').slice(0, 40),
+        provider: String(body.provider || 'external').slice(0, 80),
+      };
+    }
+
+    if (retryableStatuses.has(response.status) && attempt < 2) {
+      await sleepImpl(retryDelays[attempt]);
+      continue;
+    }
+    throw new Error('Video renderer rejected job (HTTP ' + response.status + '): ' +
+      String(body.error || body.message || body.detail || 'missing job_id').slice(0, 300));
+  }
+  throw new Error('Video renderer request failed after retries');
 }

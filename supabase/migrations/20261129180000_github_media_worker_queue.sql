@@ -1,3 +1,20 @@
+-- Private Storage buckets for worker output artifacts and owner-attached media inputs.
+-- Hosted Supabase has storage.buckets; minimal local PostgreSQL CI may not install Storage.
+-- Keep both buckets private; access is via short-lived signed URLs generated server-side.
+do $$
+begin
+  if to_regclass('storage.buckets') is not null then
+    execute $bucket$
+      insert into storage.buckets (id, name, public, file_size_limit)
+      values
+        ('autopolis-media-tool-artifacts', 'autopolis-media-tool-artifacts', false, 104857600),
+        ('autopolis-media-tool-inputs', 'autopolis-media-tool-inputs', false, 52428800)
+      on conflict (id) do nothing
+    $bucket$;
+  end if;
+end
+$$;
+
 create schema if not exists autopolis_private;
 revoke all on schema autopolis_private from public, anon, authenticated;
 grant usage on schema autopolis_private to service_role;
@@ -102,7 +119,7 @@ returns jsonb language sql security definer set search_path=pg_catalog,autopolis
   join autopolis_private.media_tool_jobs j on j.task_id=a.task_id and j.company_id=a.company_id
   where j.id=p_job_id and j.status='running' and j.lease_token=p_lease_token and j.lease_expires_at>now()
     and a.uploaded_at is not null
-    and (j.action like 'godot_%' or j.action like 'blender_%' or j.action in ('cgi_render','vfx_composite')
+    and (j.action like 'godot_%' or j.action like 'blender_%' or j.action in ('game_2d_pipeline','game_3d_pipeline','vfx_pipeline','cgi_render','vfx_composite')
       or (j.action in ('ffmpeg_probe','ffmpeg_transcode') and (cardinality(j.input_paths)=0 or a.relative_path=any(j.input_paths))));
 $$;
 

@@ -4,6 +4,9 @@ const ACTIONS = {
   godot_validate: 'godot',
   godot_test: 'godot',
   godot_export: 'godot',
+  game_2d_pipeline: 'godot',
+  game_3d_pipeline: 'godot',
+  vfx_pipeline: 'vfx',
   blender_validate: 'blender',
   blender_render: 'blender',
   blender_export: 'blender',
@@ -19,10 +22,12 @@ const MAX_REQUEST_CHARS = 8000;
 const MAX_PATHS = 30;
 const MAX_PROJECT_FILES = 20;
 const MAX_PROJECT_BYTES = 500000;
+const COMPOSITE_ACTIONS = new Set(['game_2d_pipeline', 'game_3d_pipeline', 'vfx_pipeline']);
+
 const PROJECT_REQUIRED_ACTIONS = new Set([
-  'godot_validate', 'godot_test', 'godot_export',
+  'godot_validate', 'godot_test', 'godot_export', 'game_2d_pipeline', 'game_3d_pipeline',
   'blender_validate', 'blender_render', 'blender_export',
-  'ffmpeg_probe', 'ffmpeg_transcode', 'vfx_composite', 'cgi_render',
+  'ffmpeg_probe', 'ffmpeg_transcode', 'vfx_composite', 'cgi_render', 'vfx_pipeline',
 ]);
 
 function requiredEnv(env) {
@@ -74,8 +79,8 @@ export function buildProjectFileBundle(files, validated, inputAssetPaths = []) {
     if (seen.has(path)) throw new Error('Duplicate project file path: ' + path);
     seen.add(path);
     const inProject = !projectPath || path === projectPath || path.startsWith(projectPath + '/');
-    const includeGodotProject = validated.action.startsWith('godot_');
-    const requestedFile = includeGodotProject || requested.size === 0 || requested.has(path);
+    const includeProjectFiles = validated.action.startsWith('godot_') || validated.action.startsWith('game_') || validated.action === 'vfx_pipeline';
+    const requestedFile = includeProjectFiles || requested.size === 0 || requested.has(path);
     if (!inProject || !requestedFile) continue;
     const content = validateArtifactContent(file.content);
     selected.push({
@@ -142,7 +147,8 @@ export async function getMediaToolchainStatus({ env = process.env, fetchImpl = f
       worker: String(payload.worker || 'media-tool-worker').slice(0, 80),
       features,
       versions: payload.versions && typeof payload.versions === 'object' ? payload.versions : {},
-      supported_actions: listMediaToolActions().filter(action => features.includes(ACTIONS[action])),
+      supported_actions: listMediaToolActions().filter(action => features.includes(ACTIONS[action]) &&
+        (!COMPOSITE_ACTIONS.has(action) || (Array.isArray(payload.supported_actions) && payload.supported_actions.includes(action)))),
     };
   } catch (error) {
     return { status: 'unavailable', error: String(error?.message || error).slice(0, 300), features: [] };
@@ -206,6 +212,10 @@ export async function dispatchMediaToolJob({ task, profile, args, projectFiles =
   const features = Array.isArray(capabilities.features) ? capabilities.features : [];
   if (!features.includes(validated.feature)) {
     throw new Error('Media tool worker does not advertise required feature: ' + validated.feature);
+  }
+  if (COMPOSITE_ACTIONS.has(validated.action) &&
+      (!Array.isArray(capabilities.supported_actions) || !capabilities.supported_actions.includes(validated.action))) {
+    throw new Error('Media tool worker does not explicitly advertise composite action: ' + validated.action);
   }
   const payload = await workerRequest(config.baseUrl + '/v1/media/jobs', config.token, fetchImpl, 'POST', {
     task_id: Number(task.id),

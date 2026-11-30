@@ -2,9 +2,11 @@ import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import supabase from './db-client.js';
 import { buildCompanyOutput } from './company-output.js';
+import { buildCompanyArtifactFallback } from './company-artifact-fallback.js';
 import { getLlmConfig, callChatCompletion, responseText } from './llm-runtime.js';
 import { executeAgentTool } from './agent-tools.js';
 import { dispatchVideoRender, isPrivateVideoTestTask } from './video-renderer.js';
+import { buildCompanyProductionWorkflowPrompt, getCompanyProductionWorkflow, shouldDispatchVideoRenderer, validateRequiredMediaEvidence } from './company-production-workflows.js';
 
 const ECC_REPO = 'affaan-m/ECC';
 const MAX_OUTPUT_CHARS = 50000;
@@ -236,6 +238,9 @@ export default async function handler(req, res) {
       '- create_followup_task creates at most three internal queued tasks; it does not contact clients.\n' +
       '- Never publish, contact a client, spend money, deploy, host, or claim external work.\n' +
       '- Use original or licensed creative material. State assumptions and blockers; return concise completion notes.';
+    const productionWorkflow = profile.lifecycle_status === 'company' ? getCompanyProductionWorkflow(task) : null;
+    const productionWorkflowPrompt = profile.lifecycle_status === 'company' ? buildCompanyProductionWorkflowPrompt(task) : '';
+    const finalSystemPrompt = productionWorkflowPrompt ? systemPrompt + '\n\n' + productionWorkflowPrompt : systemPrompt;
 
     const userPrompt = 'City task: ' + task.title + '\nTask details / acceptance criteria: ' + (task.description || 'Not provided') + '\nBuilding: ' + (task.building_slug || 'operations-tower') + '\nPriority: ' + (task.priority || 'medium') + '\nCompany: ' + (task.company_id || 'city');
     const searchTool = { type: 'function', function: {
@@ -257,9 +262,9 @@ export default async function handler(req, res) {
       }},
       { type: 'function', function: {
         name: 'run_media_tool',
-        description: 'Submit a guarded job to the configured media worker. Private text source files saved in this task are bundled (20 files / 500 KB). Owner-attached binary task assets are listed by inspect_media_toolchain; select their exact relative_path in input_paths (10 files/task, 50 MB each, 200 MB total). Set project_path to the source folder. Use only worker-advertised actions; voice_synthesize is not supported by the GitHub sandbox. Submission is not proof of completion; inspect the terminal receipt and output artifact.',
+        description: 'Submit a guarded job to the configured media worker. Private text source files saved in this task are bundled (20 files / 500 KB). Owner-attached binary task assets are listed by inspect_media_toolchain; select their exact relative_path in input_paths (10 files/task, 50 MB each, 200 MB total). Set project_path to the source folder. Use only worker-advertised actions; game_2d_pipeline runs Godot import/test, PCK validation and runtime/project preview packaging; game_3d_pipeline connects Blender GLB export to Godot import/test and the same preview packaging; vfx_pipeline produces a bounded CGI/VFX review cut. voice_synthesize is not supported by the GitHub sandbox. Submission is not proof of completion; inspect the terminal receipt and output artifact.',
         parameters: { type: 'object', properties: {
-          action: { type: 'string', enum: ['godot_validate','godot_test','godot_export','blender_validate','blender_render','blender_export','ffmpeg_probe','ffmpeg_transcode','vfx_composite','cgi_render','sfx_generate','voice_synthesize'] },
+          action: { type: 'string', enum: ['godot_validate','godot_test','godot_export','game_2d_pipeline','game_3d_pipeline','blender_validate','blender_render','blender_export','ffmpeg_probe','ffmpeg_transcode','vfx_composite','vfx_pipeline','cgi_render','sfx_generate','voice_synthesize'] },
           request: { type: 'string', minLength: 1, maxLength: 8000 },
           project_path: { type: 'string', maxLength: 240 },
           input_paths: { type: 'array', maxItems: 30, items: { type: 'string', maxLength: 240 } },
@@ -280,11 +285,13 @@ export default async function handler(req, res) {
     ];
     const tools = profile.lifecycle_status === 'company' ? companyTools : [searchTool];
     const messages = [
-      { role: 'system', content: systemPrompt },
+      { role: 'system', content: finalSystemPrompt },
       { role: 'user', content: userPrompt },
     ];
     let output = '';
     let toolCallCount = 0;
+    const mediaToolSubmissions = [];
+    const mediaToolPolls = [];
     for (let round = 0; round < 8; round++) {
       const responsePayload = await callChatCompletion(llmConfig, messages, maxTokens, {
         reasoningEffort: 'high', tools, toolChoice: 'auto', parallelToolCalls: false,
@@ -305,11 +312,27 @@ export default async function handler(req, res) {
           if (toolCallCount > 12) {
             toolResult = { ok: false, error: 'Per-task tool call limit reached (12)' };
           } else {
+            let toolArgs = {};
+            const toolName = String(toolCall.function?.name || '');
             try {
-              const args = JSON.parse(toolCall.function?.arguments || '{}');
-              toolResult = await executeAgentTool(toolCall.function?.name, args, { task, agent: agentRow, profile });
+              toolArgs = JSON.parse(toolCall.function?.arguments || '{}');
+              toolResult = await executeAgentTool(toolName, toolArgs, { task, agent: agentRow, profile });
             } catch (toolError) {
               toolResult = { ok: false, error: String(toolError?.message || toolError).slice(0, 500) };
+            }
+            if (toolName === 'run_media_tool' && toolResult?.ok &&
+                typeof toolResult.job_id === 'string' && toolResult.job_id.trim()) {
+              mediaToolSubmissions.push({ action: String(toolArgs.action || ''), job_id: toolResult.job_id });
+            }
+            if (toolName === 'get_media_tool_job' && toolResult?.ok &&
+                typeof toolResult.job_id === 'string' && toolResult.job_id.trim()) {
+              mediaToolPolls.push({
+                job_id: toolResult.job_id,
+                status: String(toolResult.status || ''),
+                receipt: toolResult.receipt || null,
+                artifacts: Array.isArray(toolResult.artifacts) ? toolResult.artifacts : [],
+                error: toolResult.error || null,
+              });
             }
           }
           messages.push({ role: 'tool', tool_call_id: toolCall.id, content: JSON.stringify(toolResult).slice(0, 12000) });
@@ -325,7 +348,17 @@ export default async function handler(req, res) {
       output = responseText(responsePayload);
       if (output) break;
     }
+    if (!output && profile.lifecycle_status === 'company') {
+      const { data: fallbackFiles, error: fallbackFilesError } = await supabase.rpc(
+        'list_company_artifact_files_for_task', { p_task_id: taskId });
+      if (fallbackFilesError) throw fallbackFilesError;
+      output = buildCompanyArtifactFallback({ task, files: fallbackFiles || [] });
+    }
     if (!output) throw new Error('Agent did not produce a final deliverable after tool execution');
+    if (productionWorkflow?.requiredActions?.length) {
+      const productionGateError = validateRequiredMediaEvidence(productionWorkflow, mediaToolSubmissions, mediaToolPolls);
+      if (productionGateError) throw new Error('Company production gate blocked task completion: ' + productionGateError);
+    }
     let result = output.slice(0, MAX_OUTPUT_CHARS);
     let outputRecord = null;
     if (profile.lifecycle_status === 'company') {
@@ -390,7 +423,7 @@ export default async function handler(req, res) {
     });
 
     let videoRender = null;
-    if (['video', 'reel', 'anime', 'movie'].includes(String(task.deliverable_type || '').toLowerCase())) {
+    if (shouldDispatchVideoRenderer(task)) {
       const privateVideoTest = isPrivateVideoTestTask(task);
       const publicBase = String(process.env.AUTOPOLIS_PUBLIC_URL || '').trim();
       if (!process.env.VIDEO_RENDERER_URL || !process.env.VIDEO_RENDERER_TOKEN || !publicBase) {
@@ -430,7 +463,8 @@ export default async function handler(req, res) {
               renderRow = insertedRender;
             }
             const callbackUrl = new URL('/api/video-render-callback', publicBase).toString();
-            const dispatched = await dispatchVideoRender({ task, result, callbackUrl });
+            const videoWorkflow = getCompanyProductionWorkflow(task);
+            const dispatched = await dispatchVideoRender({ task, result, callbackUrl, profile: videoWorkflow?.profile });
             const { error: renderUpdateError } = await supabase.from('video_render_jobs').update({
               renderer_job_id: dispatched.job_id,
               provider: privateVideoTest ? 'private_test' : dispatched.provider,

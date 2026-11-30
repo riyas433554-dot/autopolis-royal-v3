@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, Building2, Bot, ListTodo, Activity as ActIcon, Plus, Trash2, CheckCircle2 } from 'lucide-react';
 import { api, timeAgo, type Building, type Agent, type Task, type ActivityItem } from '../lib/api';
+import { COMPANY_PRODUCTION_PRESETS, buildCompanyProductionTaskForm } from '../../shared/company-production-presets.js';
 import { Spinner, ErrorBox, Empty, PageHead, StatusDot, Badge } from '../components/ui';
 
 type Company = { id: number; name: string; building_slug?: string };
@@ -20,6 +21,7 @@ export default function OperationsPage({ initialTab = 'overview' }: { initialTab
   const [leaderboardNote, setLeaderboardNote] = useState(''); const [leaderboardLoading, setLeaderboardLoading] = useState(true);
   const [taskFilter, setTaskFilter] = useState('All'); const [actFilter, setActFilter] = useState('All');
   const [form, setForm] = useState({ title: '', description: '', building_slug: 'operations-tower', agent_name: '', priority: 'medium', company_id: '', deliverable_type: 'report', video_resolution: 'source' });
+  const [workflowPreset, setWorkflowPreset] = useState('');
   const [saving, setSaving] = useState(false); const [note, setNote] = useState('');
   const fetchOperationsData = useCallback(async () => Promise.all([
     api('/api/buildings'), api('/api/agents'), api('/api/tasks'), api('/api/activity'), api('/api/companies'),
@@ -66,6 +68,7 @@ export default function OperationsPage({ initialTab = 'overview' }: { initialTab
       await api('/api/tasks', { method: 'POST', body: JSON.stringify(payload) });
       await api('/api/activity', { method: 'POST', body: JSON.stringify({ type: 'task', title: 'New task created: ' + form.title, building_slug: payload.building_slug, detail: (company ? company.name + ' · ' : '') + 'Assigned to ' + (form.agent_name || 'Unassigned') + ' · ' + form.deliverable_type + ' · priority ' + form.priority }) });
       setForm({ title: '', description: '', building_slug: 'operations-tower', agent_name: '', priority: 'medium', company_id: '', deliverable_type: 'report', video_resolution: 'source' });
+      setWorkflowPreset('');
       load();
     } catch (e2: unknown) { setNote('Could not create task: ' + (e2 instanceof Error ? e2.message : 'Request failed')); }
     finally { setSaving(false); }
@@ -98,6 +101,7 @@ export default function OperationsPage({ initialTab = 'overview' }: { initialTab
               <form onSubmit={createTask} className="rounded-3xl border border-amber-500/20 bg-white/[0.03] p-4">
                 <p className="flex items-center gap-2 text-sm font-bold text-white"><Plus size={16} className="text-amber-400" /> Create task <span className="text-xs font-normal text-slate-500">(saved to database & logged to activity)</span></p>
                 <div className="mt-3 grid gap-2 sm:grid-cols-4">
+                  <select aria-label="Business production workflow preset" value={workflowPreset} onChange={e => { const presetId = e.target.value; setWorkflowPreset(presetId); const presetForm = buildCompanyProductionTaskForm(presetId, companies); if (presetForm) setForm(presetForm); }} className="rounded-xl border border-amber-500/25 bg-[#151228] px-3 py-2.5 text-sm text-white sm:col-span-4"><option value="">Choose a business production workflow (optional)</option>{COMPANY_PRODUCTION_PRESETS.map(preset => <option key={preset.id} value={preset.id}>{preset.label}</option>)}</select>
                   <input value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} placeholder="Task title *" className="rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none sm:col-span-2" />
                   <textarea value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} placeholder="Task details / acceptance criteria (sent to ECC agent)" rows={2} className="rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none sm:col-span-2" />
                   <select value={form.building_slug} onChange={e => setForm({ ...form, building_slug: e.target.value })} className="rounded-xl border border-white/10 bg-[#151228] px-3 py-2.5 text-sm text-white">{buildings.map(b => <option key={b.slug} value={b.slug}>{b.name}</option>)}</select>
@@ -108,7 +112,7 @@ export default function OperationsPage({ initialTab = 'overview' }: { initialTab
                   <select value={form.agent_name} onChange={e => setForm({ ...form, agent_name: e.target.value })} className="rounded-xl border border-white/10 bg-[#151228] px-3 py-2.5 text-sm text-white sm:col-span-3"><option value="">Assign agent (optional)</option>{agents.map(a => <option key={a.id} value={a.name}>{a.name} — {a.role}</option>)}</select>
                   <button disabled={saving} className="rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 py-2.5 text-xs font-black text-slate-950 disabled:opacity-50">{saving ? 'CREATING…' : 'CREATE TASK'}</button>
                 </div>
-                <p className="mt-2 text-[11px] text-slate-500">Workflow: create city/company task → choose a matching ECC city staff or hired company agent in Agents → run the model → company result is saved as a draft deliverable for review. Publishing and payment are not automatic.</p>
+                <p className="mt-2 text-[11px] text-slate-500">Business preset fills the company, building and acceptance brief. It creates a queued task only: execution needs a ready company, active hired agent and configured provider/worker. Video draft/render/QC are separate statuses; game export depends on available templates. No publish or sale is claimed without platform evidence.</p>
               </form>
               <div className="flex gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">{['All', 'queued', 'running', 'in_progress', 'blocked', 'error', 'done', 'completed'].map(s => <button key={s} onClick={() => setTaskFilter(s)} className={`shrink-0 rounded-full px-3.5 py-2 text-[11px] font-bold ${taskFilter === s ? 'bg-amber-400 text-slate-950' : 'bg-white/5 text-slate-200'}`}>{s.replace('_', ' ')}</button>)}</div>
               {filteredTasks.length === 0 ? <Empty>No tasks with this status.</Empty> : <div className="space-y-2.5">{filteredTasks.map(t => (

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { resolveMediaInputPath } from './input-path.js';
+import { resolveMediaInputPath, resolveBlenderScenePath } from './input-path.js';
 
 test('FFmpeg resolves the exact requested input path within the project', async () => {
   const root='/tmp/task-work';
@@ -36,5 +36,33 @@ test('FFmpeg input path rejects Windows traversal separators', async () => {
   await assert.rejects(
     resolveMediaInputPath({root:'/tmp/task-work',inputPaths:['..\\outside.mp4'],isFile:async()=>true}),
     /Unsafe media input path/
+  );
+});
+
+test('Blender selects the explicitly requested scene when multiple .blend/.py files exist', async () => {
+  const root='/tmp/task-work';
+  const selected=path.resolve(root,'scenes/shot.blend');
+  const unrelated=path.resolve(root,'scenes/other.py');
+  const result=await resolveBlenderScenePath({
+    root,inputPaths:['scenes/shot.blend'],scenePaths:[unrelated,selected],
+  });
+  assert.equal(result,selected);
+});
+
+test('Blender rejects missing requested scene instead of falling back to another scene', async () => {
+  const root='/tmp/task-work';
+  const unrelated=path.resolve(root,'scenes/other.blend');
+  await assert.rejects(
+    resolveBlenderScenePath({root,inputPaths:['scenes/requested.blend'],scenePaths:[unrelated]}),
+    /Exact attached FFmpeg input path was not found/
+  );
+});
+
+test('Blender scene resolver rejects non-scene files even when path exists', async () => {
+  const root='/tmp/task-work';
+  const textFile=path.resolve(root,'scenes/notes.txt');
+  await assert.rejects(
+    resolveBlenderScenePath({root,inputPaths:['scenes/notes.txt'],scenePaths:[textFile]}),
+    /Exact attached FFmpeg input path was not found/
   );
 });
