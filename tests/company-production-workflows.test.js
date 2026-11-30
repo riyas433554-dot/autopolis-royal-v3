@@ -79,3 +79,15 @@ test('prompt includes task-specific workflow and hard completion evidence rules'
   assert.match(prompt, /terminal success|verified receipt/i);
   assert.match(prompt, /do not claim.*publish|never claim.*publish/i);
 });
+
+test('video routing distinguishes agent vlogs, casual videos and 2D/3D educational formats', () => {
+  const cases = [
+    [{ company_id: 6, title: 'Agent vlog episode', deliverable_type: 'video' }, 'agent-vlog'],
+    [{ company_id: 10, title: 'Casual daily lifestyle video', deliverable_type: 'video' }, 'casual-video'],
+    [{ company_id: 6, title: '3D educational math lesson', deliverable_type: 'video' }, 'educational-3d'],
+    [{ company_id: 6, title: '2D educational math explainer', deliverable_type: 'video' }, 'educational-2d'],
+  ];
+  for (const [task, expected] of cases) {
+    assert.equal(getCompanyProductionWorkflow(task).profile, expected);
+  }
+});
