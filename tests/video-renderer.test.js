@@ -11,6 +11,7 @@ test('builds a video render job from a completed task and script', () => {
   assert.equal(payload.task_id, 42);
   assert.equal(payload.title, 'Create product launch reel');
   assert.equal(payload.deliverable_type, 'reel');
+  assert.equal(payload.aspect_ratio, '9:16');
   assert.equal(payload.script, 'Scene 1: product reveal');
   assert.equal(payload.callback_url, 'https://autopolis.example/api/video-render-callback');
   assert.equal(payload.private_test, false);
@@ -342,4 +343,36 @@ test('render idempotency key changes when production profile changes', async () 
   await dispatchVideoRender({ task, result, profile: 'documentary', env: { VIDEO_RENDERER_URL: 'https://renderer.example.test', VIDEO_RENDERER_TOKEN: 'token' }, fetchImpl });
   await dispatchVideoRender({ task, result, profile: 'agent-vlog', env: { VIDEO_RENDERER_URL: 'https://renderer.example.test', VIDEO_RENDERER_TOKEN: 'token' }, fetchImpl });
   assert.notEqual(keys[0], keys[1]);
+});
+
+test('production profiles select vertical or landscape renderer aspect ratio', () => {
+  const vertical = buildVideoRenderPayload({
+    task: { id: 43, title: 'Anime short', deliverable_type: 'anime', description: 'Vertical 9:16 anime reel' },
+    result: 'Anime narration script',
+    profile: 'anime-short-vertical',
+  });
+  const landscape = buildVideoRenderPayload({
+    task: { id: 44, title: '3D educational lesson', deliverable_type: 'video', description: 'Long-form 3D lesson' },
+    result: 'Educational narration script',
+    profile: 'educational-3d',
+  });
+  assert.equal(vertical.aspect_ratio, '9:16');
+  assert.equal(landscape.aspect_ratio, '16:9');
+});
+
+test('renderer QC checks vertical aspect ratio for vertical production profiles', () => {
+  const report = {
+    duration_seconds: 10,
+    voice_duration_seconds: 9,
+    width: 720,
+    height: 1280,
+    video_codec: 'h264',
+    audio_codec: 'aac',
+    resolution_profile: '720p',
+    deliverable_type: 'anime',
+    profile: 'anime-short-vertical',
+    aspect_ratio: '9:16',
+  };
+  assert.equal(validateRendererQcReport(report, 3), null);
+  assert.match(validateRendererQcReport({ ...report, width: 1280, height: 720 }, 3), /requires at least 720x1280/);
 });
