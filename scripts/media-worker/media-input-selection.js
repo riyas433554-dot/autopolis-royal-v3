@@ -1,7 +1,7 @@
 import path from 'node:path';
 
 function safeRelative(value) {
-  const normalized=String(value||'').replaceAll('\\\\','/');
+  const normalized=String(value||'').replaceAll('\\','/');
   const segments=normalized.split('/');
   if(!normalized||normalized.startsWith('/')||/^[a-zA-Z]:/.test(normalized)||
      segments.some(segment=>!segment||segment==='.'||segment==='..'||segment.startsWith('.'))) return null;
