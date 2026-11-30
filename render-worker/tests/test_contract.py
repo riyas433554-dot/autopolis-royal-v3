@@ -139,12 +139,16 @@ def test_zero_gpu_provider_calls_public_space_and_makes_portrait_clips(monkeypat
     calls = []
     clip = tmp_path / "remote-clip.mp4"
     clip.write_bytes(b"test-video")
-    class FakeClient:
-        def __init__(self, space, token=None, verbose=False):
-            calls.append({"space": space, "token": token})
-        def predict(self, image, prompt, ratio, duration, api_name):
-            calls.append({"image": image, "prompt": prompt, "ratio": ratio, "duration": duration, "api_name": api_name})
+    class FakeJob:
+        def result(self, timeout=None):
+            calls.append({"timeout": timeout})
             return (str(clip), 123)
+    class FakeClient:
+        def __init__(self, space, hf_token=None, verbose=False):
+            calls.append({"space": space, "token": hf_token})
+        def submit(self, image, prompt, ratio, duration, api_name):
+            calls.append({"image": image, "prompt": prompt, "ratio": ratio, "duration": duration, "api_name": api_name})
+            return FakeJob()
     def fake_run(args, **kwargs):
         if args[-1].endswith(".mp4"):
             open(args[-1], "wb").write(b"fake-output")
@@ -153,12 +157,14 @@ def test_zero_gpu_provider_calls_public_space_and_makes_portrait_clips(monkeypat
     monkeypatch.setattr(main.subprocess, "run", fake_run)
     monkeypatch.setenv("HF_ZEROGPU_SPACE", "test/space")
     monkeypatch.setenv("HF_ZEROGPU_CLIP_SECONDS", "3")
+    monkeypatch.setenv("HF_ZEROGPU_TIMEOUT_SECONDS", "30")
     output = main._render_with_hf_zerogpu("A hero walks. A city glows.", "Test", "reel", str(tmp_path))
     assert output.endswith("zerogpu-visuals.mp4")
     assert calls[0]["space"] == "test/space"
     assert calls[1]["ratio"] == "480x832"
     assert calls[1]["duration"] == 3
     assert calls[1]["api_name"] == "/generate_video"
+    assert calls[2]["timeout"] == 30
 
 
 def test_autopolis_signed_upload_flow_avoids_worker_supabase_service_key(monkeypatch, tmp_path):
