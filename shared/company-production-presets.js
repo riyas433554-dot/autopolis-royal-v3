@@ -47,17 +47,17 @@ export const COMPANY_PRODUCTION_PRESETS = Object.freeze([
   {
     id: 'game-2d', label: 'Game · 2D playable game', company_id: 12, deliverable_type: 'game',
     title: 'Build a playable 2D game release candidate',
-    description: 'Build a complete 2D Godot game: core loop, controls, scenes, scripts, input map, restart/exit, README and asset credits. Run Godot validate/import and headless tests; export only if matching templates/platform are available. Deliver tested source plus playable export or exact blocker, screenshots and release checklist. No publish/sale claim without platform evidence.',
+    description: 'Build a complete 2D Godot game in game/: project.godot, launch scene, core loop, controls, restart/exit, README and asset credits. Submit game_2d_pipeline with project_path=game for one-job import, headless test and Linux export using pinned Godot 4.4.1 templates. Deliver tested source, playable Linux build, screenshots and release checklist. No publish/sale claim without platform evidence.',
   },
   {
     id: 'game-3d', label: 'Game · 3D playable game', company_id: 17, deliverable_type: 'game',
     title: 'Build a playable 3D game release candidate',
-    description: 'Build a 3D game using Blender for required assets and Godot as the game engine. Deliver project source, explicit Blender exports, Godot scenes/scripts, controls, core loop, README and asset credits. Run Blender validate/export and Godot validate/test; export only when templates/platform are available. Include playable build or exact blocker, screenshots and release checklist. No publish/sale claim without platform evidence.',
+    description: 'Build a 3D Godot game in game/ plus a Blender scene at game/blender/scene.blend or game/blender/create_assets.py (assets/ equivalents accepted). Submit game_3d_pipeline with project_path=game: Blender exports generated-assets.glb into game/assets/, then the same job imports, headless-tests and exports a Linux build with pinned Godot 4.4.1 templates. Deliver tested source, GLB and playable Linux build. No publish/sale claim without platform evidence.',
   },
   {
     id: 'vfx-cgi-edit-sfx', label: 'Studio · VFX / CGI / Editing / SFX', company_id: 7, deliverable_type: 'video',
     title: 'Produce a VFX / CGI edit with SFX',
-    description: 'Create shot breakdown and project source; validate exact Blender scene inputs, render CGI/VFX, composite layers, assemble edit with FFmpeg, generate available SFX or use licensed audio, then probe the final media. Deliver scene/source, render, edited review cut, SFX, codec/duration/dimension/audio QC and asset credits.',
+    description: 'Create a Blender scene at game? no; use blender/create_scene.py or blender/scene.blend. Submit vfx_pipeline with project_path=vfx. It renders a 72-frame Blender scene, assembles a 3-second 1280x720 review cut, muxes deterministic procedural placeholder SFX and verifies H.264/AAC streams with ffprobe. Deliver the scene source, review cut, placeholder WAV and QC receipt; do not label the 3-second preview or tone as final commercial video/SFX.',
   },
   {
     id: 'vyom-construction', label: 'Vyom Construction · Project plan', company_id: 16, deliverable_type: 'proposal',
