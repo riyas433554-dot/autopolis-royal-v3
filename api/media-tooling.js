@@ -135,7 +135,7 @@ export async function getMediaToolchainStatus({ env = process.env, fetchImpl = f
   if (String(env.MEDIA_TOOL_GITHUB_ACTIONS_ENABLED || '').toLowerCase() === 'true' && env.MEDIA_TOOL_WORKER_TOKEN) {
     return { status: 'queued_worker', worker: 'github-actions-ephemeral', features: ['godot','blender','ffmpeg','vfx','cgi','audio'],
       supported_actions: Object.keys(ACTIONS).filter(action => action !== 'voice_synthesize'),
-      dispatch_mode: env.MEDIA_WORKER_GITHUB_TOKEN ? 'immediate_plus_scheduled_fallback' : 'scheduled_fallback' };
+      dispatch_mode: 'scheduled_budgeted' };
   }
   const config = requiredEnv(env);
   if (!config.configured) return { status: 'not_configured', missing: config.missing, features: [] };
@@ -152,32 +152,6 @@ export async function getMediaToolchainStatus({ env = process.env, fetchImpl = f
     };
   } catch (error) {
     return { status: 'unavailable', error: String(error?.message || error).slice(0, 300), features: [] };
-  }
-}
-
-async function dispatchGitHubMediaWorkflow({ env, fetchImpl }) {
-  const token = String(env.MEDIA_WORKER_GITHUB_TOKEN || '').trim();
-  if (!token) return { requested: false, error: 'MEDIA_WORKER_GITHUB_TOKEN is not configured; scheduled fallback remains available' };
-  const ref = String(env.MEDIA_WORKER_GITHUB_REF || 'main').trim();
-  const allowedRefs = new Set(['main', 'feat/autopolis-studio-implementation-order']);
-  if (!allowedRefs.has(ref)) return { requested: false, error: 'MEDIA_WORKER_GITHUB_REF is invalid or not allowlisted' };
-  const url = 'https://api.github.com/repos/riyas433554-dot/autopolis-royal-v3/actions/workflows/ephemeral-media-worker.yml/dispatches';
-  try {
-    const response = await fetchImpl(url, {
-      method: 'POST',
-      headers: {
-        authorization: 'Bearer ' + token,
-        accept: 'application/vnd.github+json',
-        'content-type': 'application/json',
-        'x-github-api-version': '2022-11-28',
-      },
-      body: JSON.stringify({ ref }),
-      signal: AbortSignal.timeout(15000),
-    });
-    if (!response.ok) return { requested: false, error: 'GitHub workflow dispatch failed HTTP ' + response.status };
-    return { requested: true, ref };
-  } catch (error) {
-    return { requested: false, error: 'GitHub workflow dispatch request failed: ' + String(error?.message || error).slice(0, 180) };
   }
 }
 
@@ -199,12 +173,9 @@ export async function dispatchMediaToolJob({ task, profile, args, projectFiles =
     });
     if (error) throw new Error('Could not enqueue GitHub media job: ' + String(error.message || error).slice(0, 250));
     if (!data?.job_id) throw new Error('GitHub media queue returned no job id');
-    const dispatch = await dispatchGitHubMediaWorkflow({ env, fetchImpl });
     return { ok: true, job_id: String(data.job_id), status: 'queued', feature: validated.feature, worker: 'github-actions-ephemeral',
-      dispatch_requested: dispatch.requested, dispatch_error: dispatch.error || null,
-      note: dispatch.requested
-        ? 'Queued and GitHub Actions workflow dispatch requested. Verify the terminal job receipt and private output artifact.'
-        : 'Queued for the scheduled fallback worker; immediate workflow dispatch was unavailable. Verify the terminal job receipt and private output artifact.' };
+      dispatch_requested: false, dispatch_error: null,
+      note: 'Queued for the budget-capped scheduled worker. It drains at most two jobs per run; verify the terminal job receipt and private output artifact.' };
   }
   const config = requiredEnv(env);
   if (!config.configured) throw new Error('Media tool worker is not configured: ' + config.missing.join(', '));

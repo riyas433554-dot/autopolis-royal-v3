@@ -4,12 +4,13 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { resolveMediaInputPath, resolveBlenderScenePath } from './input-path.js';
+import { resolveWorkerLimits } from './limits.js';
 import { runGame2dPipeline, runGame3dPipeline, runVfxPipeline, writeProceduralSfx } from './production-pipelines.js';
 
 const API = String(process.env.MEDIA_WORKER_API || '').replace(/\/$/, '');
 const TOKEN = String(process.env.MEDIA_TOOL_WORKER_TOKEN || '');
 const IMAGE = String(process.env.MEDIA_SANDBOX_IMAGE || 'autopolis-media-sandbox:local');
-const MAX_LOG = 60000, MAX_OUTPUT_FILES = 20, MAX_OUTPUT_BYTES = 100 * 1024 * 1024;
+const MAX_LOG = 60000, MAX_OUTPUT_FILES = 10, MAX_OUTPUT_BYTES = 10 * 1024 * 1024;
 
 function validateStorageUrl(value, expectedPathPrefix) {
   let parsed;
@@ -161,8 +162,8 @@ async function uploadArtifacts(job,out) {
   let total=0;const receipts=[];
   for(const file of files) {
     const rel=safePath(path.relative(out,file).split(path.sep).join('/')),bytes=await readFile(file);total+=bytes.length;
-    if(bytes.length>50*1024*1024) throw new Error('Single artifact exceeds 50 MB private bucket limit');
-    if(total>MAX_OUTPUT_BYTES) throw new Error('Output artifacts exceed 100 MB total');
+    if(bytes.length>10*1024*1024) throw new Error('Single artifact exceeds 10 MB private storage budget');
+    if(total>MAX_OUTPUT_BYTES) throw new Error('Output artifacts exceed 10 MB total storage budget');
     const digest=createHash('sha256').update(bytes).digest('hex');
     const signed=await apiJson('upload_url',{job_id:job.id,lease_token:job.lease_token,path:rel,mime_type:mime(rel)});
     const signedUrl=validateStorageUrl(signed.signed_url,'/storage/v1/object/upload/sign/autopolis-media-tool-artifacts/');
@@ -188,7 +189,7 @@ async function processOne(workerIndex) {
 async function slot(index,maxJobs) {let processed=0;while(processed<maxJobs){if(!await processOne(index))break;processed++;}return processed;}
 async function main() {
   if(!API||!TOKEN) throw new Error('MEDIA_WORKER_API and MEDIA_TOOL_WORKER_TOKEN are required');
-  const slots=Math.max(1,Math.min(4,Number(process.env.MEDIA_WORKER_SLOTS||4))),maxJobs=Math.max(1,Math.min(4,Number(process.env.MEDIA_WORKER_MAX_JOBS||3)));
+  const {slots,maxJobs}=resolveWorkerLimits(process.env);
   const results=await Promise.all(Array.from({length:slots},(_,i)=>slot(i+1,maxJobs)));
   console.log('MEDIA_WORKER_DRAIN_COMPLETE',JSON.stringify({slots,maxJobs,processed:results.reduce((a,b)=>a+b,0)}));
 }

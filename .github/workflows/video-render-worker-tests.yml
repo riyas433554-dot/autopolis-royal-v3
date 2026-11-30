@@ -11,6 +11,8 @@ on:
       - "api/media-tool-worker-core.js"
       - "api/media-tool-worker.js"
       - "tests/media-tool-worker.test.js"
+      - "tests/media-tool-worker-budget.test.js"
+      - "tests/sql/media-worker-budget-assertions.sql"
       - "supabase/migrations/20261129180000_github_media_worker_queue.sql"
       - "tests/sql/media-worker-queue-assertions.sql"
       - "server.js"
@@ -94,7 +96,7 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
-      - run: node --check api/agent-run.js && node --check api/agent-tools.js && node --check api/media-tooling.js && node --check api/media-tool-worker-core.js && node --check api/media-tool-input-core.js && node --check api/media-tool-input.js && node --check api/media-tool-worker.js && node --check scripts/media-worker/worker.js && node --check scripts/media-worker/input-path.js && node --check scripts/media-worker/input-path.test.js && node --check scripts/media-worker/limits.test.js && node --check api/video-renderer.js && node --check api/video-render-callback.js && node --check api/video-render-publish.js && node --check api/video-render-publish-core.js && node --check api/video-render-retry.js && node --check api/video-render-storage.js && node --check api/tasks.js
+      - run: node --check api/agent-run.js && node --check api/agent-tools.js && node --check api/media-tooling.js && node --check api/media-tool-worker-core.js && node --check api/media-tool-input-core.js && node --check api/media-tool-input.js && node --check api/media-tool-worker.js && node --check scripts/media-worker/worker.js && node --check scripts/media-worker/input-path.js && node --check scripts/media-worker/input-path.test.js && node --check scripts/media-worker/limits.js && node --check scripts/media-worker/limits.test.js && node --check api/video-renderer.js && node --check api/video-render-callback.js && node --check api/video-render-publish.js && node --check api/video-render-publish-core.js && node --check api/video-render-retry.js && node --check api/video-render-storage.js && node --check api/tasks.js
       - run: npx eslint api/agent-run.js api/agent-tools.js api/media-tooling.js api/media-tool-worker-core.js api/media-tool-worker.js api/media-tool-input-core.js api/media-tool-input.js api/video-renderer.js api/video-render-callback.js api/video-render-publish.js api/video-render-publish-core.js api/video-render-retry.js api/video-render-storage.js api/tasks.js
       - run: node --test scripts/media-worker/input-path.test.js scripts/media-worker/limits.test.js tests/media-tool-worker-budget.test.js tests/media-tooling.test.js tests/media-tool-worker.test.js tests/media-tool-input.test.js tests/video-renderer.test.js tests/video-render-storage.test.js tests/video-render-callback-e2e.test.js tests/video-render-publish-e2e.test.js
       - run: node scripts/run-private-render-e2e.js
@@ -120,3 +122,4 @@ jobs:
           psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f tests/sql/academy-fleet-assertions.sql
           psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261129180000_github_media_worker_queue.sql
           psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f tests/sql/media-worker-queue-assertions.sql
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f tests/sql/media-worker-budget-assertions.sql

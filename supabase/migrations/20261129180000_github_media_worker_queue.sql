@@ -7,9 +7,9 @@ begin
     execute $bucket$
       insert into storage.buckets (id, name, public, file_size_limit)
       values
-        ('autopolis-media-tool-artifacts', 'autopolis-media-tool-artifacts', false, 104857600),
+        ('autopolis-media-tool-artifacts', 'autopolis-media-tool-artifacts', false, 10485760),
         ('autopolis-media-tool-inputs', 'autopolis-media-tool-inputs', false, 52428800)
-      on conflict (id) do nothing
+      on conflict (id) do update set public=false,file_size_limit=excluded.file_size_limit
     $bucket$;
   end if;
 end
@@ -68,16 +68,18 @@ grant select,insert,update on table autopolis_private.media_tool_task_assets to 
 create or replace function public.create_media_tool_task_asset(
   p_task_id integer,p_file_name text,p_mime_type text,p_size_bytes bigint
 ) returns jsonb language plpgsql security definer set search_path=pg_catalog,autopolis_private as $$
-declare v_company integer; v_count integer; v_total bigint; v_id uuid; v_relative text; v_object text;
+declare v_company integer; v_count integer; v_total bigint; v_global bigint; v_id uuid; v_relative text; v_object text;
 begin
   if p_file_name is null or length(p_file_name)>120 or p_file_name !~ '^[A-Za-z0-9][A-Za-z0-9._ -]{0,119}$'
      or position('..' in p_file_name)>0 or p_file_name like '.%' then raise exception 'Invalid media asset filename'; end if;
   if p_size_bytes is null or p_size_bytes<1 or p_size_bytes>52428800 then raise exception 'Media input must be <= 50 MB'; end if;
   select company_id into v_company from public.tasks where id=p_task_id and company_id is not null;
   if not found then raise exception 'Media input requires an existing company task'; end if;
-  select count(*),coalesce(sum(size_bytes),0) into v_count,v_total
-    from autopolis_private.media_tool_task_assets where task_id=p_task_id;
-  if v_count>=10 or v_total+p_size_bytes>209715200 then raise exception 'Task media inputs exceed 10 files / 200 MB'; end if;
+  perform pg_advisory_xact_lock(2026113002);
+  select count(*),coalesce(sum(size_bytes),0) into v_count,v_total from autopolis_private.media_tool_task_assets where task_id=p_task_id;
+  if v_count>=10 or v_total+p_size_bytes>52428800 then raise exception 'Task media inputs exceed 10 files / 50 MB'; end if;
+  select coalesce(sum(size_bytes),0) into v_global from autopolis_private.media_tool_task_assets;
+  if v_global+p_size_bytes>419430400 then raise exception 'Global media input storage budget reached (400 MB)'; end if;
   v_id:=gen_random_uuid();
   v_relative:='assets/'||v_id::text||'/'||p_file_name;
   v_object:='media-inputs/task-'||p_task_id::text||'/'||v_id::text||'/'||p_file_name;
@@ -138,7 +140,7 @@ create or replace function public.create_media_tool_job(
   p_task_id integer,p_company_id integer,p_action text,p_feature text,p_request text,
   p_project_path text,p_input_paths text[],p_project_files jsonb
 ) returns jsonb language plpgsql security definer set search_path=pg_catalog,autopolis_private as $$
-declare v_id uuid; v_files integer; v_bytes bigint;
+declare v_id uuid; v_files integer; v_bytes bigint; v_global integer; v_company_pending integer;
 begin
   if not exists (
     select 1 from public.tasks t
@@ -146,6 +148,11 @@ begin
     join public.company_members m on m.company_id=p.company_id and m.agent_id=p.agent_id and m.is_active=true
     where t.id=p_task_id and t.company_id=p_company_id
   ) then raise exception 'Company task or active company membership is invalid'; end if;
+  perform pg_advisory_xact_lock(2026113001);
+  select count(*) into v_global from autopolis_private.media_tool_jobs where status in ('queued','running');
+  if v_global>=20 then raise exception 'Global media queue limit reached (20 jobs)'; end if;
+  select count(*) into v_company_pending from autopolis_private.media_tool_jobs where company_id=p_company_id and status in ('queued','running');
+  if v_company_pending>=3 then raise exception 'Company media queue limit reached (3 jobs)'; end if;
   if jsonb_typeof(p_project_files) <> 'array' then raise exception 'Project files must be an array'; end if;
   select jsonb_array_length(p_project_files),coalesce(sum(octet_length(x->>'content')),0)
     into v_files,v_bytes from jsonb_array_elements(p_project_files) x;
@@ -214,6 +221,42 @@ begin
   return v_count=1;
 end $$;
 
+
+create or replace function public.list_expired_media_tool_storage(p_retention_hours integer default 48)
+returns table(bucket text,object_path text,job_id uuid,asset_id uuid)
+language sql security definer set search_path=pg_catalog,autopolis_private as $
+ with retention as (select make_interval(hours=>greatest(24,least(coalesce(p_retention_hours,48),168))) age)
+ select 'autopolis-media-tool-artifacts'::text,item->>'object_path',j.id,null::uuid
+ from autopolis_private.media_tool_jobs j
+ cross join lateral jsonb_array_elements(case when jsonb_typeof(j.artifacts)='array' then j.artifacts else '[]'::jsonb end) item
+ cross join retention r
+ where j.status in ('succeeded','failed') and j.updated_at<now()-r.age
+ and item->>'object_path' like 'media-tool-jobs/'||j.id::text||'/%'
+ union all
+ select 'autopolis-media-tool-inputs'::text,a.object_path,null::uuid,a.id
+ from autopolis_private.media_tool_task_assets a cross join retention r
+ where a.uploaded_at is not null and a.uploaded_at<now()-r.age
+ and not exists(select 1 from autopolis_private.media_tool_jobs j where j.task_id=a.task_id and j.company_id=a.company_id and j.status in ('queued','running'));
+$;
+create or replace function public.mark_expired_media_tool_storage(p_job_ids uuid[],p_asset_ids uuid[])
+returns jsonb language plpgsql security definer set search_path=pg_catalog,autopolis_private as $
+declare v_jobs integer;v_assets integer;
+begin
+ update autopolis_private.media_tool_jobs set artifacts='[]'::jsonb,
+ result=coalesce(result,'{}'::jsonb)||jsonb_build_object('artifact_expired',true,'artifact_expired_at',now(),'message','Private media outputs expired after 48 hours; job receipt retained.'),
+ updated_at=now()
+ where id=any(coalesce(p_job_ids,'{}'::uuid[])) and status in ('succeeded','failed') and updated_at<now()-interval '48 hours';
+ get diagnostics v_jobs=row_count;
+ delete from autopolis_private.media_tool_task_assets a where a.id=any(coalesce(p_asset_ids,'{}'::uuid[]))
+ and a.uploaded_at<now()-interval '48 hours'
+ and not exists(select 1 from autopolis_private.media_tool_jobs j where j.task_id=a.task_id and j.company_id=a.company_id and j.status in ('queued','running'));
+ get diagnostics v_assets=row_count;
+ return jsonb_build_object('jobs_expired',v_jobs,'inputs_expired',v_assets);
+end $;
+revoke all on function public.list_expired_media_tool_storage(integer) from public,anon,authenticated;
+revoke all on function public.mark_expired_media_tool_storage(uuid[],uuid[]) from public,anon,authenticated;
+grant execute on function public.list_expired_media_tool_storage(integer) to service_role;
+grant execute on function public.mark_expired_media_tool_storage(uuid[],uuid[]) to service_role;
 revoke all on function public.create_media_tool_job(integer,integer,text,text,text,text,text[],jsonb) from public,anon,authenticated;
 revoke all on function public.claim_media_tool_job(text,integer) from public,anon,authenticated;
 revoke all on function public.get_media_tool_job_for_worker(uuid,uuid) from public,anon,authenticated;
