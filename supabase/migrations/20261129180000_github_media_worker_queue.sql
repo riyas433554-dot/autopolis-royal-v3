@@ -284,6 +284,86 @@ language sql security definer set search_path=pg_catalog,autopolis_private as $e
  cross join retention r
  where j.status in ('succeeded','failed') and j.updated_at<now()-r.age
  and item->>'object_path' like 'media-tool-jobs/'||j.id::text||'/%'
+  and (
+    item->>'retention_class'='intermediate'
+    or (
+      coalesce(item->>'retention_class','final')='final'
+      and item->'archive_receipt'->>'verified'='true'
+      and item->'archive_receipt'->>'source_sha256' ~* '^[a-f0-9]{64} union all
+ select 'autopolis-media-tool-inputs'::text,a.object_path,null::uuid,a.id
+ from autopolis_private.media_tool_task_assets a cross join retention r
+ where coalesce(a.uploaded_at,a.created_at)<now()-r.age
+ and not exists(select 1 from autopolis_private.media_tool_jobs j where j.task_id=a.task_id and j.company_id=a.company_id and j.status in ('queued','running'));
+$expire$;
+create or replace function public.mark_expired_media_tool_storage(p_job_ids uuid[],p_asset_ids uuid[],p_object_paths text[] default null)
+returns jsonb language plpgsql security definer set search_path=pg_catalog,autopolis_private as $expire$
+declare v_jobs integer;v_assets integer;
+begin
+ if p_object_paths is null then
+  update autopolis_private.media_tool_jobs set artifacts='[]'::jsonb,
+  result=coalesce(result,'{}'::jsonb)||jsonb_build_object('artifact_expired',true,'artifact_expired_at',now(),'message','Private media outputs expired after 48 hours; job receipt retained.'),
+  updated_at=now()
+  where id=any(coalesce(p_job_ids,'{}'::uuid[])) and status in ('succeeded','failed') and updated_at<now()-interval '48 hours';
+ else
+  update autopolis_private.media_tool_jobs j set
+   artifacts=coalesce((select jsonb_agg(item) from jsonb_array_elements(case when jsonb_typeof(j.artifacts)='array' then j.artifacts else '[]'::jsonb end) item
+    where not ((item->>'object_path')=any(coalesce(p_object_paths,'{}'::text[])))), '[]'::jsonb),
+   result=coalesce(j.result,'{}'::jsonb)||jsonb_build_object('artifact_expired',true,'artifact_expired_at',now(),'message','Expired intermediate/archive-verified artifacts removed; job receipt retained.'),
+   updated_at=now()
+  where j.id=any(coalesce(p_job_ids,'{}'::uuid[])) and j.status in ('succeeded','failed')
+   and exists(select 1 from jsonb_array_elements(case when jsonb_typeof(j.artifacts)='array' then j.artifacts else '[]'::jsonb end) item
+    where (item->>'object_path')=any(coalesce(p_object_paths,'{}'::text[])));
+ end if;
+ get diagnostics v_jobs=row_count;
+ delete from autopolis_private.media_tool_task_assets a where a.id=any(coalesce(p_asset_ids,'{}'::uuid[]))
+ and coalesce(a.uploaded_at,a.created_at)<now()-interval '48 hours'
+ and not exists(select 1 from autopolis_private.media_tool_jobs j where j.task_id=a.task_id and j.company_id=a.company_id and j.status in ('queued','running'));
+ get diagnostics v_assets=row_count;
+ return jsonb_build_object('jobs_expired',v_jobs,'inputs_expired',v_assets);
+end $expire$;
+
+create or replace function public.prune_media_tool_job_history(p_retention_days integer default 14)
+returns integer language plpgsql security definer set search_path=pg_catalog,autopolis_private as $expire$
+declare v_deleted integer;
+begin
+ update autopolis_private.media_tool_jobs set project_files='[]'::jsonb,input_paths='{}'::text[]
+ where status in ('succeeded','failed') and (project_files<>'[]'::jsonb or input_paths<>'{}'::text[]);
+ delete from autopolis_private.media_tool_jobs
+ where status in ('succeeded','failed') and artifacts='[]'::jsonb
+ and updated_at<now()-make_interval(days=>greatest(7,least(coalesce(p_retention_days,14),30)));
+ get diagnostics v_deleted=row_count;
+ return v_deleted;
+end $expire$;
+revoke all on function public.reserve_media_tool_egress(uuid,uuid,bigint) from public,anon,authenticated;
+grant execute on function public.reserve_media_tool_egress(uuid,uuid,bigint) to service_role;
+revoke all on function public.prune_media_tool_job_history(integer) from public,anon,authenticated;
+grant execute on function public.prune_media_tool_job_history(integer) to service_role;
+revoke all on function public.list_expired_media_tool_storage(integer) from public,anon,authenticated;
+revoke all on function public.mark_expired_media_tool_storage(uuid[],uuid[],text[]) from public,anon,authenticated;
+revoke all on function public.mark_expired_media_tool_storage(uuid[],uuid[]) from public,anon,authenticated;
+grant execute on function public.list_expired_media_tool_storage(integer) to service_role;
+grant execute on function public.mark_expired_media_tool_storage(uuid[],uuid[],text[]) to service_role;
+grant execute on function public.mark_expired_media_tool_storage(uuid[],uuid[]) to service_role;
+revoke all on function public.create_media_tool_job(integer,integer,text,text,text,text,text[],jsonb) from public,anon,authenticated;
+revoke all on function public.claim_media_tool_job(text,integer) from public,anon,authenticated;
+revoke all on function public.get_media_tool_job_for_worker(uuid,uuid) from public,anon,authenticated;
+revoke all on function public.get_media_tool_job_for_company(uuid,integer,integer) from public,anon,authenticated;
+revoke all on function public.complete_media_tool_job(uuid,uuid,text,jsonb,jsonb,jsonb,text) from public,anon,authenticated;
+grant execute on function public.create_media_tool_job(integer,integer,text,text,text,text,text[],jsonb) to service_role;
+grant execute on function public.claim_media_tool_job(text,integer) to service_role;
+grant execute on function public.get_media_tool_job_for_worker(uuid,uuid) to service_role;
+grant execute on function public.get_media_tool_job_for_company(uuid,integer,integer) to service_role;
+grant execute on function public.complete_media_tool_job(uuid,uuid,text,jsonb,jsonb,jsonb,text) to service_role;
+
+      and lower(item->'archive_receipt'->>'source_sha256')=lower(item->'archive_receipt'->>'archive_sha256')
+      and jsonb_typeof(item->'archive_receipt'->'source_size_bytes')='number'
+      and jsonb_typeof(item->'archive_receipt'->'archive_size_bytes')='number'
+      and (item->'archive_receipt'->>'source_size_bytes')::numeric>0
+      and (item->'archive_receipt'->>'source_size_bytes')::numeric=(item->'archive_receipt'->>'archive_size_bytes')::numeric
+      and item->'archive_receipt'->>'uri' like 'https://%'
+      and item->'archive_receipt'->>'verified_at' is not null
+    )
+  )
  union all
  select 'autopolis-media-tool-inputs'::text,a.object_path,null::uuid,a.id
  from autopolis_private.media_tool_task_assets a cross join retention r
