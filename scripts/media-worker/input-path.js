@@ -30,3 +30,13 @@ export async function resolveMediaInputPath({root,projectPath='',inputPaths=[],i
   }
   throw new Error('Exact attached FFmpeg input path was not found; check the task input_path');
 }
+
+export async function resolveBlenderScenePath({root,projectPath='',inputPaths=[],scenePaths=[]}={}) {
+  const allowed=new Set((Array.isArray(scenePaths)?scenePaths:[])
+    .filter(file=>/\\.(blend|py)$/i.test(String(file)))
+    .map(file=>path.resolve(String(file))));
+  return resolveMediaInputPath({
+    root,projectPath,inputPaths,
+    isFile:async candidate=>allowed.has(path.resolve(candidate)),
+  });
+}
