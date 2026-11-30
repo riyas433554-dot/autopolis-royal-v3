@@ -1,6 +1,6 @@
 const SHA256 = /^[a-f0-9]{64}$/i;
 
-function validArchiveReceipt(receipt) {
+export function isValidArchiveReceipt(receipt) {
   if (!receipt || receipt.verified !== true) return false;
   let uri;
   try { uri = new URL(String(receipt.uri || '')); } catch { return false; }
@@ -20,5 +20,5 @@ export function canDeleteArtifact({ retentionClass = 'final', retentionExpired =
   if (retentionExpired !== true) return false;
   if (retentionClass === 'intermediate') return true;
   if (retentionClass !== 'final') return false;
-  return validArchiveReceipt(archiveReceipt);
+  return isValidArchiveReceipt(archiveReceipt);
 }
