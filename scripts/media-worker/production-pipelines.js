@@ -1,4 +1,4 @@
-import { copyFile, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 const MAX_PRIVATE_ARTIFACT_BYTES = 50 * 1024 * 1024;
@@ -74,7 +74,7 @@ function findBlenderSource(project) {
     if (!fullPath.startsWith(project + path.sep)) continue;
     return { relative, fullPath, kind: relative.endsWith('.blend') ? 'blend' : 'script' };
   }
-  throw new Error('3D game requires blender/scene.blend or blender/create_assets.py (assets/ equivalents are also accepted)');
+  throw new Error('Production pipeline requires blender/scene.blend or blender/create_assets.py (assets/ equivalents are also accepted)');
 }
 
 export async function runGame3dPipeline({ job, root, out, docker }) {
@@ -117,5 +117,100 @@ export async function runGame3dPipeline({ job, root, out, docker }) {
     generated_asset: { path: 'assets/generated-assets.glb', size_bytes: assetInfo.size },
     build: { path: 'autopolis-game.x86_64', size_bytes: buildInfo.size },
     logs: [blender, imported, tested, exported].map(item => String(item.stdout || '') + String(item.stderr || '')).join('\\n').slice(-60000),
+  };
+}
+
+export async function writeProceduralSfx(outputDirectory, durationSeconds = 0.8, frequency = 660) {
+  const sampleRate = 44100;
+  if (!Number.isFinite(durationSeconds) || durationSeconds <= 0 || durationSeconds > 10 ||
+      !Number.isFinite(frequency) || frequency < 40 || frequency > 12000) {
+    throw new Error('SFX duration/frequency is outside the safe procedural range');
+  }
+  const frames = Math.floor(sampleRate * durationSeconds);
+  const dataBytes = frames * 2;
+  const buffer = Buffer.alloc(44 + dataBytes);
+  buffer.write('RIFF', 0);
+  buffer.writeUInt32LE(36 + dataBytes, 4);
+  buffer.write('WAVE', 8);
+  buffer.write('fmt ', 12);
+  buffer.writeUInt32LE(16, 16);
+  buffer.writeUInt16LE(1, 20);
+  buffer.writeUInt16LE(1, 22);
+  buffer.writeUInt32LE(sampleRate, 24);
+  buffer.writeUInt32LE(sampleRate * 2, 28);
+  buffer.writeUInt16LE(2, 32);
+  buffer.writeUInt16LE(16, 34);
+  buffer.write('data', 36);
+  buffer.writeUInt32LE(dataBytes, 40);
+  for (let i = 0; i < frames; i++) {
+    const fade = Math.min(1, i / (sampleRate * 0.02)) * Math.max(0, 1 - i / frames);
+    buffer.writeInt16LE(Math.round(9000 * fade * Math.sin(2 * Math.PI * frequency * i / sampleRate)), 44 + i * 2);
+  }
+  await mkdir(outputDirectory, { recursive: true });
+  const filePath = path.join(outputDirectory, 'generated-sfx.wav');
+  await writeFile(filePath, buffer);
+  return { path: 'generated-sfx.wav', size_bytes: buffer.length, duration_seconds: frames / sampleRate, type: 'procedural-tone-placeholder' };
+}
+
+export async function runVfxPipeline({ job, root, out, docker }) {
+  if (typeof docker !== 'function') throw new TypeError('A sandbox docker adapter is required');
+  const { project, projectPath } = projectDirectoryFor(job, root);
+  const source = findBlenderSource(project);
+  const sourceInContainer = '/work/' + path.posix.join(projectPath, source.relative);
+  const framesDirectory = path.join(out, 'frames');
+  await mkdir(framesDirectory, { recursive: true });
+  const setupExpression = "import bpy; s=bpy.context.scene; s.render.filepath='/out/frames/frame_'; s.render.image_settings.file_format='PNG'; s.render.resolution_x=1280; s.render.resolution_y=720; s.render.resolution_percentage=100; s.render.fps=24; s.frame_start=1; s.frame_end=72";
+  const blenderArgs = source.kind === 'blend'
+    ? ['blender', '--background', sourceInContainer, '--python-expr', setupExpression, '--render-anim']
+    : ['blender', '--background', '--python', sourceInContainer, '--python-expr', setupExpression, '--render-anim'];
+  const blender = await docker(job, root, out, blenderArgs, 900000);
+  const frames = (await readdir(framesDirectory)).filter(name => /^frame_\\d{4}\\.png$/i.test(name)).sort();
+  if (!frames.length) throw new Error('Blender did not render any animation frames');
+  const sfx = await writeProceduralSfx(out, 3, 660);
+  const ffmpeg = await docker(job, root, out, [
+    'ffmpeg', '-hide_banner', '-loglevel', 'error', '-y',
+    '-framerate', '24', '-start_number', '1', '-i', '/out/frames/frame_%04d.png',
+    '-i', '/out/generated-sfx.wav', '-t', '3',
+    '-vf', 'scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih),drawbox=x=24:y=24:w=240:h=64:color=white@0.12:t=fill',
+    '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p',
+    '-c:a', 'aac', '-b:a', '128k', '-shortest', '/out/vfx-review.mp4',
+  ], 900000);
+  const probe = await docker(job, root, out, [
+    'ffprobe', '-v', 'error', '-show_entries', 'format=duration:stream=codec_type,codec_name,width,height',
+    '-of', 'json', '/out/vfx-review.mp4',
+  ]);
+  let metadata;
+  try { metadata = JSON.parse(probe.stdout); } catch { throw new Error('FFprobe did not return valid QC JSON'); }
+  const streams = Array.isArray(metadata.streams) ? metadata.streams : [];
+  const video = streams.find(stream => stream.codec_type === 'video');
+  const audio = streams.find(stream => stream.codec_type === 'audio');
+  const duration = Number(metadata.format?.duration);
+  if (!video || !audio || video.codec_name !== 'h264' || audio.codec_name !== 'aac' ||
+      Number(video.width) !== 1280 || Number(video.height) !== 720 ||
+      !Number.isFinite(duration) || duration < 2.5 || duration > 3.2) {
+    throw new Error('VFX QC failed: expected 3-second 1280x720 H.264 video with AAC audio; got ' + JSON.stringify(metadata).slice(0, 800));
+  }
+  const qc = {
+    status: 'passed',
+    preview_only: true,
+    duration_seconds: duration,
+    width: Number(video.width),
+    height: Number(video.height),
+    video_codec: video.codec_name,
+    audio_codec: audio.codec_name,
+    frame_count_rendered: frames.length,
+    sfx_type: sfx.type,
+    note: 'Procedural tone is a placeholder SFX; this is a 3-second review cut, not a finished long-form production.',
+  };
+  await writeFile(path.join(out, 'vfx-qc.json'), JSON.stringify(qc, null, 2));
+  await rm(framesDirectory, { recursive: true, force: true });
+  return {
+    status: 'succeeded',
+    message: 'Blender animation frames were composited and muxed with procedural placeholder SFX; ffprobe QC passed.',
+    preview_duration_seconds: duration,
+    video: { path: 'vfx-review.mp4', width: 1280, height: 720, codec: 'h264' },
+    sfx,
+    qc,
+    logs: [blender, ffmpeg, probe].map(item => String(item.stdout || '') + String(item.stderr || '')).join('\\n').slice(-60000),
   };
 }
