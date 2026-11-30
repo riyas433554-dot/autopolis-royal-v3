@@ -3,6 +3,7 @@ import base64
 import hmac
 import hashlib
 import json
+import logging
 import os
 import shutil
 import sqlite3
@@ -25,6 +26,8 @@ DB_PATH = os.getenv("RENDER_WORKER_DB", "/data/render-worker.sqlite")
 AI_STUDIO_URL = os.getenv("AI_VIDEO_STUDIO_URL", "http://127.0.0.1:7860").rstrip("/")
 MAX_VIDEO_BYTES = 100 * 1024 * 1024
 MAX_SOURCE_BYTES = 1024 * 1024 * 1024
+
+logger = logging.getLogger("autopolis.render-worker")
 
 
 class RenderJobRequest(BaseModel):
@@ -1073,15 +1076,51 @@ def process_next_job():
                              (now, job_id)).rowcount
         if not changed:
             return True
+
+    job = get_job(job_id)
+    task_id = int(job["task_id"]) if job else 0
     try:
         result = render_and_callback(job_id)
         with sqlite3.connect(DB_PATH) as db:
             db.execute("update jobs set status='done',result=?,error=null,updated_at=? where job_id=?",
                        (json.dumps(result), int(time.time()), job_id))
+        logger.info("Render job completed job_id=%s task_id=%s", job_id, task_id)
     except Exception as exc:
+        error_message = str(exc)[:1000]
+        logger.exception("Render job failed job_id=%s task_id=%s error=%s", job_id, task_id, error_message)
         with sqlite3.connect(DB_PATH) as db:
             db.execute("update jobs set status='failed',error=?,updated_at=? where job_id=?",
-                       (str(exc)[:1000], int(time.time()), job_id))
+                       (error_message, int(time.time()), job_id))
+        try:
+            failed_job = get_job(job_id)
+            if not failed_job:
+                raise RuntimeError("Failed render job disappeared before callback")
+            payload = json.loads(failed_job["payload"])
+            callback_url = check_callback_url(str(payload.get("callback_url") or ""))
+            callback_token = os.getenv("VIDEO_RENDERER_CALLBACK_TOKEN", "").strip()
+            if not callback_token:
+                raise RuntimeError("VIDEO_RENDERER_CALLBACK_TOKEN is required for failure callback")
+            callback_body = {
+                "job_id": job_id,
+                "task_id": task_id,
+                "provider": "private_test" if payload.get("private_test") is True else "external",
+                "private_test": payload.get("private_test") is True,
+                "qc_passed": False,
+                "error": error_message,
+            }
+            response = requests.post(
+                callback_url,
+                headers={"authorization": "Bearer " + callback_token},
+                json=callback_body,
+                timeout=120,
+            )
+            response.raise_for_status()
+            callback_result = response.json()
+            if not isinstance(callback_result, dict) or callback_result.get("ok") is not True:
+                raise RuntimeError("Autopolis failure callback did not confirm acceptance")
+            logger.info("Render failure callback accepted job_id=%s task_id=%s", job_id, task_id)
+        except Exception as callback_error:
+            logger.exception("Render failure callback failed job_id=%s error=%s", job_id, str(callback_error)[:500])
     return True
 
 
