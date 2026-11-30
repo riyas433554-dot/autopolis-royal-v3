@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, Building2, Bot, ListTodo, Activity as ActIcon, Plus, Trash2, CheckCircle2 } from 'lucide-react';
 import { api, timeAgo, type Building, type Agent, type Task, type ActivityItem } from '../lib/api';
+import { COMPANY_PRODUCTION_PRESETS, buildCompanyProductionTaskForm } from '../../shared/company-production-presets.js';
 import { Spinner, ErrorBox, Empty, PageHead, StatusDot, Badge } from '../components/ui';
 
 type Company = { id: number; name: string; building_slug?: string };
@@ -20,6 +21,7 @@ export default function OperationsPage({ initialTab = 'overview' }: { initialTab
   const [leaderboardNote, setLeaderboardNote] = useState(''); const [leaderboardLoading, setLeaderboardLoading] = useState(true);
   const [taskFilter, setTaskFilter] = useState('All'); const [actFilter, setActFilter] = useState('All');
   const [form, setForm] = useState({ title: '', description: '', building_slug: 'operations-tower', agent_name: '', priority: 'medium', company_id: '', deliverable_type: 'report', video_resolution: 'source' });
+  const [workflowPreset, setWorkflowPreset] = useState('');
   const [saving, setSaving] = useState(false); const [note, setNote] = useState('');
   const fetchOperationsData = useCallback(async () => Promise.all([
     api('/api/buildings'), api('/api/agents'), api('/api/tasks'), api('/api/activity'), api('/api/companies'),
@@ -66,6 +68,7 @@ export default function OperationsPage({ initialTab = 'overview' }: { initialTab
       await api('/api/tasks', { method: 'POST', body: JSON.stringify(payload) });
       await api('/api/activity', { method: 'POST', body: JSON.stringify({ type: 'task', title: 'New task created: ' + form.title, building_slug: payload.building_slug, detail: (company ? company.name + ' · ' : '') + 'Assigned to ' + (form.agent_name || 'Unassigned') + ' · ' + form.deliverable_type + ' · priority ' + form.priority }) });
       setForm({ title: '', description: '', building_slug: 'operations-tower', agent_name: '', priority: 'medium', company_id: '', deliverable_type: 'report', video_resolution: 'source' });
+      setWorkflowPreset('');
       load();
     } catch (e2: unknown) { setNote('Could not create task: ' + (e2 instanceof Error ? e2.message : 'Request failed')); }
     finally { setSaving(false); }
@@ -98,6 +101,7 @@ export default function OperationsPage({ initialTab = 'overview' }: { initialTab
               <form onSubmit={createTask} className="rounded-3xl border border-amber-500/20 bg-white/[0.03] p-4">
                 <p className="flex items-center gap-2 text-sm font-bold text-white"><Plus size={16} className="text-amber-400" /> Create task <span className="text-xs font-normal text-slate-500">(saved to database & logged to activity)</span></p>
                 <div className="mt-3 grid gap-2 sm:grid-cols-4">
+                  <select aria-label="Business production workflow preset" value={workflowPreset} onChange={e => { const presetId = e.target.value; setWorkflowPreset(presetId); const presetForm = buildCompanyProductionTaskForm(presetId, companies); if (presetForm) setForm(presetForm); }} className="rounded-xl border border-amber-500/25 bg-[#151228] px-3 py-2.5 text-sm text-white sm:col-span-4"><option value="">Choose a business production workflow (optional)</option>{COMPANY_PRODUCTION_PRESETS.map(preset => <option key={preset.id} value={preset.id}>{preset.label}</option>)}</select>
                   <input value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} placeholder="Task title *" className="rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none sm:col-span-2" />
                   <textarea value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} placeholder="Task details / acceptance criteria (sent to ECC agent)" rows={2} className="rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none sm:col-span-2" />
                   <select value={form.building_slug} onChange={e => setForm({ ...form, building_slug: e.target.value })} className="rounded-xl border border-white/10 bg-[#151228] px-3 py-2.5 text-sm text-white">{buildings.map(b => <option key={b.slug} value={b.slug}>{b.name}</option>)}</select>
