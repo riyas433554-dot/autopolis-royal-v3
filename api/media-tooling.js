@@ -1,4 +1,5 @@
 import { normalizeArtifactPath, validateArtifactContent } from './artifact-utils.js';
+import { createR2PresignedUrl, isR2Configured } from './media-archive-r2.js';
 
 const ACTIONS = {
   godot_validate: 'godot',
@@ -253,9 +254,17 @@ export async function getMediaToolJobStatus({ task, profile, jobId, env = proces
     const artifactRows = Array.isArray(data.artifacts) ? data.artifacts.slice(0, 20) : [];
     const artifacts = await Promise.all(artifactRows.map(async artifact => {
       const objectPath = String(artifact?.object_path || '');
-      if (!objectPath.startsWith('media-tool-jobs/' + id + '/') || !db?.storage) {
-        return { ...artifact, download_url: null };
+      if (!objectPath.startsWith('media-tool-jobs/' + id + '/')) return { ...artifact, download_url: null };
+      if (artifact?.storage_class === 'archive') {
+        if (!isR2Configured(env)) return { ...artifact, download_url: null, archive_uri: artifact?.archive_receipt?.uri || null };
+        try {
+          const signed = createR2PresignedUrl({ method: 'GET', key: objectPath, env, expiresSeconds: 3600 });
+          return { ...artifact, download_url: signed.url, archive_uri: signed.object_uri };
+        } catch {
+          return { ...artifact, download_url: null, archive_uri: artifact?.archive_receipt?.uri || null };
+        }
       }
+      if (!db?.storage) return { ...artifact, download_url: null };
       const { data: signed, error: signedError } = await db.storage.from('autopolis-media-tool-artifacts')
         .createSignedUrl(objectPath, 3600);
       return { ...artifact, download_url: signedError ? null : (signed?.signedUrl || null) };
