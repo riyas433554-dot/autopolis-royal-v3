@@ -207,12 +207,19 @@ export async function runGame3dPipeline({ job, root, out, docker }) {
   };
 }
 
-export async function writeProceduralSfx(outputDirectory, durationSeconds = 0.8, frequency = 660) {
+export async function writeProceduralSfx(outputDirectory, durationSeconds = 0.8, frequency = 660, request = '') {
   const sampleRate = 44100;
   if (!Number.isFinite(durationSeconds) || durationSeconds <= 0 || durationSeconds > 10 ||
       !Number.isFinite(frequency) || frequency < 40 || frequency > 12000) {
     throw new Error('SFX duration/frequency is outside the safe procedural range');
   }
+  const brief = String(request || '').toLowerCase();
+  const profile = /impact|hit|boom|explosion|punch/.test(brief) ? 'impact'
+    : /whoosh|swoosh|transition|wind/.test(brief) ? 'whoosh'
+    : /laser|sci.?fi|zap|blaster/.test(brief) ? 'laser'
+    : /footstep|footsteps|walking|steps/.test(brief) ? 'footsteps'
+    : /ambience|ambient|rain|drone|background atmosphere/.test(brief) ? 'ambience'
+    : 'tone';
   const frames = Math.floor(sampleRate * durationSeconds);
   const dataBytes = frames * 2;
   const buffer = Buffer.alloc(44 + dataBytes);
@@ -229,14 +236,58 @@ export async function writeProceduralSfx(outputDirectory, durationSeconds = 0.8,
   buffer.writeUInt16LE(16, 34);
   buffer.write('data', 36);
   buffer.writeUInt32LE(dataBytes, 40);
+  let randomState = 0x1f2e3d4c;
+  let filteredNoise = 0;
+  let phase = 0;
   for (let i = 0; i < frames; i++) {
-    const fade = Math.min(1, i / (sampleRate * 0.02)) * Math.max(0, 1 - i / frames);
-    buffer.writeInt16LE(Math.round(9000 * fade * Math.sin(2 * Math.PI * frequency * i / sampleRate)), 44 + i * 2);
+    const t = i / frames;
+    randomState = (Math.imul(randomState, 1664525) + 1013904223) >>> 0;
+    const noise = (randomState / 4294967296) * 2 - 1;
+    const fadeIn = Math.min(1, i / (sampleRate * 0.015));
+    const fadeOut = Math.max(0, 1 - i / frames);
+    let sample = 0;
+    if (profile === 'whoosh') {
+      filteredNoise += (noise - filteredNoise) * 0.045;
+      const envelope = Math.pow(Math.max(0, Math.sin(Math.PI * t)), 1.15);
+      const lowSweep = Math.sin(2 * Math.PI * (90 + 150 * t) * t) * 0.18;
+      sample = (filteredNoise * 0.82 + lowSweep) * envelope;
+    } else if (profile === 'impact') {
+      const envelope = Math.exp(-9 * t);
+      const sweptFrequency = 115 - 70 * t;
+      phase += 2 * Math.PI * sweptFrequency / sampleRate;
+      sample = (Math.sin(phase) * 0.72 + noise * 0.48) * envelope;
+    } else if (profile === 'laser') {
+      const sweptFrequency = frequency * Math.exp(Math.log(120 / frequency) * t);
+      phase += 2 * Math.PI * sweptFrequency / sampleRate;
+      const envelope = Math.exp(-3.4 * t);
+      sample = (Math.sin(phase) * 0.8 + noise * 0.08) * envelope;
+    } else if (profile === 'footsteps') {
+      const pulse = (t * 3.2) % 1;
+      const envelope = Math.pow(Math.max(0, 1 - pulse), 5) * (pulse < 0.45 ? 1 : 0);
+      phase += 2 * Math.PI * (72 + 18 * Math.sin(t * 12)) / sampleRate;
+      sample = (Math.sin(phase) * 0.7 + noise * 0.35) * envelope;
+    } else if (profile === 'ambience') {
+      filteredNoise += (noise - filteredNoise) * 0.012;
+      const modulation = 0.62 + 0.25 * Math.sin(2 * Math.PI * 0.35 * t);
+      sample = filteredNoise * modulation * 0.42 + Math.sin(2 * Math.PI * 55 * t) * 0.08;
+    } else {
+      const envelope = Math.min(1, i / (sampleRate * 0.02)) * Math.exp(-2.2 * t);
+      sample = Math.sin(2 * Math.PI * frequency * i / sampleRate) * envelope * 0.72;
+    }
+    sample *= fadeIn * fadeOut;
+    sample = Math.max(-1, Math.min(1, sample));
+    buffer.writeInt16LE(Math.round(sample * 12000), 44 + i * 2);
   }
   await mkdir(outputDirectory, { recursive: true });
   const filePath = path.join(outputDirectory, 'generated-sfx.wav');
   await writeFile(filePath, buffer);
-  return { path: 'generated-sfx.wav', size_bytes: buffer.length, duration_seconds: frames / sampleRate, type: 'procedural-tone-placeholder' };
+  return {
+    path: 'generated-sfx.wav',
+    size_bytes: buffer.length,
+    duration_seconds: frames / sampleRate,
+    profile,
+    type: 'procedural-' + profile + '-placeholder',
+  };
 }
 
 export async function runVfxPipeline({ job, root, out, docker }) {
@@ -253,7 +304,7 @@ export async function runVfxPipeline({ job, root, out, docker }) {
   const blender = await docker(job, root, out, blenderArgs, 900000);
   const frames = (await readdir(framesDirectory)).filter(name => /^frame_\d{4}\.png$/i.test(name)).sort();
   if (!frames.length) throw new Error('Blender did not render any animation frames');
-  const sfx = await writeProceduralSfx(out, 3, 660);
+  const sfx = await writeProceduralSfx(out, 3, 660, job.request);
   const ffmpeg = await docker(job, root, out, [
     'ffmpeg', '-hide_banner', '-loglevel', 'error', '-y',
     '-framerate', '24', '-start_number', '1', '-i', '/out/frames/frame_%04d.png',
@@ -287,13 +338,13 @@ export async function runVfxPipeline({ job, root, out, docker }) {
     audio_codec: audio.codec_name,
     frame_count_rendered: frames.length,
     sfx_type: sfx.type,
-    note: 'Procedural tone is a placeholder SFX; this is a 3-second review cut, not a finished long-form production.',
+    note: 'Procedural synthesized SFX is a placeholder; this is a 3-second review cut, not a finished long-form production.',
   };
   await writeFile(path.join(out, 'vfx-qc.json'), JSON.stringify(qc, null, 2));
   await rm(framesDirectory, { recursive: true, force: true });
   return {
     status: 'succeeded',
-    message: 'Blender animation frames were composited and muxed with procedural placeholder SFX; ffprobe QC passed.',
+    message: 'Blender animation frames were composited and muxed with procedural synthesized placeholder SFX; ffprobe QC passed.',
     preview_duration_seconds: duration,
     video: { path: 'vfx-review.mp4', width: 1280, height: 720, codec: 'h264' },
     sfx,
