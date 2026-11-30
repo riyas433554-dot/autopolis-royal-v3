@@ -51,11 +51,17 @@ test('fails closed when renderer configuration is absent or response is not acce
   await assert.rejects(dispatchVideoRender({
     task: { id: 42, title: 'Reel', deliverable_type: 'reel' }, result: 'Script', env: {},
   }), /VIDEO_RENDERER_URL and VIDEO_RENDERER_TOKEN/);
+  let attempts=0;
   await assert.rejects(dispatchVideoRender({
     task: { id: 42, title: 'Reel', deliverable_type: 'reel' }, result: 'Script',
     env: { VIDEO_RENDERER_URL: 'https://renderer.example', VIDEO_RENDERER_TOKEN: 'secret' },
-    fetchImpl: async () => new Response(JSON.stringify({ error: 'busy' }), { status: 503 }),
+    sleepImpl: async () => {},
+    fetchImpl: async () => {
+      attempts+=1;
+      return new Response(JSON.stringify({ error: 'busy' }), { status: 503 });
+    },
   }), /renderer rejected job/);
+  assert.equal(attempts,3);
 });
 
 test('extracts only spoken lines from a markdown voiceover table', () => {
@@ -330,3 +336,46 @@ test('private callback mode cannot satisfy the public publisher guard', () => {
 
 
 test('private QC requires a valid artifact hash and byte size',()=>{const report={duration_seconds:10,voice_duration_seconds:9,width:1280,height:720,video_codec:'h264',audio_codec:'aac',resolution_profile:'720p',size_bytes:1234,artifact_sha256:'a'.repeat(64)};assert.equal(validateRendererQcReport(report,3,{requireArtifactHash:true}),null);assert.match(validateRendererQcReport({...report,artifact_sha256:'bad'},3,{requireArtifactHash:true}),/invalid artifact_sha256/);assert.match(validateRendererQcReport({...report,artifact_sha256:undefined},3,{requireArtifactHash:true}),/valid artifact_sha256/);assert.match(validateRendererQcReport({...report,size_bytes:0},3,{requireArtifactHash:true}),/positive size_bytes/);});
+
+test('retries transient renderer gateway failure with the same idempotency key', async () => {
+  const requests=[];
+  const delays=[];
+  const result=await dispatchVideoRender({
+    task:{id:107,title:'Reference-style original short',deliverable_type:'video'},
+    result:'Original cinematic narration',
+    env:{VIDEO_RENDERER_URL:'https://renderer.example',VIDEO_RENDERER_TOKEN:'secret'},
+    sleepImpl:async ms=>{delays.push(ms);},
+    fetchImpl:async (_url,options)=>{
+      requests.push(options.headers['idempotency-key']);
+      if(requests.length===1) return new Response(JSON.stringify({detail:'renderer waking'}),{status:502});
+      return new Response(JSON.stringify({job_id:'render-retry-107',status:'queued'}),{status:202});
+    },
+  });
+  assert.equal(result.job_id,'render-retry-107');
+  assert.equal(requests.length,2);
+  assert.equal(requests[0],requests[1]);
+  assert.deepEqual(delays,[1500]);
+});
+
+test('render idempotency key changes when title or profile changes', async () => {
+  const keys=[];
+  for (const variant of [
+    {title:'Original title',profile:'cinematic'},
+    {title:'Updated title',profile:'cinematic'},
+    {title:'Original title',profile:'gaming'},
+  ]) {
+    await dispatchVideoRender({
+      task:{id:109,title:variant.title,deliverable_type:'video'},
+      result:'Same script',
+      profile:variant.profile,
+      env:{VIDEO_RENDERER_URL:'https://renderer.example',VIDEO_RENDERER_TOKEN:'secret'},
+      sleepImpl:async()=>{},
+      fetchImpl:async (_url,options)=>{
+        keys.push(options.headers['idempotency-key']);
+        return new Response(JSON.stringify({job_id:'job-'+keys.length,status:'queued'}),{status:202});
+      },
+    });
+  }
+  assert.notEqual(keys[0],keys[1]);
+  assert.notEqual(keys[0],keys[2]);
+});
