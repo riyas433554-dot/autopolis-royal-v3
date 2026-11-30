@@ -112,7 +112,7 @@ async function packageGameRuntime({ job, root, out, docker, projectPath, exportP
   const readme = [
     'AUTOPOLIS PLAYABLE LINUX PREVIEW BUNDLE',
     '',
-    '1. Extract autopolis-godot-runtime.tar.gz into a folder.',
+    '1. Extract autopolis-godot-runtime.tar.xz into a folder.',
     '2. Create a game/ folder in that same folder.',
     '3. Extract autopolis-game-project.tar.gz into game/.',
     '4. Run: chmod +x run-game.sh && ./run-game.sh',
@@ -129,7 +129,7 @@ async function packageGameRuntime({ job, root, out, docker, projectPath, exportP
     engine_version: '4.4.1-stable',
     export_preset: exportPreset,
     pack_validation: { passed: true, size_bytes: packInfo.size },
-    runtime_bundle: { path: 'autopolis-godot-runtime.tar.gz', size_bytes: runtimeInfo.size },
+    runtime_bundle: { path: 'autopolis-godot-runtime.tar.xz', size_bytes: runtimeInfo.size },
     project_bundle: { path: 'autopolis-game-project.tar.gz', size_bytes: projectInfo.size },
     launch_script: 'run-game.sh',
     standalone_export: false,
