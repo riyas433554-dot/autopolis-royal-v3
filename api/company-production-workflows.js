@@ -37,7 +37,8 @@ const WORKFLOWS = {
       'Wait for the render callback and inspect its terminal status, QC report and actual artifact metadata.',
       'Prepare a private review package with captions, thumbnail, source notes and revision list.',
     ],
-    requiredActions: ['ffmpeg_probe'],
+    renderPipeline: 'video-renderer',
+    requiredActions: [],
     qualityGates: [
       'Confirm playable video and audio streams, positive duration, requested aspect ratio and target resolution from artifact metadata.',
       'Check narration coverage, intelligible audio, captions, scene continuity and visible rights/attribution notes.',
@@ -136,6 +137,7 @@ export function getCompanyProductionWorkflow(task = {}) {
   const workflow = {
     business: key === 'video' && companyNames[companyId] ? companyNames[companyId] : base.business,
     profile,
+    renderPipeline: base.renderPipeline || null,
     phases: [...base.phases],
     requiredActions: [...base.requiredActions],
     qualityGates: [...base.qualityGates],
@@ -156,7 +158,8 @@ export function getCompanyProductionWorkflow(task = {}) {
       'Provide a campaign handoff with creative, copy, targeting assumptions and QC; publishing remains gated by configured account checks.',
     ];
     workflow.profile = 'social-ad-creative';
-    workflow.requiredActions = ['ffmpeg_probe'];
+    workflow.renderPipeline = 'video-renderer';
+    workflow.requiredActions = [];
   }
 
   return workflow;
@@ -173,7 +176,8 @@ export function buildCompanyProductionWorkflowPrompt(task = {}) {
     ...workflow.deliverables.map(item => '- ' + item),
     'Quality gates:',
     ...workflow.qualityGates.map(item => '- ' + item),
-    'Worker actions to use when the source/input exists and the live worker advertises the feature: ' + (workflow.requiredActions.length ? workflow.requiredActions.join(' → ') : 'No media worker action required; produce the planning/evidence package.'),
+    'Render integration: ' + (workflow.renderPipeline || 'no separate renderer configured') + '. For video deliverables, the existing renderer is dispatched after the private script/storyboard draft is saved; the task result and render-job QC status are separate records.',
+    'Worker actions to use when the source/input exists and the live worker advertises the feature: ' + (workflow.requiredActions.length ? workflow.requiredActions.join(' → ') : 'No generic media-worker action required for this profile; use the configured pipeline or produce the planning/evidence package.'),
     'Completion evidence rules: a queued/submitted job is not finished; require terminal success, verified receipt and actual artifact. If a video render is asynchronous, distinguish script/draft completion from render/QC completion.',
     'Release/publishing rules: keep customer and test outputs private; do not claim published, sold, built or professionally certified without explicit verified evidence and the applicable release gate.',
   ];
