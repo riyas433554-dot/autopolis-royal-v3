@@ -108,10 +108,11 @@ async function execute(job,root,out) {
     return {message:'Godot import '+(action==='godot_test'?'and headless launch ':'')+'passed',logs:logs.slice(-MAX_LOG)};
   }
   if(action.startsWith('blender_')||action==='cgi_render'||action==='vfx_composite') {
-    const candidates=await collectFiles(root),blend=candidates.find(f=>f.toLowerCase().endsWith('.blend')),
-      script=candidates.find(f=>f.toLowerCase().endsWith('.py'));
-    if(!blend&&!script) throw new Error('Blender requires a private .blend file or a procedural .py scene script');
-    const source=blend||script,rel='/work/'+path.relative(root,source).split(path.sep).join('/');
+    const candidates=await collectFiles(root),sceneCandidates=candidates.filter(f=>/\\.(blend|py)$/i.test(f));
+    const requested=Array.isArray(job.input_paths)?job.input_paths:[];
+    const source=selectMediaInput(sceneCandidates,requested,root,job.project_path||'');
+    if(!source) throw new Error('Blender requires the exact input_path to match an uploaded .blend scene or procedural .py scene script; attach the intended file and set its exact input_path');
+    const blend=source.toLowerCase().endsWith('.blend'),rel='/work/'+path.relative(root,source).split(path.sep).join('/');
     const loadArgs=blend?['--background',rel]:['--background','--python',rel];
     if(action==='blender_validate') {
       const result=await docker(job,root,out,[...loadArgs,'--python-expr',"import bpy; print('AUTOPOLIS_BLEND_SCENES', len(bpy.data.scenes))"]);
