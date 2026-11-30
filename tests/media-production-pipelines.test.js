@@ -106,7 +106,7 @@ test('VFX pipeline renders a Blender scene, muxes procedural SFX and requires vi
   }
 });
 
-test('2D game pipeline imports, headless-tests and exports a Linux build with pinned templates', async () => {
+test('2D game pipeline imports, headless-tests, pack-validates and packages a runnable Linux preview', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'autopolis-2d-game-pipeline-'));
   const work = path.join(root, 'work');
   const out = path.join(root, 'out');
