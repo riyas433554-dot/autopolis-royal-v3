@@ -1,6 +1,7 @@
 name: Video render worker tests
 on:
   pull_request:
+    branches: [main, "feat/**"]
     paths:
       - ".github/workflows/ephemeral-media-worker.yml"
       - "scripts/media-worker/**"
