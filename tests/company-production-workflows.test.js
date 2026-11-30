@@ -29,7 +29,7 @@ test('3D game task uses a connected Blender-to-Godot build pipeline', () => {
   });
   assert.equal(workflow.profile, '3d-game');
   assert.deepEqual(workflow.requiredActions, ['game_3d_pipeline']);
-  assert.match(buildCompanyProductionWorkflowPrompt({ company_id: 17, title: '3D game', description: 'Playable 3D project', deliverable_type: 'game' }), /res:\/\/assets\/generated-assets\\.glb/);
+  assert.match(buildCompanyProductionWorkflowPrompt({ company_id: 17, title: '3D game', description: 'Playable 3D project', deliverable_type: 'game' }), /res:\/\/assets\/generated-assets\.glb/);
 });
 
 test('video company routes requested formats to a production profile and render QC', () => {
