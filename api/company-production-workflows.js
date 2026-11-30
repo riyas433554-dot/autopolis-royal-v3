@@ -96,7 +96,7 @@ const WORKFLOWS = {
     qualityGates: [
       'All quantities show units, assumptions and calculation basis; unknown site data remains marked as unknown.',
       'Estimate separates sourced prices from placeholders and includes contingency assumptions.',
-      'No engineering approval, permit approval or real-world construction completion is claimed without independent evidence.',
+      'No engineering approval, permit approval or real-world construction completion is claimed without independent evidence; structural/safety-critical decisions require a licensed local professional.',
     ],
     deliverables: ['Scope and assumptions', 'Quantity/Bill of Materials estimate', 'Phased schedule', 'Concept drawing/model if requested', 'Risk/safety checklist', 'Professional review items'],
   },
