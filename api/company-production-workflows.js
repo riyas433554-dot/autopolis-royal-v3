@@ -70,7 +70,7 @@ const WORKFLOWS = {
     phases: [
       'Break the brief into shots, source assets, scene requirements and intended edit.',
       'Create a Blender scene source at blender/scene.blend or blender/create_assets.py (assets/ equivalents are accepted); include a camera, lighting and animation across the 72-frame preview range.',
-      'Submit vfx_pipeline once: the sandbox renders the Blender animation, assembles a 3-second 1280x720 H.264 review cut, adds a deterministic procedural tone WAV, and runs ffprobe QC.',
+      'Submit vfx_pipeline once: the sandbox renders the Blender animation, assembles a 3-second 1280x720 H.264 review cut, adds task-selected procedural placeholder SFX (whoosh/impact/laser/footsteps/ambience/tone), and runs ffprobe QC.',
       'Inspect the returned vfx-review.mp4 and vfx-qc.json; this is a short review preview, not a finished long-form edit or final designed SFX mix.',
       'For final delivery, replace the placeholder tone with authored/licensed SFX and run a separate full-length production render/edit workflow.',
     ],
