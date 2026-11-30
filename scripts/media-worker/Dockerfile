@@ -1,6 +1,9 @@
 FROM ubuntu:24.04
 ENV DEBIAN_FRONTEND=noninteractive
-RUN apt-get update && apt-get install -y --no-install-recommends \
+# Ubuntu 24.04 images may default to HTTP apt mirrors; CI runners can block port 80.
+# Use HTTPS for package indexes and downloads to avoid transient HTTP-only timeouts.
+RUN sed -i 's|http://|https://|g' /etc/apt/sources.list.d/ubuntu.sources \
+    && apt-get update && apt-get install -y --no-install-recommends \
     blender ffmpeg python3 python3-numpy ca-certificates curl unzip xz-utils libegl1 libgl1 libxkbcommon0 \
     libxrender1 libxi6 libxfixes3 libxext6 libx11-6 libsm6 libice6 libgomp1 \
     && rm -rf /var/lib/apt/lists/*
