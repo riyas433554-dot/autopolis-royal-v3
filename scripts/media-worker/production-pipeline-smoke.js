@@ -14,8 +14,8 @@ function sandboxDocker(_job, root, out, command, timeoutMs = 900000) {
     '--user', uid + ':' + gid,
     '--mount', 'type=bind,src=' + root + ',dst=/work',
     '--mount', 'type=bind,src=' + out + ',dst=/out',
-    '--tmpfs', '/tmp:rw,nosuid,size=512m',
-    '--tmpfs', '/home/worker:rw,nosuid,size=128m',
+    '--tmpfs', '/tmp:rw,noexec,nosuid,size=512m',
+    '--tmpfs', '/home/worker:rw,noexec,nosuid,size=128m',
     '-e', 'HOME=/tmp', '-e', 'XDG_CONFIG_HOME=/tmp/config',
     '--workdir', '/work', image, ...command,
   ];
