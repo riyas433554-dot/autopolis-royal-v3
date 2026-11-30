@@ -1,0 +1,81 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  getCompanyProductionWorkflow,
+  buildCompanyProductionWorkflowPrompt,
+} from '../api/company-production-workflows.js';
+
+test('game studios get an executable 2D/3D Godot production and release workflow', () => {
+  const workflow = getCompanyProductionWorkflow({
+    company_id: 12,
+    title: 'Build a 2D platformer demo',
+    description: 'Create a playable 2D game to publish or sell.',
+    deliverable_type: 'game',
+  });
+  assert.equal(workflow.business, 'Game Studio');
+  assert.equal(workflow.profile, '2d-game');
+  assert.deepEqual(workflow.requiredActions, ['godot_validate', 'godot_test', 'godot_export']);
+  assert.ok(workflow.releaseChecklist.some(item => /license|rights/i.test(item)));
+  assert.ok(workflow.releaseChecklist.some(item => /build|export/i.test(item)));
+});
+
+test('3D game task selects Blender asset preparation before Godot validation and export', () => {
+  const workflow = getCompanyProductionWorkflow({
+    company_id: 17,
+    title: 'Create a 3D game prototype',
+    description: '3D third-person exploration game.',
+    deliverable_type: 'game',
+  });
+  assert.equal(workflow.profile, '3d-game');
+  assert.deepEqual(workflow.requiredActions, [
+    'blender_validate', 'blender_export', 'godot_validate', 'godot_test', 'godot_export',
+  ]);
+});
+
+test('video company routes requested formats to a production profile and render QC', () => {
+  const workflow = getCompanyProductionWorkflow({
+    company_id: 6,
+    title: 'Make a vertical anime reel',
+    description: 'Short 9:16 anime edit with SFX.',
+    deliverable_type: 'reel',
+  });
+  assert.equal(workflow.profile, 'anime-short-vertical');
+  assert.ok(workflow.requiredActions.includes('ffmpeg_probe'));
+  assert.ok(workflow.qualityGates.some(item => /aspect|9:16|vertical/i.test(item)));
+});
+
+test('VFX/editing company gets a Blender-to-composite-to-QC workflow', () => {
+  const workflow = getCompanyProductionWorkflow({
+    company_id: 7,
+    title: 'CGI shot and edit',
+    description: 'Render a CGI shot, composite, add SFX, and deliver the edit.',
+    deliverable_type: 'video',
+  });
+  assert.deepEqual(workflow.requiredActions, [
+    'blender_validate', 'cgi_render', 'vfx_composite', 'sfx_generate', 'ffmpeg_probe',
+  ]);
+});
+
+test('Vyom Construction gets a planning and evidence workflow, not an unverified build claim', () => {
+  const workflow = getCompanyProductionWorkflow({
+    company_id: 16,
+    title: 'Plan a small construction project',
+    description: 'Scope, quantities, schedule and safety review.',
+    deliverable_type: 'proposal',
+  });
+  assert.equal(workflow.business, 'Vyom Construction');
+  assert.ok(workflow.deliverables.some(item => /quantity|bill of materials/i.test(item)));
+  assert.ok(workflow.qualityGates.some(item => /licensed|professional engineer/i.test(item)));
+});
+
+test('prompt includes task-specific workflow and hard completion evidence rules', () => {
+  const prompt = buildCompanyProductionWorkflowPrompt({
+    company_id: 12,
+    title: '2D game prototype',
+    description: 'Create a small 2D game.',
+    deliverable_type: 'game',
+  });
+  assert.match(prompt, /godot_test/);
+  assert.match(prompt, /terminal success|verified receipt/i);
+  assert.match(prompt, /do not claim.*publish|never claim.*publish/i);
+});
