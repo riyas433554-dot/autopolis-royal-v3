@@ -14,7 +14,7 @@ test('game studios get an executable 2D/3D Godot production and release workflow
   });
   assert.equal(workflow.business, 'Game Studio');
   assert.equal(workflow.profile, '2d-game');
-  assert.deepEqual(workflow.requiredActions, ['godot_validate', 'godot_test', 'godot_export']);
+  assert.deepEqual(workflow.requiredActions, ['game_2d_pipeline']);
   assert.ok(workflow.releaseChecklist.some(item => /license|rights/i.test(item)));
   assert.ok(workflow.releaseChecklist.some(item => /build|export/i.test(item)));
 });
@@ -74,7 +74,7 @@ test('prompt includes task-specific workflow and hard completion evidence rules'
     description: 'Create a small 2D game.',
     deliverable_type: 'game',
   });
-  assert.match(prompt, /godot_test/);
+  assert.match(prompt, /game_2d_pipeline/);
   assert.match(prompt, /terminal success|verified receipt/i);
   assert.match(prompt, /do not claim.*publish|never claim.*publish/i);
 });
