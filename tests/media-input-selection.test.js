@@ -10,6 +10,12 @@ test('FFmpeg selects the explicitly requested media input, not another attached 
   assert.equal(selectMediaInput([unrelated,requested],['assets/chosen.mp4'],root,'assets'),requested);
 });
 
+test('FFmpeg accepts Windows-style separators for an explicitly requested path', () => {
+  const root='/tmp/autopolis-job';
+  const requested=path.join(root,'assets','chosen.mp4');
+  assert.equal(selectMediaInput([requested],['assets\\chosen.mp4'],root,''),requested);
+});
+
 test('FFmpeg does not silently fall back to another media file when exact input_path is missing', () => {
   const root='/tmp/autopolis-job';
   const unrelated=path.join(root,'assets','other.mp4');
