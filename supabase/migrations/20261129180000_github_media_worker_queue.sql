@@ -284,17 +284,28 @@ language sql security definer set search_path=pg_catalog,autopolis_private as $e
  cross join retention r
  where j.status in ('succeeded','failed') and j.updated_at<now()-r.age
  and item->>'object_path' like 'media-tool-jobs/'||j.id::text||'/%'
-  and (
-    item->>'retention_class'='intermediate'
-    or (
-      coalesce(item->>'retention_class','final')='final'
-      and item->'archive_receipt'->>'verified'='true'
-      and item->'archive_receipt'->>'source_sha256' ~* '^[a-f0-9]{64} union all
+ and (
+   item->>'retention_class'='intermediate'
+   or (
+     coalesce(item->>'retention_class','final')='final'
+     and item->'archive_receipt'->>'verified'='true'
+     and item->'archive_receipt'->>'source_sha256' ~* '^[a-f0-9]{64}$'
+     and lower(item->'archive_receipt'->>'source_sha256')=lower(item->'archive_receipt'->>'archive_sha256')
+     and jsonb_typeof(item->'archive_receipt'->'source_size_bytes')='number'
+     and jsonb_typeof(item->'archive_receipt'->'archive_size_bytes')='number'
+     and (item->'archive_receipt'->>'source_size_bytes')::numeric>0
+     and (item->'archive_receipt'->>'source_size_bytes')::numeric=(item->'archive_receipt'->>'archive_size_bytes')::numeric
+     and item->'archive_receipt'->>'uri' like 'https://%'
+     and item->'archive_receipt'->>'verified_at' is not null
+   )
+ )
+ union all
  select 'autopolis-media-tool-inputs'::text,a.object_path,null::uuid,a.id
  from autopolis_private.media_tool_task_assets a cross join retention r
  where coalesce(a.uploaded_at,a.created_at)<now()-r.age
  and not exists(select 1 from autopolis_private.media_tool_jobs j where j.task_id=a.task_id and j.company_id=a.company_id and j.status in ('queued','running'));
 $expire$;
+
 create or replace function public.mark_expired_media_tool_storage(p_job_ids uuid[],p_asset_ids uuid[],p_object_paths text[] default null)
 returns jsonb language plpgsql security definer set search_path=pg_catalog,autopolis_private as $expire$
 declare v_jobs integer;v_assets integer;
