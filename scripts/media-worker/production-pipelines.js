@@ -120,6 +120,32 @@ export async function runGame3dPipeline({ job, root, out, docker }) {
   };
 }
 
+export async function runGame2dPipeline({ job, root, out, docker }) {
+  if (typeof docker !== 'function') throw new TypeError('A sandbox docker adapter is required');
+  const { project, projectPath } = projectDirectoryFor(job, root);
+  const projectConfig = await stat(path.join(project, 'project.godot')).catch(() => null);
+  if (!projectConfig?.isFile()) throw new Error('2D game pipeline requires project.godot');
+  const godotPath = '/work/' + projectPath;
+  const imported = await docker(job, root, out, ['godot', '--headless', '--path', godotPath, '--editor', '--quit']);
+  const tested = await docker(job, root, out, ['godot', '--headless', '--path', godotPath, '--quit-after', '120']);
+  const exportPreset = await ensureLinuxExportPreset(project);
+  const buildPath = path.join(out, 'autopolis-game.x86_64');
+  const exported = await docker(job, root, out, [
+    'bash', '-lc', 'mkdir -p "$HOME/.local/share/godot/export_templates/4.4.1.stable" && cp -a /usr/local/share/godot/export_templates/4.4.1.stable/. "$HOME/.local/share/godot/export_templates/4.4.1.stable/" && exec godot --headless --path "$1" --export-release "$2" "$3"',
+    'bash', godotPath, exportPreset, '/out/autopolis-game.x86_64',
+  ], 900000);
+  const buildInfo = await stat(buildPath).catch(() => null);
+  if (!buildInfo?.isFile() || buildInfo.size <= 0) throw new Error('Godot export did not produce a playable Linux build');
+  if (buildInfo.size > MAX_PRIVATE_ARTIFACT_BYTES) throw new Error('Godot build exceeds 50 MB artifact limit');
+  return {
+    status: 'succeeded',
+    message: 'Godot import, headless launch and Linux export completed.',
+    export_preset: exportPreset,
+    build: { path: 'autopolis-game.x86_64', size_bytes: buildInfo.size },
+    logs: [imported, tested, exported].map(item => String(item.stdout || '') + String(item.stderr || '')).join('\\n').slice(-60000),
+  };
+}
+
 export async function writeProceduralSfx(outputDirectory, durationSeconds = 0.8, frequency = 660) {
   const sampleRate = 44100;
   if (!Number.isFinite(durationSeconds) || durationSeconds <= 0 || durationSeconds > 10 ||
