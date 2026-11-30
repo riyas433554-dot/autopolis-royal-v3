@@ -5,6 +5,7 @@ import { buildCompanyOutput } from './company-output.js';
 import { getLlmConfig, callChatCompletion, responseText } from './llm-runtime.js';
 import { executeAgentTool } from './agent-tools.js';
 import { dispatchVideoRender, isPrivateVideoTestTask } from './video-renderer.js';
+import { buildCompanyProductionWorkflowPrompt } from './company-production-workflows.js';
 
 const ECC_REPO = 'affaan-m/ECC';
 const MAX_OUTPUT_CHARS = 50000;
@@ -236,6 +237,8 @@ export default async function handler(req, res) {
       '- create_followup_task creates at most three internal queued tasks; it does not contact clients.\n' +
       '- Never publish, contact a client, spend money, deploy, host, or claim external work.\n' +
       '- Use original or licensed creative material. State assumptions and blockers; return concise completion notes.';
+    const productionWorkflowPrompt = profile.lifecycle_status === 'company' ? buildCompanyProductionWorkflowPrompt(task) : '';
+    const finalSystemPrompt = productionWorkflowPrompt ? systemPrompt + '\n\n' + productionWorkflowPrompt : systemPrompt;
 
     const userPrompt = 'City task: ' + task.title + '\nTask details / acceptance criteria: ' + (task.description || 'Not provided') + '\nBuilding: ' + (task.building_slug || 'operations-tower') + '\nPriority: ' + (task.priority || 'medium') + '\nCompany: ' + (task.company_id || 'city');
     const searchTool = { type: 'function', function: {
@@ -280,7 +283,7 @@ export default async function handler(req, res) {
     ];
     const tools = profile.lifecycle_status === 'company' ? companyTools : [searchTool];
     const messages = [
-      { role: 'system', content: systemPrompt },
+      { role: 'system', content: finalSystemPrompt },
       { role: 'user', content: userPrompt },
     ];
     let output = '';
