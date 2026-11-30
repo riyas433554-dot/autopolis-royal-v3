@@ -36,6 +36,8 @@ test('requires all R2 credentials before signing', () => {
   assert.throws(() => createR2PresignedUrl({ method: 'PUT', key: 'media-tool-jobs/123e4567-e89b-12d3-a456-426614174000/safe-file.mp4', env: {}, now: new Date() }), /archive R2 configuration/i);
 });
 
-test('only signs PUT and HEAD methods', () => {
-  assert.throws(() => createR2PresignedUrl({ method: 'DELETE', key: 'safe/file.mp4', env, now: new Date() }), /method/i);
+test('signs GET downloads and rejects unsupported methods', () => {
+  const get = createR2PresignedUrl({ method: 'GET', key: 'media-tool-jobs/123e4567-e89b-12d3-a456-426614174000/final/master.mp4', env, now: new Date('2026-11-30T12:00:00.000Z') });
+  assert.equal(new URL(get.url).searchParams.get('X-Amz-SignedHeaders'), 'host');
+  assert.throws(() => createR2PresignedUrl({ method: 'DELETE', key: 'media-tool-jobs/123e4567-e89b-12d3-a456-426614174000/final/master.mp4', env, now: new Date() }), /method/i);
 });
