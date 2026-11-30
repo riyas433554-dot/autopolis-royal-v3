@@ -252,3 +252,16 @@ test('VFX pipeline accepts only company task source bundles and maps to VFX capa
   assert.deepEqual(bundle.map(file => file.path), ['vfx/blender/create_scene.py']);
   assert.throws(() => buildProjectFileBundle([], validated), /requires private project source files/);
 });
+
+test('2D game composite action requires a private Godot project bundle', () => {
+  const validated = validateMediaToolRequest({
+    action: 'game_2d_pipeline',
+    request: 'Import, headless-test and export a 2D Godot project',
+    project_path: 'game',
+  });
+  assert.equal(validated.feature, 'godot');
+  assert.deepEqual(buildProjectFileBundle([
+    { path: 'game/project.godot', content: 'config' },
+    { path: 'game/main.tscn', content: '[gd_scene]' },
+  ], validated).map(file => file.path), ['game/project.godot', 'game/main.tscn']);
+});
