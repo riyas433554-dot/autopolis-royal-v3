@@ -85,7 +85,11 @@ export default async function handler(req, res) {
     let dispatchedStatus = 'submitted';
     let queueType = 'legacy';
     if (useDurableQueue) {
-      const payload = buildVideoRenderPayload({ task, result: script, callbackUrl });
+      const payload = buildVideoRenderPayload({
+        task, result: script, callbackUrl,
+        profile: process.env.VIDEO_RENDER_PROFILE,
+        resolution: task.video_resolution || task.resolution || process.env.VIDEO_RENDER_RESOLUTION,
+      });
       jobId = randomUUID();
       const jobCreatedAt = Math.floor(Date.now() / 1000);
       const provider = payload.private_test ? 'private_test' : 'external';
