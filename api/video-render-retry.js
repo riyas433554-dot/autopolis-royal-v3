@@ -123,7 +123,6 @@ export default async function handler(req, res) {
       const update = {
         renderer_job_id: jobId,
         provider: dispatched.provider,
-        updated_at: new Date().toISOString(),
       };
       if (dispatched.status !== 'done') {
         update.status = 'submitted';
@@ -148,7 +147,7 @@ export default async function handler(req, res) {
     const message = String(error?.message || error).slice(0, 500);
     if (renderRowId) {
       await supabase.from('video_render_jobs').update({
-        status: 'failed', error: message, updated_at: new Date().toISOString(),
+        status: 'failed', error: message,
       }).eq('id', renderRowId).eq('status', 'submitting').is('renderer_job_id', null);
     }
     console.error('Video render retry failed:', message);
