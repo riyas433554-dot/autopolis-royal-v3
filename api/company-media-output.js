@@ -1,3 +1,4 @@
+import { normalizeSupabaseStorageUrl } from './storage-url.js';
 import { randomUUID, timingSafeEqual } from 'node:crypto';
 import supabase from './db-client.js';
 import { companyMediaOutputPath, validateCompanyMediaOutput, validateCompanyMediaOutputPath } from './company-media-output-core.js';
@@ -43,9 +44,8 @@ export default async function handler(req, res) {
       const { data, error } = await supabase.storage.from(BUCKET).createSignedUploadUrl(path, { upsert: false });
       if (error) throw error;
       const storageBase = String(process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL || '').trim();
-      const signedUrl = new URL(data.signedUrl, storageBase);
-      if (signedUrl.protocol !== 'https:' || signedUrl.origin !== new URL(storageBase).origin) throw new Error('Storage returned an invalid signed upload URL');
-      return res.status(201).json({ ok: true, bucket: BUCKET, path, token: data.token, signed_url: signedUrl.toString() });
+      const signedUrl = normalizeSupabaseStorageUrl(data.signedUrl, storageBase);
+      return res.status(201).json({ ok: true, bucket: BUCKET, path, token: data.token, signed_url: signedUrl });
     }
 
     const path = validateCompanyMediaOutputPath(req.body.path, meta);
@@ -65,10 +65,9 @@ export default async function handler(req, res) {
     const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(path, MAX_SIGNED_URL_SECONDS);
     if (error || !data?.signedUrl) throw error || new Error('Could not create private output download URL');
     const storageBase = String(process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL || '').trim();
-    const signedUrl = new URL(data.signedUrl, storageBase);
-    if (signedUrl.protocol !== 'https:' || signedUrl.origin !== new URL(storageBase).origin) throw new Error('Storage returned an invalid signed download URL');
+    const signedUrl = normalizeSupabaseStorageUrl(data.signedUrl, storageBase);
     return res.status(200).json({
-      ok: true, path, signed_url: signedUrl.toString(), expires_in_seconds: MAX_SIGNED_URL_SECONDS,
+      ok: true, path, signed_url: signedUrl, expires_in_seconds: MAX_SIGNED_URL_SECONDS,
       size_bytes: meta.size_bytes, sha256: meta.sha256,
     });
   } catch (error) {
