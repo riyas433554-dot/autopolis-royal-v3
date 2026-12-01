@@ -19,16 +19,17 @@ Use [AI Video Studio](https://github.com/06pratyush/ai-video-pipeline) v2 as the
 3. Run this bridge on the same GPU host. The simplest Docker option is host networking (`--network host`) so the bridge can reach AI Video Studio's default `127.0.0.1:7860`; set `AI_VIDEO_STUDIO_URL` accordingly. Do not expose port 7860 publicly; the Studio API itself has no authentication. If using a normal bridge network, bind Studio only to a private interface and firewall it from the public internet.
 4. Build this container with a persistent volume mounted at `/data` and expose port 8080 over HTTPS behind a reverse proxy.
 5. Set secrets in the worker host:
-   - `VIDEO_RENDERER_TOKEN` — must match Autopolis `VIDEO_RENDERER_TOKEN`
+   - `VIDEO_RENDERER_TOKEN` — must match Autopolis `VIDEO_RENDERER_TOKEN`; used for renderer requests and the internal queue API
    - `VIDEO_RENDERER_CALLBACK_TOKEN` — must match Autopolis `VIDEO_RENDERER_CALLBACK_TOKEN`
-   - `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`
+   - `AUTOPOLIS_QUEUE_API_URL` — full HTTPS URL to Autopolis `/api/video-render-queue`
+   - `AUTOPOLIS_QUEUE_API_URL` — full HTTPS URL to Autopolis `/api/video-render-queue`
    - `AI_VIDEO_STUDIO_URL` (private/local URL; default http://127.0.0.1:7860)
    - `VOICE_STUDIO_URL` (private/local URL; default http://127.0.0.1:3900)
    - `VOICE_STUDIO_MODEL` (required for the server API; in phone mode it may be omitted to use the model selected in the VoiceStudio Android app). Choose model/weights whose license allows monetized use. Optional `VOICE_STUDIO_VOICE` (default `default`)
    - optional `VOICE_STUDIO_API_KEY`, `VOICE_STUDIO_LANGUAGE`, `VOICE_STUDIO_ASR_MODEL`, `VOICE_STUDIO_ASR_MODE=phone` for the VoiceStudio Android Phone Speech API (its ASR accepts base64 WAV chunks up to 30 seconds; worker chunks to 25 seconds and uses approximate sentence timing)
    - optional `SUPABASE_VIDEO_BUCKET` (default `autopolis-media`), `AI_VIDEO_STUDIO_VOICE`, `AI_VIDEO_STUDIO_SKILL_ID`
    - `AI_VIDEO_STUDIO_SOCIAL_SKILL_ID` is required for reel tasks and must point to a verified vertical/reel skill
-6. Configure Autopolis with `VIDEO_RENDERER_URL` (bridge HTTPS URL), `VIDEO_RENDERER_TOKEN`, `VIDEO_RENDERER_CALLBACK_TOKEN`, and `AUTOPOLIS_PUBLIC_URL`. The worker requests short-lived Supabase signed upload/download URLs from Autopolis, so the Supabase service-role key stays on Autopolis and is not copied to the worker.
+6. Configure Autopolis with `VIDEO_RENDERER_TOKEN`, `VIDEO_RENDERER_CALLBACK_TOKEN`, `AUTOPOLIS_PUBLIC_URL`, and `VIDEO_RENDER_PGMQ_ENABLED=true` only after the PGMQ migration is applied. The worker requests short-lived Supabase signed upload/download URLs from Autopolis; it does not need the Supabase service-role key. The queue API is authenticated with the existing renderer token.
 
 ## API
 
@@ -36,7 +37,7 @@ Use [AI Video Studio](https://github.com/06pratyush/ai-video-pipeline) v2 as the
 - `GET /v1/jobs/{job_id}` reports queued/running/done/failed.
 - `GET /health` is a health probe.
 
-Jobs persist in SQLite. The worker processes one GPU render at a time. Failed jobs are requeued by submitting the same idempotency key again.
+When `VIDEO_RENDER_PGMQ_ENABLED=true`, render jobs are persisted in a logged Supabase PGMQ queue. The worker claims one message at a time, extends its visibility lease while rendering, and archives it only after the render callback is accepted. If the worker restarts or loses its local SQLite cache, an unacknowledged message becomes visible again. SQLite is only a local working cache and remains the legacy fallback when the durable queue URL is not configured. Delivery is at-least-once across crashes, so render attempts can repeat after a crash; callback handling must remain idempotent.
 
 ## Costs and limits
 
