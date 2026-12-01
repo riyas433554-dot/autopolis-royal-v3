@@ -84,6 +84,12 @@ def init_db():
             )
         """)
         db.execute("create index if not exists jobs_status_created on jobs(status, created_at)")
+        # A process restart can interrupt an in-flight render. Requeue it instead of
+        # leaving the local SQLite job permanently stuck in "running".
+        db.execute(
+            "update jobs set status='queued',result=null,error=null,updated_at=? where status='running'",
+            (int(time.time()),),
+        )
 
 
 def authorized(auth: str | None) -> bool:
