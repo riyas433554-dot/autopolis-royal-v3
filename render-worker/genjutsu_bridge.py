@@ -183,6 +183,10 @@ def enqueue_job(body: dict) -> tuple[str, str]:
         db.row_factory = sqlite3.Row
         existing = db.execute("select job_id,status from media_jobs where idempotency_key=?", (key,)).fetchone()
         if existing:
+            if existing["status"] == "failed":
+                db.execute("update media_jobs set status='queued',result=null,error=null,updated_at=? where job_id=?",
+                           (now, existing["job_id"]))
+                return existing["job_id"], "queued"
             return existing["job_id"], existing["status"]
         job_id = str(uuid.uuid4())
         db.execute("insert into media_jobs(job_id,idempotency_key,task_id,company_id,action,payload,status,created_at,updated_at) values(?,?,?,?,?,?,?,?,?)",
@@ -485,6 +489,32 @@ def create_job(body: MediaJobRequest, authorization: str | None = Header(default
     payload = body.model_dump(mode="json")
     job_id, status = enqueue_job(payload)
     return {"job_id": job_id, "status": status}
+
+
+def refresh_artifact_url(job: dict, result: dict) -> dict:
+    artifact = result.get("artifact") if isinstance(result, dict) else None
+    if not isinstance(artifact, dict) or not artifact.get("path"):
+        return result
+    base = os.getenv("AUTOPOLIS_PUBLIC_URL", "").rstrip("/")
+    token = os.getenv("MEDIA_TOOL_WORKER_TOKEN", "").strip()
+    if not base or not token:
+        return result
+    body = {
+        "action": "download_url", "task_id": job["task_id"], "company_id": job["company_id"],
+        "job_id": job["job_id"], "path": artifact["path"],
+        "size_bytes": artifact.get("size_bytes"), "sha256": artifact.get("sha256"),
+    }
+    try:
+        response = requests.post(base + "/api/company-media-output",
+            headers={"authorization": "Bearer " + token, "content-type": "application/json"},
+            json=body, timeout=30)
+        if response.ok:
+            fresh = response.json()
+            artifact.update({"signed_url": fresh.get("signed_url"), "size_bytes": fresh.get("size_bytes"),
+                            "sha256": fresh.get("sha256")})
+    except Exception:
+        pass
+    return result
 
 
 @app.get("/v1/jobs/{job_id}")
