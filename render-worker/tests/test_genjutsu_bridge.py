@@ -137,7 +137,8 @@ def test_recast_prompt_preserves_camera_motion_and_removes_preview_marker():
     assert "camera movement" in prompt
     assert "temporal" not in prompt
     assert "avoid flicker, warping" in prompt
-    assert "[KEEP-SOURCE-AUDIO]" not in prompt\n    assert "[SILENT-DELIVERABLE]" not in prompt
+    assert "[KEEP-SOURCE-AUDIO]" not in prompt
+    assert "[SILENT-DELIVERABLE]" not in prompt
 
 def test_source_audio_is_omitted_unless_explicitly_authorized():
     assert not should_keep_source_audio("recast this clip", True)
