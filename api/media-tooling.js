@@ -1,3 +1,4 @@
+import { validateCompanyMediaObjectPath } from './company-media-core.js';
 const ACTIONS = {
   godot_validate: 'godot',
   godot_test: 'godot',
