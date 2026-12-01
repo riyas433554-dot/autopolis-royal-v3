@@ -84,7 +84,6 @@ jobs:
         run: |
           mkdir -p games/game-studio-a/build
           godot --headless --path games/game-studio-a --export-release "Linux" build/game-studio-a.x86_64
-          godot --headless --path games/game-studio-a --install-android-build-template
           godot --headless --path games/game-studio-a --export-debug "Android" build/game-studio-a-debug.apk
 
       - name: Import Game Studio B
@@ -97,7 +96,6 @@ jobs:
         run: |
           mkdir -p games/game-studio-b/build
           godot --headless --path games/game-studio-b --export-release "Linux" build/game-studio-b.x86_64
-          godot --headless --path games/game-studio-b --install-android-build-template
           godot --headless --path games/game-studio-b --export-debug "Android" build/game-studio-b-debug.apk
 
       - name: Upload playable builds and source
