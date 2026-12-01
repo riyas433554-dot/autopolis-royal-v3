@@ -69,6 +69,9 @@ jobs:
           cat "$HOME/.config/godot/editor_settings-4.tres"
           echo "---- Android SDK files ----"
           ls -l "$ANDROID_HOME/platform-tools/adb" "$ANDROID_HOME/platforms/android-34/android.jar" "$ANDROID_HOME/build-tools/34.0.0/aapt" "$ANDROID_HOME/ndk/23.2.8568313"
+          echo "---- Godot Android export templates ----"
+          ls -la "$HOME/.local/share/godot/export_templates/4.4.stable"
+          cat "$HOME/.local/share/godot/export_templates/4.4.stable/version.txt"
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$HOME/.android/debug.keystore" >> "$GITHUB_ENV"
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> "$GITHUB_ENV"
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
@@ -91,7 +94,7 @@ jobs:
         run: |
           mkdir -p games/game-studio-a/build
           godot --headless --path games/game-studio-a --export-release "Linux" build/game-studio-a.x86_64
-          godot --headless --path games/game-studio-a --export-debug "Android" build/game-studio-a-debug.apk
+          godot --headless --verbose --path games/game-studio-a --export-debug "Android" build/game-studio-a-debug.apk
 
       - name: Import Game Studio B
         run: godot --headless --editor --path games/game-studio-b --quit
@@ -103,7 +106,7 @@ jobs:
         run: |
           mkdir -p games/game-studio-b/build
           godot --headless --path games/game-studio-b --export-release "Linux" build/game-studio-b.x86_64
-          godot --headless --path games/game-studio-b --export-debug "Android" build/game-studio-b-debug.apk
+          godot --headless --verbose --path games/game-studio-b --export-debug "Android" build/game-studio-b-debug.apk
 
       - name: Upload playable builds and source
         uses: actions/upload-artifact@v4
