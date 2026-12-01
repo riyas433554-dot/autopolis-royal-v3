@@ -5,6 +5,7 @@ import {
   getMediaToolchainStatus,
   getMediaToolJobStatus,
   sanitizeMediaArtifactBundle,
+  resolveCompanyMediaInputs,
   validateMediaToolRequest,
 } from '../api/media-tooling.js';
 
@@ -112,16 +113,66 @@ test('Genjutsu recast dispatch requires an advertised feature and sends staged m
   };
   const result = await dispatchMediaToolJob({
     task, profile, env, fetchImpl,
-    files: [{ path: 'project/shot-notes.md', content: 'short recast test' }],
+    files: [],
+    mediaInputs: [
+      { path: 'company/8/tasks/17/123e4567-e89b-12d3-a456-426614174000/driving.mp4', signed_url: 'https://supabase.example/storage/v1/object/sign/autopolis-company-media/x?token=abc', expires_in_seconds: 300 },
+      { path: 'company/8/tasks/17/123e4567-e89b-12d3-a456-426614174001/character-reference.png', signed_url: 'https://supabase.example/storage/v1/object/sign/autopolis-company-media/y?token=abc', expires_in_seconds: 300 },
+    ],
     args: {
       action: 'genjutsu_recast',
       request: 'Recast the performer, preserve source motion and original audio. Create a short preview only.',
       project_path: 'project',
-      input_paths: ['media/driving.mp4', 'media/character-reference.png'],
+      input_paths: ['company/8/tasks/17/123e4567-e89b-12d3-a456-426614174000/driving.mp4', 'company/8/tasks/17/123e4567-e89b-12d3-a456-426614174001/character-reference.png'],
     },
   });
   assert.equal(result.feature, 'genjutsu');
   assert.equal(result.status, 'queued');
   assert.equal(body.action, 'genjutsu_recast');
-  assert.deepEqual(body.input_paths, ['media/driving.mp4', 'media/character-reference.png']);
+  assert.equal(body.media_inputs.length, 2);
+  assert.equal(body.media_inputs[0].path, body.input_paths[0]);
+  assert.equal(body.media_inputs[0].signed_url.startsWith('https://supabase.example/'), true);
+});
+
+test('Genjutsu media resolver verifies private task paths and returns short-lived signed URLs', async () => {
+  const task = { id: 17, company_id: 8 };
+  const profile = { lifecycle_status: 'company', company_id: 8 };
+  const paths = [
+    'company/8/tasks/17/123e4567-e89b-12d3-a456-426614174000/driving.mp4',
+    'company/8/tasks/17/123e4567-e89b-12d3-a456-426614174001/character.png',
+  ];
+  const calls = [];
+  const storageClient = { storage: { from: bucket => ({
+    list: async (folder, options) => {
+      calls.push({ bucket, folder, options });
+      return { data: [{ name: options.search, id: 'object-id' }], error: null };
+    },
+    createSignedUrl: async path => ({ data: { signedUrl: 'https://supabase.example/storage/v1/object/sign/' + path + '?token=signed' }, error: null }),
+  }) } };
+  const result = await resolveCompanyMediaInputs({
+    task, profile, inputPaths: paths, storageClient,
+    env: { NEXT_PUBLIC_SUPABASE_URL: 'https://supabase.example' },
+  });
+  assert.equal(result.length, 2);
+  assert.equal(result[0].expires_in_seconds, 300);
+  assert.equal(calls.length, 2);
+  await assert.rejects(() => resolveCompanyMediaInputs({
+    task, profile, inputPaths: ['company/9/tasks/17/123e4567-e89b-12d3-a456-426614174000/driving.mp4', paths[1]],
+    storageClient, env: { NEXT_PUBLIC_SUPABASE_URL: 'https://supabase.example' },
+  }), /outside this task\/company scope/);
+});
+
+test('Genjutsu dispatch rejects missing, mismatched or foreign signed media URLs', async () => {
+  const task = { id: 17, company_id: 8 };
+  const profile = { lifecycle_status: 'company', company_id: 8 };
+  const env = { MEDIA_TOOL_WORKER_URL: 'https://worker.example', MEDIA_TOOL_WORKER_TOKEN: 'token', NEXT_PUBLIC_SUPABASE_URL: 'https://supabase.example' };
+  const args = { action: 'genjutsu_recast', request: 'preview recast', input_paths: [
+    'company/8/tasks/17/123e4567-e89b-12d3-a456-426614174000/driving.mp4',
+    'company/8/tasks/17/123e4567-e89b-12d3-a456-426614174001/ref.png',
+  ] };
+  const fetchImpl = async url => ({ ok: true, status: 200, json: async () => ({ features: ['genjutsu'] }) });
+  await assert.rejects(() => dispatchMediaToolJob({ task, profile, args, files: [], env, fetchImpl }), /signed URLs/);
+  await assert.rejects(() => dispatchMediaToolJob({ task, profile, args, files: [], env, fetchImpl, mediaInputs: [
+    { path: args.input_paths[0], signed_url: 'https://evil.example/file' },
+    { path: args.input_paths[1], signed_url: 'https://supabase.example/file' },
+  ] }), /configured Supabase HTTPS origin/);
 });
