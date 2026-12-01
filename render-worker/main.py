@@ -156,6 +156,18 @@ def _split_tts_text(text: str, limit: int = 3600) -> list[str]:
     return chunks
 
 
+def _write_ffmpeg_concat_list(audio_paths, concat_path: str):
+    """Write paths in FFmpeg concat-demuxer syntax; JSON double quotes are not valid here."""
+    with open(concat_path, "w", encoding="utf-8") as listing:
+        for audio_path in audio_paths:
+            escaped = str(audio_path).replace("\\", "\\\\").replace("'", "\\'")
+            listing.write("file '" + escaped + "'\n")
+
+
+def _hf_tts_fallback_enabled() -> bool:
+    return os.getenv("ENABLE_HF_TTS_FALLBACK", "").strip().lower() in {"1", "true", "yes", "on"}
+
+
 def _generate_voice_studio_audio(script: str, target: str):
     """Use the separate VoiceStudio local API for the final narration track."""
     base = os.getenv("VOICE_STUDIO_URL", "http://127.0.0.1:3900").rstrip("/")
@@ -192,9 +204,7 @@ def _generate_voice_studio_audio(script: str, target: str):
             shutil.copyfile(audio_paths[0], target)
         else:
             concat_path = os.path.join(temp, "audio-list.txt")
-            with open(concat_path, "w", encoding="utf-8") as listing:
-                for audio_path in audio_paths:
-                    listing.write("file " + json.dumps(audio_path) + "\n")
+            _write_ffmpeg_concat_list(audio_paths, concat_path)
             subprocess.run([
                 "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
                 "-f", "concat", "-safe", "0", "-i", concat_path,
@@ -1157,7 +1167,11 @@ def render_and_callback(job_id: str):
         try:
             _generate_voice_studio_audio(script, voice_audio)
         except Exception as voice_error:
-            # Preserve VoiceStudio as primary, but let a public Kokoro Space rescue narration.
+            if not _hf_tts_fallback_enabled():
+                raise RuntimeError(
+                    "VoiceStudio TTS failed; HF Kokoro fallback is disabled: "
+                    + str(voice_error)[:400]
+                ) from voice_error
             try:
                 _generate_kokoro_hf_audio(script, voice_audio)
                 voice_provider = "Kokoro-HF-fallback"
