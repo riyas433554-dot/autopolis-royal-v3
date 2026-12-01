@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildVideoRenderPayload, dispatchVideoRender, extractVideoNarration, extractYoutubeDescription, extractYoutubeTitle, validateVideoDuration } from '../api/video-renderer.js';
+import { callbackMatchesSubmittedAttempt } from '../api/video-render-callback-core.js';
 
 test('builds a video render job from a completed task and script', () => {
   const payload = buildVideoRenderPayload({
@@ -182,4 +183,16 @@ test('extracts Scene time-range headers and blockquote narration', () => {
     extractVideoNarration(result),
     'Tasks are created in a queue.\nThe runner selects eligible idle city staff or hired company agents.\nTask claims use database leases.',
   );
+});
+
+
+test('matches callback fallback only to the current submitted render attempt', () => {
+  const submittedAt = Date.parse('2026-12-01T06:40:52.000Z');
+  const now = Date.parse('2026-12-01T06:42:08.000Z');
+  const job = { status: 'submitted', submitted_at: new Date(submittedAt).toISOString() };
+
+  assert.equal(callbackMatchesSubmittedAttempt(job, submittedAt / 1000, now), true);
+  assert.equal(callbackMatchesSubmittedAttempt(job, (submittedAt - 5 * 60 * 1000) / 1000, now), false);
+  assert.equal(callbackMatchesSubmittedAttempt({ ...job, status: 'failed' }, submittedAt / 1000, now), false);
+  assert.equal(callbackMatchesSubmittedAttempt(job, null, now), false);
 });
