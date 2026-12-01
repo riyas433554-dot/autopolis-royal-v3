@@ -9,7 +9,7 @@ function fixture({ token = 'queue-secret', claim = [], heartbeat = true, archive
       calls.push({ name, args });
       if (name === 'autopolis_claim_video_render') return { data: claim, error: null };
       if (name === 'autopolis_heartbeat_video_render') return { data: heartbeat, error: null };
-      if (name === 'autopolis_archive_video_render') return { data: archive, error: null };
+      if (name === 'autopolis_ack_video_render') return { data: archive, error: null };
       return { data: null, error: new Error('unknown rpc') };
     },
   };
@@ -61,7 +61,7 @@ test('heartbeat and archive validate message ids and call only the matching RPC'
   assert.deepEqual(heartbeat.body, { ok: true, extended: true });
   const archive = await call(f, { action: 'ack', message_id: 17 });
   assert.equal(archive.statusCode, 200);
-  assert.deepEqual(archive.body, { ok: true, archived: true });
+  assert.deepEqual(archive.body, { ok: true, acknowledged: true });
   assert.deepEqual(f.calls, [
     { name: 'autopolis_heartbeat_video_render', args: { p_message_id: 17, p_visibility_timeout_seconds: 900 } },
     { name: 'autopolis_archive_video_render', args: { p_message_id: 17 } },
