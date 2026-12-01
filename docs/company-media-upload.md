@@ -16,7 +16,7 @@ The task runner now has a **Private Reference Media** control on queued tasks. S
 2. In the task runner, select 1 driving video and 1–5 reference images, then press **UPLOAD PRIVATE MEDIA**.
 3. Run the task with the assigned company agent.
 4. The agent calls `list_company_media` and uses only the returned object paths.
-5. The media dispatch verifies the objects exist and belong to the same task/company, then issues 30-minute signed download URLs to the worker.
+5. The worker verifies the objects exist and belong to the same task/company, then requests 30-minute signed download URLs just-in-time.
 6. A real worker must download the inputs, validate them, run the configured workflow, inspect the output and return a verified artifact receipt.
 
 The upload control does not itself generate a video. If the worker does not advertise `genjutsu`, the action remains unavailable.
