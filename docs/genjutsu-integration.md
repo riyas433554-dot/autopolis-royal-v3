@@ -57,4 +57,4 @@ The input paths must refer to real files in a task-scoped media workspace. Curre
 
 ## Current integration state
 
-The PR has Autopolis-side validation, capability-gated dispatch, private task media upload/download URL resolution, tests, and the worker contract. The existing `render-worker/main.py` is a separate video-render API and does not yet implement the `MEDIA_TOOL_WORKER_URL` capability/job contract. Do not point `MEDIA_TOOL_WORKER_URL` at the render worker until that adapter exists. The Genjutsu action will fail closed when the capability is absent.
+The PR has a separate `Dockerfile.genjutsu`/`render-worker/genjutsu_bridge.py` worker implementing the media-tool capability/job contract. It is not the existing `render-worker/main.py` service. Configure `MEDIA_TOOL_WORKER_URL` only to a deployed bridge with private ComfyUI, shared input/output volumes, the exact 14B model/custom nodes, `SUPABASE_URL`, `AUTOPOLIS_PUBLIC_URL` and the shared `MEDIA_TOOL_WORKER_TOKEN`. It fails closed until node/model readiness passes.
