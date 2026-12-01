@@ -220,6 +220,7 @@ export async function getMediaToolchainStatus({ env = process.env, fetchImpl = f
       worker: String(payload.worker || 'media-tool-worker').slice(0, 80),
       features,
       versions: payload.versions && typeof payload.versions === 'object' ? payload.versions : {},
+      media_contract: payload.media_contract && typeof payload.media_contract === 'object' ? payload.media_contract : {},
       supported_actions: listMediaToolActions().filter(action => features.includes(ACTIONS[action])),
     };
   } catch (error) {
@@ -246,6 +247,12 @@ export async function dispatchMediaToolJob({ task, profile, args, files = [], en
   const features = Array.isArray(capabilities.features) ? capabilities.features : [];
   if (!features.includes(validated.feature)) {
     throw new Error('Media tool worker does not advertise required feature: ' + validated.feature);
+  }
+  if (validated.action === 'genjutsu_recast') {
+    const maxReferences = Number(capabilities.media_contract?.max_reference_inputs);
+    if (Number.isFinite(maxReferences) && validated.input_paths.length - 1 > maxReferences) {
+      throw new Error('Configured Genjutsu workflow supports only ' + maxReferences + ' reference input(s); select one reference video/image');
+    }
   }
   const payload = await workerRequest(config.baseUrl + '/v1/jobs', config.token, fetchImpl, 'POST', {
     task_id: Number(task.id),
