@@ -32,6 +32,7 @@ test('dispatches to configured renderer with bearer auth and stable idempotency 
   const result = await dispatchVideoRender({
     task: { id: 42, title: 'Create product launch reel', deliverable_type: 'reel' },
     result: 'Script',
+    dispatchStartedAtMs: 1796140800123,
     env: { VIDEO_RENDERER_URL: 'https://renderer.example/', VIDEO_RENDERER_TOKEN: 'secret' },
     fetchImpl: async (url, options) => {
       request = { url, options };
@@ -44,6 +45,7 @@ test('dispatches to configured renderer with bearer auth and stable idempotency 
   assert.equal(request.options.headers.authorization, 'Bearer secret');
   assert.match(request.options.headers['idempotency-key'], /^autopolis-task-42-[a-f0-9]{16}$/);
   assert.equal(JSON.parse(request.options.body).task_id, 42);
+  assert.equal(JSON.parse(request.options.body).dispatch_started_at_ms, 1796140800123);
   assert.equal(result.job_id, 'render-123');
 });
 
