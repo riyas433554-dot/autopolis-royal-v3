@@ -36,7 +36,7 @@ Use [AI Video Studio](https://github.com/06pratyush/ai-video-pipeline) v2 as the
 - `GET /v1/jobs/{job_id}` reports queued/running/done/failed.
 - `GET /health` is a health probe.
 
-When `VIDEO_RENDER_PGMQ_ENABLED=true`, render jobs are persisted in a logged Supabase PGMQ queue. The worker claims one message at a time, extends its visibility lease while rendering, and acknowledges (deletes) it only after the render callback is accepted. If the worker restarts or loses its local SQLite cache, an unacknowledged message becomes visible again. SQLite is only a local working cache and remains the legacy fallback when the durable queue URL is not configured. Delivery is at-least-once across crashes, so render attempts can repeat after a crash; callback handling must remain idempotent.
+When `VIDEO_RENDER_PGMQ_ENABLED=true`, render jobs are persisted in a logged Supabase PGMQ queue. The worker claims one message at a time, extends its visibility lease while rendering, and acknowledges (deletes) it only after the render callback is accepted. If the worker restarts or loses its local SQLite cache, an unacknowledged message becomes visible again. SQLite is only a local working cache and remains the legacy fallback when the durable queue client is not configured. Delivery is at-least-once across crashes, so render attempts can repeat after a crash; callback handling must remain idempotent.
 
 ## Costs and limits
 
