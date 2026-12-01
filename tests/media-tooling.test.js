@@ -102,7 +102,7 @@ test('private source bundle is bounded and rejects secret paths', () => {
 test('Genjutsu recast dispatch requires an advertised feature and sends staged media paths', async () => {
   const task = { id: 17, company_id: 8 };
   const profile = { lifecycle_status: 'company', company_id: 8 };
-  const env = { MEDIA_TOOL_WORKER_URL: 'https://worker.example', MEDIA_TOOL_WORKER_TOKEN: 'token' };
+  const env = { MEDIA_TOOL_WORKER_URL: 'https://worker.example', MEDIA_TOOL_WORKER_TOKEN: 'token', NEXT_PUBLIC_SUPABASE_URL: 'https://supabase.example' };
   let body;
   const fetchImpl = async (url, options) => {
     if (url.endsWith('/v1/capabilities')) {
