@@ -1361,7 +1361,9 @@ def process_next_job():
         now = int(time.time())
         with sqlite3.connect(DB_PATH) as db:
             db.row_factory = sqlite3.Row
-            row = db.execute("select job_id from jobs where status='queued' order by created_at limit 1").fetchone()
+            row = db.execute(
+                "select job_id from jobs where status='queued' and idempotency_key not like 'pgmq:%' order by created_at limit 1"
+            ).fetchone()
             if not row:
                 return False
             job_id = row["job_id"]
