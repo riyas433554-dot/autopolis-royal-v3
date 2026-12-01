@@ -45,7 +45,7 @@ export default async function handler(req, res) {
     let row = existing;
     if (!row) {
       const { data: inserted, error: insertError } = await supabase.from('video_render_jobs')
-        .insert({ task_id: taskId, provider: 'external', status: 'submitting' }).select('*').single();
+        .insert({ task_id: taskId, provider: 'external', status: 'submitting', updated_at: new Date().toISOString() }).select('*').single();
       if (insertError) throw insertError;
       row = inserted;
       renderRowId = row.id;
