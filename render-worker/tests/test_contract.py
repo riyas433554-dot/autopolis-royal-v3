@@ -258,3 +258,29 @@ def test_render_request_preserves_private_test_flag():
         callback_url="https://autopolis.example/callback",
     )
     assert request.private_test is True
+
+
+def test_motion_graphics_renders_local_animated_scene_clips(monkeypatch, tmp_path):
+    from pathlib import Path
+
+    calls = []
+
+    def fake_run(args, **kwargs):
+        calls.append(args)
+        output = Path(args[-1])
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_bytes(b"fake-mp4")
+        return type("Result", (), {"stdout": "", "stderr": ""})()
+
+    monkeypatch.setattr(main.subprocess, "run", fake_run)
+    script = " ".join(["Autopolis creates vivid interactive worlds with moving lights and dynamic scenes."] * 12)
+    source = main._render_with_motion_graphics(script, "Autopolis test", "reel", "720p", str(tmp_path))
+
+    assert Path(source).is_file()
+    assert len(calls) >= 2  # scene render(s) plus concat
+    render_commands = [args for args in calls if "drawtext" in " ".join(args)]
+    assert render_commands
+    filter_text = " ".join(render_commands[0])
+    assert "drawbox" in filter_text
+    assert "s=720x1280" in filter_text
+    assert "45.000" in filter_text
