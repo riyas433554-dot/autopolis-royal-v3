@@ -83,3 +83,11 @@ def test_invalid_queue_message_is_rejected():
     client = DurableQueueClient("https://autopolis.example/api/video-render-queue", "token", http)
     with pytest.raises(RuntimeError, match="invalid queue message"):
         client.claim()
+
+
+def test_default_api_url_is_derived_from_autopolis_public_url(monkeypatch):
+    monkeypatch.setenv("AUTOPOLIS_PUBLIC_URL", "https://autopolis.example/")
+    monkeypatch.setenv("VIDEO_RENDERER_TOKEN", "internal-token")
+    client = DurableQueueClient()
+    assert client.api_url == "https://autopolis.example/api/video-render-queue"
+    assert client.enabled is True
