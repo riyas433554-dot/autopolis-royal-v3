@@ -66,7 +66,7 @@ jobs:
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> "$GITHUB_ENV"
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
           for preset in games/game-studio-a/export_presets.cfg games/game-studio-b/export_presets.cfg; do
-            sed -i 's|keystore/debug=""|keystore/debug="$HOME/.android/debug.keystore"|' "$preset"
+            sed -i "s|keystore/debug=\"\\"|keystore/debug=\"$HOME/.android/debug.keystore\"|" "$preset"
           done
 
       - name: Import Game Studio A
