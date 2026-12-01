@@ -39,6 +39,26 @@ def safe_relative_path(value: str) -> bool:
     return all(part and part not in {".", ".."} for part in parts)
 
 
+def validate_media_paths(task_id: int, company_id: int, input_paths: list[str]) -> list[str]:
+    if not isinstance(input_paths, list) or not 2 <= len(input_paths) <= 6:
+        raise ValueError("Genjutsu needs one driving video and 1–5 reference images")
+    expected_prefix = f"company/{int(company_id)}/tasks/{int(task_id)}/"
+    validated = []
+    for index, path in enumerate(input_paths):
+        if not safe_relative_path(path) or not path.startswith(expected_prefix):
+            raise ValueError("Media object is outside the assigned task/company scope")
+        relative = path[len(expected_prefix):].split("/")
+        if len(relative) != 2 or not re.fullmatch(r"[0-9a-f-]{36}", relative[0], re.I):
+            raise ValueError("Invalid task media object key")
+        extension = Path(relative[1]).suffix.lower()
+        if index == 0 and extension not in VIDEO_EXTENSIONS:
+            raise ValueError("First Genjutsu input must be a driving video")
+        if index > 0 and extension not in IMAGE_EXTENSIONS:
+            raise ValueError("Genjutsu references must be PNG/JPEG/WebP images")
+        validated.append(path)
+    return validated
+
+
 def validate_media_mapping(task_id: int, company_id: int, input_paths: list[str],
                            media_inputs: list[dict], supabase_url: str) -> list[dict]:
     if not isinstance(input_paths, list) or not 2 <= len(input_paths) <= 6:
@@ -200,7 +220,6 @@ class MediaJobRequest(BaseModel):
     request: str = Field(min_length=1, max_length=8000)
     project_path: str = Field(default="", max_length=240)
     input_paths: list[str] = Field(min_length=2, max_length=6)
-    media_inputs: list[MediaInput] = Field(min_length=2, max_length=6)
     files: list[dict] = Field(default_factory=list, max_length=100)
 
     @field_validator("action")
@@ -249,6 +268,19 @@ def enqueue_job(body: dict) -> tuple[str, str]:
         db.execute("insert into media_jobs(job_id,idempotency_key,task_id,company_id,action,payload,status,created_at,updated_at) values(?,?,?,?,?,?,?,?,?)",
                    (job_id,key,body["task_id"],body["company_id"],body["action"],json.dumps(body),"queued",now,now))
         return job_id, "queued"
+
+
+def request_signed_media_inputs(config: dict, task_id: int, company_id: int, input_paths: list[str]) -> list[dict]:
+    validate_media_paths(task_id, company_id, input_paths)
+    response = requests.post(config["autopolis_url"] + "/api/company-media-input",
+        headers={"authorization": "Bearer " + config["token"], "content-type": "application/json"},
+        json={"task_id": task_id, "company_id": company_id, "input_paths": input_paths},
+        timeout=60)
+    if not response.ok:
+        raise RuntimeError(f"Autopolis could not sign private task media (HTTP {response.status_code})")
+    payload = response.json()
+    media_inputs = payload.get("media_inputs")
+    return validate_media_mapping(task_id, company_id, input_paths, media_inputs, config["supabase_url"])
 
 
 def download_media_inputs(job_id: str, task_id: int, company_id: int, input_paths: list[str],
@@ -444,7 +476,8 @@ def execute_genjutsu(job_id: str, payload: dict) -> dict:
     if not config["configured"]:
         raise RuntimeError("Genjutsu worker is not configured with private ComfyUI, workflow, bindings and shared media directories")
     task_id, company_id = int(payload["task_id"]), int(payload["company_id"])
-    inputs = [item if isinstance(item, dict) else item.model_dump() for item in payload["media_inputs"]]
+    signed_inputs = request_signed_media_inputs(config, task_id, company_id, payload["input_paths"])
+    inputs = signed_inputs
     subfolder = f"autopolis/{company_id}/{task_id}/{job_id}"
     output_item = None
     try:
@@ -569,6 +602,8 @@ def process_next_job() -> bool:
             return True
     try:
         result = execute_genjutsu(job_id, json.loads(row["payload"]))
+        if isinstance(result.get("artifact"), dict):
+            result["artifact"].pop("signed_url", None)
         with sqlite3.connect(DB_PATH) as db:
             db.execute("update media_jobs set status='succeeded',result=?,error=null,updated_at=? where job_id=?",
                        (json.dumps(result),int(time.time()),job_id))
@@ -638,8 +673,7 @@ def create_job(body: MediaJobRequest, authorization: str | None = Header(default
     if not readiness["online"] or readiness["missing_nodes"] or readiness["missing_models"]:
         raise HTTPException(status_code=503, detail="Genjutsu workflow/model readiness failed: " + json.dumps(readiness)[:1000])
     try:
-        validate_media_mapping(body.task_id, body.company_id, body.input_paths,
-                               [item.model_dump() for item in body.media_inputs], config["supabase_url"])
+        validate_media_paths(body.task_id, body.company_id, body.input_paths)
         validate_bindings(config["bindings"], config["workflow"], len(body.input_paths) - 1)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
