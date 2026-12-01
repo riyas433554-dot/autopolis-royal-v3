@@ -1,4 +1,4 @@
-import { buildProviderRegistry, routeModelForTask } from './provider-router.js';
+import { buildAcademyFreeProviderRegistry, buildProviderRegistry, routeModelForTask } from './provider-router.js';
 
 export function getLlmConfig({ task = {}, agentId, role } = {}) {
   const registry = buildProviderRegistry(process.env);
@@ -11,7 +11,7 @@ export function getLlmConfig({ task = {}, agentId, role } = {}) {
       throw new Error('AUTOPOLIS_AGENT_MODEL_ASSIGNMENTS must be a JSON object');
     }
   }
-  const routed = routeModelForTask({ ...task, agentId, role }, registry, assignments);
+  const routed = routeModelForTask({ ...task, agentId, role }, registry, academyFreeOnly ? {} : assignments);
   return {
     provider: routed.provider,
     apiKey: routed.apiKey,
