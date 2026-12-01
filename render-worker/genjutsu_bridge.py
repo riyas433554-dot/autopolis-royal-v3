@@ -249,9 +249,11 @@ def upload_to_comfy(comfy_url: str, source_path: str, filename: str, subfolder: 
     payload = response.json()
     name = str(payload.get("name") or "")
     folder = str(payload.get("subfolder") or "")
-    if not name or Path(name).name != name or ".." in name or folder.startswith("/") or ".." in folder.split("/"):
+    if not name or Path(name).name != name or "\\\\" in name or ".." in name or folder.startswith("/") or ".." in folder.split("/"):
         raise RuntimeError("ComfyUI returned an unsafe uploaded media name")
-    return (folder + "/" if folder else "") + name
+    if folder != subfolder:
+        raise RuntimeError("ComfyUI did not place uploaded media in the task-specific cleanup folder")
+    return folder + "/" + name
 
 
 def bind_workflow(workflow: dict, bindings: dict, uploaded_paths: list[str], prompt: str, seed: int) -> dict:
