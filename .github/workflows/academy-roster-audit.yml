@@ -1,0 +1,24 @@
+name: Academy roster audit tests
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "api/academy-track-catalog.js"
+      - "tests/academy-track-catalog.test.js"
+      - "scripts/academy-roster-audit.js"
+      - ".github/workflows/academy-roster-audit.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  roster-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run focused Academy roster tests
+        run: node --test tests/academy-track-catalog.test.js
