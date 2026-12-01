@@ -2,7 +2,6 @@ name: Autopolis CI
 
 on:
   pull_request:
-    branches: [main]
   push:
     branches: [main, "feature/**", "feat/**"]
 
@@ -15,6 +14,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
@@ -40,7 +41,17 @@ jobs:
       - name: Lint changed JS/TS files (required)
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "push" ] && [ "$BASE_SHA" = "0000000000000000000000000000000000000000" ]; then
+            echo "New branch push has no before-SHA; changed-file lint will run on its pull_request event."
+            exit 0
+          fi
+          if [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = "0000000000000000000000000000000000000000" ]; then
+            echo "::error::Unable to resolve changed-file lint base SHA"
+            exit 1
+          fi
           git fetch --no-tags origin "$BASE_SHA"
           files="$(git diff --name-only "$BASE_SHA" "$GITHUB_SHA" -- '*.js' '*.jsx' '*.ts' '*.tsx' | grep -vE '(^|/)(dist|build|coverage|node_modules)/' || true)"
           if [ -z "$files" ]; then
