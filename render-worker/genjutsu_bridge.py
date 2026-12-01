@@ -346,8 +346,8 @@ def upload_to_comfy(comfy_url: str, source_path: str, filename: str, subfolder: 
 
 def build_genjutsu_prompt(request: str) -> str:
     user_request = str(request or "").strip()
-    if user_request.lower().startswith("[preview-only]"):
-        user_request = user_request[len("[preview-only]"):].strip()
+    for marker in ("[PREVIEW-ONLY]", "[KEEP-SOURCE-AUDIO]"):
+        user_request = user_request.replace(marker, "").strip()
     production_direction = (
         "High-fidelity cinematic motion recast. Use the supplied character reference as the identity/design guide. "
         "Preserve the driving video's original action, body motion, timing, camera movement, framing, perspective, "
@@ -589,7 +589,8 @@ def execute_genjutsu(job_id: str, payload: dict) -> dict:
             if generated_qc["width"] < frame_plan["output_width"] or generated_qc["height"] < frame_plan["output_height"]:
                 raise RuntimeError(f"QC failed: model generated only {generated_qc['width']}x{generated_qc['height']}; native 1080p generation is required, no fake upscaling is allowed")
             final = os.path.join(temp, "final.mp4")
-            source_audio = source_qc["has_audio"]
+            keep_source_audio = "[keep-source-audio]" in str(payload.get("request", "")).lower()
+            source_audio = source_qc["has_audio"] and keep_source_audio
             crop_filter = "crop=1920:1080" if frame_plan["output_width"] > frame_plan["output_height"] else "crop=1080:1920"
             if source_audio:
                 command = [os.getenv("FFMPEG_BINARY", "ffmpeg"), "-hide_banner", "-loglevel", "error", "-y",
@@ -619,7 +620,7 @@ def execute_genjutsu(job_id: str, payload: dict) -> dict:
                 "verified": True, "sha256": digest, "size_bytes": final_size, "ffprobe": qc,
                 "workflow_sha256": hashlib.sha256(Path(config["workflow_path"]).read_bytes()).hexdigest(),
                 "comfy_prompt_id": prompt_id, "tool_version": "autopolis-genjutsu-bridge/0.1",
-                "audio_policy": "original source audio restored when present",
+                "audio_policy": "original source audio restored only with explicit [KEEP-SOURCE-AUDIO] owner instruction" if source_audio else "source audio omitted by default; add licensed SFX/voice in the finishing workflow",
                 "source_duration_seconds": source_qc["duration_seconds"],
                 "render_frame_plan": frame_plan,
                 "native_generation_resolution": {"width": generated_qc["width"], "height": generated_qc["height"]},
