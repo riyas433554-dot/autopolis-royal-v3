@@ -350,7 +350,7 @@ def should_keep_source_audio(request: str, source_has_audio: bool) -> bool:
 
 def build_genjutsu_prompt(request: str) -> str:
     user_request = str(request or "").strip()
-    for marker in ("[PREVIEW-ONLY]", "[KEEP-SOURCE-AUDIO]"):
+    for marker in ("[PREVIEW-ONLY]", "[KEEP-SOURCE-AUDIO]", "[SILENT-DELIVERABLE]"):
         user_request = user_request.replace(marker, "").strip()
     production_direction = (
         "High-fidelity cinematic motion recast. Use the supplied character reference as the identity/design guide. "
@@ -619,16 +619,21 @@ def execute_genjutsu(job_id: str, payload: dict) -> dict:
             final_size = os.path.getsize(final)
             digest = hashlib.sha256(Path(final).read_bytes()).hexdigest()
             artifact = upload_output_to_autopolis(final, task_id, company_id, job_id)
+            visual_recast_ready = coverage >= min_coverage and min_edge >= 1080 and max(qc["width"], qc["height"]) >= 1440
+            silent_deliverable = "[silent-deliverable]" in str(payload.get("request", "")).lower()
+            audio_completed = source_audio or silent_deliverable
             receipt = {
                 "verified": True, "sha256": digest, "size_bytes": final_size, "ffprobe": qc,
                 "workflow_sha256": hashlib.sha256(Path(config["workflow_path"]).read_bytes()).hexdigest(),
                 "comfy_prompt_id": prompt_id, "tool_version": "autopolis-genjutsu-bridge/0.1",
-                "audio_policy": "original source audio restored only with explicit [KEEP-SOURCE-AUDIO] owner instruction" if source_audio else "source audio omitted by default; add licensed SFX/voice in the finishing workflow",
+                "audio_policy": "original source audio restored only with explicit [KEEP-SOURCE-AUDIO] owner instruction" if source_audio else "source audio omitted by default; licensed SFX/voice finishing remains required",
                 "source_duration_seconds": source_qc["duration_seconds"],
                 "render_frame_plan": frame_plan,
                 "native_generation_resolution": {"width": generated_qc["width"], "height": generated_qc["height"]},
                 "coverage_ratio": round(coverage, 3),
-                "production_ready": coverage >= min_coverage and min_edge >= 1080 and max(qc["width"], qc["height"]) >= 1440,
+                "visual_recast_ready": visual_recast_ready,
+                "audio_completed": audio_completed,
+                "production_ready": visual_recast_ready and audio_completed,
                 "preview_only": preview_mode,
             }
             return {"artifact": artifact, "receipt": receipt, "qc_report": qc}
