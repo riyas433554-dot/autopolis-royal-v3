@@ -278,7 +278,7 @@ export default async function handler(req, res) {
           action: { type: 'string', enum: ['godot_validate','godot_test','godot_export','blender_validate','blender_render','blender_export','ffmpeg_probe','ffmpeg_transcode','vfx_composite','cgi_render','sfx_generate','voice_synthesize','genjutsu_recast'] },
           request: { type: 'string', minLength: 1, maxLength: 8000 },
           project_path: { type: 'string', maxLength: 240 },
-          input_paths: { type: 'array', maxItems: 30, items: { type: 'string', maxLength: 240 }, description: 'Safe relative paths. For genjutsu_recast: exact private storage object keys returned by the owner upload endpoint; first one MP4/MOV/WebM source video up to 4.8 seconds, then one reference image or video. Current bundled workflow supports one reference; reference videos are converted to a midpoint still. All paths must be task/company-scoped.' },
+          input_paths: { type: 'array', maxItems: 6, items: { type: 'string', maxLength: 240 }, description: 'Safe relative paths. For genjutsu_recast use exactly 2 exact private storage object keys returned by the owner upload endpoint: one MP4/MOV/WebM driving clip up to 4.8 seconds, then one reference image or video. The bundled workflow extracts a midpoint still from a reference video. All paths must be task/company-scoped.' },
         }, required: ['action','request'], additionalProperties: false },
       }},
       { type: 'function', function: {
