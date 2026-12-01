@@ -4,6 +4,7 @@ from genjutsu_bridge import bind_workflow, build_genjutsu_prompt, check_workflow
 SUPABASE = "https://project.supabase.co"
 VIDEO = "company/8/tasks/17/123e4567-e89b-12d3-a456-426614174000/drive.mp4"
 IMAGE = "company/8/tasks/17/123e4567-e89b-12d3-a456-426614174001/character.png"
+REFVIDEO = "company/8/tasks/17/123e4567-e89b-12d3-a456-426614174002/style-reference.mp4"
 
 def signed(path):
     return {"path": path, "signed_url": SUPABASE + "/storage/v1/object/sign/autopolis-company-media/" + path + "?token=short"}
@@ -11,6 +12,8 @@ def signed(path):
 def test_media_mapping_requires_exact_task_company_and_supabase_signed_urls():
     mapped = validate_media_mapping(17, 8, [VIDEO, IMAGE], [signed(VIDEO), signed(IMAGE)], SUPABASE)
     assert len(mapped) == 2
+    video_ref = validate_media_mapping(17, 8, [VIDEO, REFVIDEO], [signed(VIDEO), signed(REFVIDEO)], SUPABASE)
+    assert video_ref[1]["extension"] == ".mp4"
     with pytest.raises(ValueError, match="task/company scope"):
         validate_media_mapping(17, 9, [VIDEO, IMAGE], [signed(VIDEO), signed(IMAGE)], SUPABASE)
     with pytest.raises(ValueError, match="exact private object path"):
@@ -124,6 +127,7 @@ def test_worker_job_payload_stores_only_scoped_object_paths(tmp_path, monkeypatc
 
 def test_media_paths_are_validated_without_persisting_download_tokens():
     assert validate_media_paths(17, 8, [VIDEO, IMAGE]) == [VIDEO, IMAGE]
+    assert validate_media_paths(17, 8, [VIDEO, REFVIDEO]) == [VIDEO, REFVIDEO]
     with pytest.raises(ValueError, match="task/company scope"):
         validate_media_paths(17, 8, [VIDEO.replace("company/8/", "company/9/"), IMAGE])
 
