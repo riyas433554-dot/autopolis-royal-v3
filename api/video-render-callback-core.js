@@ -54,6 +54,9 @@ export function createVideoRenderCallbackHandler({ supabaseClient, env = process
           callbackCreatedAt < Math.floor(dispatchStartedAt / 1000)) {
         return res.status(404).json({ error: 'Render job not found' });
       }
+      if (String(req.body?.provider || '').trim() !== String(candidate.provider || 'external')) {
+        return res.status(400).json({ error: 'Callback provider mismatch' });
+      }
       const claim = await supabaseClient.from('video_render_jobs').update({
         renderer_job_id: providerJobId,
         updated_at: new Date().toISOString(),
