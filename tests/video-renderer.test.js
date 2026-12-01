@@ -332,3 +332,21 @@ test('private callback mode cannot satisfy the public publisher guard', () => {
 
 
 test('private QC requires a valid artifact hash and byte size',()=>{const report={duration_seconds:10,voice_duration_seconds:9,width:1280,height:720,video_codec:'h264',audio_codec:'aac',resolution_profile:'720p',size_bytes:1234,artifact_sha256:'a'.repeat(64)};assert.equal(validateRendererQcReport(report,3,{requireArtifactHash:true}),null);assert.match(validateRendererQcReport({...report,artifact_sha256:'bad'},3,{requireArtifactHash:true}),/invalid artifact_sha256/);assert.match(validateRendererQcReport({...report,artifact_sha256:undefined},3,{requireArtifactHash:true}),/valid artifact_sha256/);assert.match(validateRendererQcReport({...report,size_bytes:0},3,{requireArtifactHash:true}),/positive size_bytes/);});
+
+
+test('render idempotency key changes for a new dispatch attempt even when script is unchanged', async () => {
+  const keys = [];
+  for (const dispatchStartedAtMs of [1796140800123, 1796140800456]) {
+    await dispatchVideoRender({
+      task: { id: 89, title: 'Launch', deliverable_type: 'video' },
+      result: 'Same script',
+      dispatchStartedAtMs,
+      env: { VIDEO_RENDERER_URL: 'https://renderer.example', VIDEO_RENDERER_TOKEN: 'secret' },
+      fetchImpl: async (_url, options) => {
+        keys.push(options.headers['idempotency-key']);
+        return new Response(JSON.stringify({ job_id: 'job-' + keys.length, status: 'queued' }), { status: 202 });
+      },
+    });
+  }
+  assert.notEqual(keys[0], keys[1]);
+});
