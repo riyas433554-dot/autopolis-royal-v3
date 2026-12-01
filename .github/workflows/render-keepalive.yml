@@ -1,0 +1,29 @@
+name: Autopolis Render keepalive
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Wake and verify Autopolis API
+        shell: bash
+        run: |
+          url="https://autopolis-royal-v3.onrender.com/api/health"
+          for attempt in 1 2 3 4; do
+            if curl --fail --silent --show-error --max-time 25 "$url" -o /dev/null; then
+              echo "Autopolis API health endpoint returned HTTP 200."
+              exit 0
+            fi
+            echo "Health check attempt $attempt failed; retrying after 10 seconds."
+            sleep 10
+          done
+          echo "::error::Autopolis API did not become healthy after four attempts."
+          exit 1
