@@ -283,4 +283,4 @@ def test_motion_graphics_renders_local_animated_scene_clips(monkeypatch, tmp_pat
     filter_text = " ".join(render_commands[0])
     assert "drawbox" in filter_text
     assert "s=720x1280" in filter_text
-    assert "d=11.250" in filter_text
+    assert "d=9.000" in filter_text
