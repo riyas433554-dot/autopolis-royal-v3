@@ -35,8 +35,8 @@ export function createVideoRenderCallbackHandler({ supabaseClient, env = process
     if (jobError) throw jobError;
 
     // The worker may finish before /api/video-render-retry saves renderer_job_id.
-    // Correlate only against the one still-submitting row for this task, and
-    // require the worker's creation timestamp to be no earlier than dispatch start.
+    // Match the exact API dispatch marker for current workers; retain the coarse
+    // worker-created timestamp check only for callbacks from older worker versions.
     if (!job) {
       const callbackTaskId = Number(req.body?.task_id);
       const callbackCreatedAt = Number(req.body?.job_created_at);
