@@ -108,7 +108,16 @@ export default async function handler(req, res) {
       if (enqueueError) throw enqueueError;
       queueType = 'durable';
     } else {
-      const dispatched = await dispatchVideoRender({ task, result: script, callbackUrl });
+      const dispatchStartedAtMs = Date.now();
+      const { data: marked, error: markerError } = await supabase.from('video_render_jobs').update({
+        updated_at: new Date(dispatchStartedAtMs).toISOString(),
+      }).eq('id', row.id).eq('status', 'submitting').is('renderer_job_id', null)
+        .select('id').maybeSingle();
+      if (markerError) throw markerError;
+      if (!marked) throw new Error('Render submission was claimed by another request');
+      const dispatched = await dispatchVideoRender({
+        task, result: script, callbackUrl, dispatchStartedAtMs,
+      });
       jobId = dispatched.job_id;
       dispatchedStatus = dispatched.status;
       const update = {
