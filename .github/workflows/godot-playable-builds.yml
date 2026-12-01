@@ -81,6 +81,8 @@ jobs:
               path = Path(name)
               content = path.read_text()
               content = content.replace('keystore/debug=""', f'keystore/debug="{Path.home()}/.android/debug.keystore"')
+              content = content.replace('keystore/debug_user=""', 'keystore/debug_user="androiddebugkey"')
+              content = content.replace('keystore/debug_password=""', 'keystore/debug_password="android"')
               path.write_text(content)
           PY
 
