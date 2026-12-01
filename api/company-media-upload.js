@@ -41,6 +41,8 @@ export default async function handler(req, res) {
       ok: true,
       bucket: BUCKET,
       path,
+      filename: media.filename,
+      upload_order: media.upload_order,
       token: data.token,
       signed_url: signedUrl,
       expires_in_seconds: 7200,
