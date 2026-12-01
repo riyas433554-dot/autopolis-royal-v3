@@ -15,6 +15,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
@@ -32,7 +34,30 @@ jobs:
         run: |
           pip install -r render-worker/requirements-dev.txt
           PYTHONPATH=render-worker pytest -q render-worker/tests
-      - name: Lint
+      - name: Lint changed files on PR/feature push
+        if: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref != 'refs/heads/main') }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = "0000000000000000000000000000000000000000" ]; then
+            git fetch --no-tags origin main
+            BASE_SHA="$(git merge-base origin/main "$GITHUB_SHA")"
+          else
+            git fetch --no-tags origin "$BASE_SHA"
+          fi
+          files="$(git diff --name-only "$BASE_SHA" "$GITHUB_SHA" -- '*.js' '*.jsx' '*.ts' '*.tsx' | grep -vE '(^|/)(dist|build|coverage|node_modules)/' || true)"
+          if [ -z "$files" ]; then
+            echo "No changed JS/TS files to lint."
+            exit 0
+          fi
+          while IFS= read -r file; do
+            [ -n "$file" ] || continue
+            npx eslint "$file"
+          done <<< "$files"
+      - name: Full lint on main
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         run: npm run lint
       - name: Production build
         run: npm run build
