@@ -17,9 +17,9 @@ This is an optional motion-recast stage alongside the existing Blender, Godot, V
 
 ## Reference upload
 
-In City Operations → Tasks, choose a company task. The task runner accepts one driving video (MP4/MOV/WebM, maximum 50 MB) and 1–5 reference images (PNG/JPEG/WebP, maximum 10 MB each). Uploads go directly through a short-lived signed URL into the private `autopolis-company-media` bucket.
+In City Operations → Tasks, choose a company task. The task runner accepts 1–10 videos (MP4/MOV/WebM, maximum 50 MB each) and up to 5 images (PNG/JPEG/WebP, maximum 10 MB each). Upload the intended driving clip first; uploads are stored sequentially and the earliest video is treated as the driving candidate. Reference videos must be <=15 seconds; the driving clip must be <=4.8 seconds for this single-window workflow. Uploads go directly through short-lived signed URLs into the private `autopolis-company-media` bucket.
 
-The bundled OpenJutsu workflow currently binds one character reference image; the agent must choose the clearest one from the task media manifest. It must call `list_company_media` and use exact returned paths—never invent paths.
+The bundled OpenJutsu workflow currently binds one reference only. The agent must call `list_company_media`, use upload timestamps/filenames to choose one driving video and one reference image/video, and use exact returned paths—never invent paths. A reference video is converted to a midpoint still before ComfyUI.
 
 ## Current worker contract
 
