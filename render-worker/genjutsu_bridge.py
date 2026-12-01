@@ -53,8 +53,8 @@ def validate_media_paths(task_id: int, company_id: int, input_paths: list[str]) 
         extension = Path(relative[1]).suffix.lower()
         if index == 0 and extension not in VIDEO_EXTENSIONS:
             raise ValueError("First Genjutsu input must be a driving video")
-        if index > 0 and extension not in IMAGE_EXTENSIONS:
-            raise ValueError("Genjutsu references must be PNG/JPEG/WebP images")
+        if index > 0 and extension not in IMAGE_EXTENSIONS and extension not in VIDEO_EXTENSIONS:
+            raise ValueError("Genjutsu references must be MP4/MOV/WebM videos or PNG/JPEG/WebP images")
         validated.append(path)
     return validated
 
@@ -79,8 +79,8 @@ def validate_media_mapping(task_id: int, company_id: int, input_paths: list[str]
         extension = Path(relative[1]).suffix.lower()
         if index == 0 and extension not in VIDEO_EXTENSIONS:
             raise ValueError("First Genjutsu input must be a driving video")
-        if index > 0 and extension not in IMAGE_EXTENSIONS:
-            raise ValueError("Genjutsu references must be PNG/JPEG/WebP images")
+        if index > 0 and extension not in IMAGE_EXTENSIONS and extension not in VIDEO_EXTENSIONS:
+            raise ValueError("Genjutsu references must be MP4/MOV/WebM videos or PNG/JPEG/WebP images")
         if not isinstance(item, dict) or item.get("path") != path:
             raise ValueError("Media path-to-URL mapping mismatch")
         url = urlparse(str(item.get("signed_url") or ""))
@@ -290,14 +290,15 @@ def download_media_inputs(job_id: str, task_id: int, company_id: int, input_path
     downloaded = []
     for index, item in enumerate(mapping):
         extension = item["extension"]
-        limit = MAX_VIDEO_BYTES if index == 0 else MAX_IMAGE_BYTES
+        is_video = extension in VIDEO_EXTENSIONS
+        limit = MAX_VIDEO_BYTES if is_video else MAX_IMAGE_BYTES
         filename = f"source-{index:02d}{extension}"
         target = os.path.join(target_dir, filename)
         with requests.get(item["signed_url"], stream=True, timeout=(20, 120), allow_redirects=False) as response:
             if response.status_code != 200:
                 raise RuntimeError(f"Private media download failed with HTTP {response.status_code}")
             content_type = response.headers.get("content-type", "").split(";")[0].lower()
-            expected_types = {"video/mp4", "video/quicktime", "video/webm"} if index == 0 else {"image/png", "image/jpeg", "image/webp"}
+            expected_types = {"video/mp4", "video/quicktime", "video/webm"} if is_video else {"image/png", "image/jpeg", "image/webp"}
             if content_type and content_type not in expected_types and content_type != "application/octet-stream":
                 raise RuntimeError("Private media object MIME does not match its extension")
             length = response.headers.get("content-length")
@@ -468,6 +469,21 @@ def compute_frame_plan(source_qc: dict) -> dict:
     }
 
 
+def extract_reference_frame(source_path: str, temp_dir: str, index: int) -> str:
+    info = ffprobe(source_path)
+    duration = float(info["duration_seconds"])
+    timestamp = max(0.0, min(duration * 0.5, max(duration - 0.05, 0.0)))
+    target = os.path.join(temp_dir, f"reference-frame-{index:02d}.jpg")
+    command = [os.getenv("FFMPEG_BINARY", "ffmpeg"), "-hide_banner", "-loglevel", "error", "-y",
+               "-ss", f"{timestamp:.3f}", "-i", source_path,
+               "-vf", "scale=1024:1024:force_original_aspect_ratio=decrease",
+               "-frames:v", "1", "-q:v", "2", target]
+    subprocess.run(command, capture_output=True, text=True, timeout=120, check=True)
+    if not os.path.isfile(target) or os.path.getsize(target) <= 0:
+        raise RuntimeError("Could not extract a reference frame from the uploaded reference clip")
+    return target
+
+
 def prepare_source_video(source_path: str, temp_dir: str, source_qc: dict) -> tuple[str, dict]:
     plan = compute_frame_plan(source_qc)
     normalized = os.path.join(temp_dir, "driving-normalized.mp4")
@@ -502,7 +518,10 @@ def execute_genjutsu(job_id: str, payload: dict) -> dict:
                                            config["supabase_url"], temp)
             source_qc = ffprobe(sources[0])
             normalized_source, frame_plan = prepare_source_video(sources[0], temp, source_qc)
-            comfy_sources = [normalized_source, *sources[1:]]
+            reference_source = sources[1]
+            if Path(reference_source).suffix.lower() in VIDEO_EXTENSIONS:
+                reference_source = extract_reference_frame(reference_source, temp, 1)
+            comfy_sources = [normalized_source, reference_source]
             uploaded = []
             for index, source in enumerate(comfy_sources):
                 uploaded.append(upload_to_comfy(config["comfy_url"], source, f"{job_id}-{index}{Path(source).suffix}", subfolder))
