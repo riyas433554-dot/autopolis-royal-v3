@@ -27,8 +27,9 @@ export default async function handler(req, res) {
     if (['completed','cancelled'].includes(String(task.status || '').toLowerCase())) {
       return res.status(409).json({ error: 'Cannot stage media on a completed or cancelled task' });
     }
+    const storageFilename = String(media.upload_order).padStart(2, '0') + '__' + media.filename;
     const path = companyMediaObjectPath({
-      companyId: media.company_id, taskId: media.task_id, uploadId: randomUUID(), filename: media.filename,
+      companyId: media.company_id, taskId: media.task_id, uploadId: randomUUID(), filename: storageFilename,
     });
     const { data, error } = await supabase.storage.from(BUCKET).createSignedUploadUrl(path, { upsert: false });
     if (error) throw error;
@@ -43,7 +44,7 @@ export default async function handler(req, res) {
       token: data.token,
       signed_url: signedUrl,
       expires_in_seconds: 7200,
-      upload_contract: 'Upload the file bytes using Supabase Storage uploadToSignedUrl(path, token, file); do not send the token in task prompts or logs.',
+      upload_contract: 'PUT the file bytes to signed_url with the token query parameter and matching Content-Type; never send the token in task prompts or logs.',
       size_limit_bytes: media.size_bytes,
       media_type: media.media_type,
     });
