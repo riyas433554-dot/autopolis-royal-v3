@@ -135,6 +135,53 @@ def enqueue_job(idempotency_key: str, payload: dict):
         return job_id, "queued"
 
 
+def cache_claimed_job(queue_message: dict):
+    message_id = int(queue_message.get("msg_id") or 0)
+    envelope = queue_message.get("message")
+    if message_id <= 0 or not isinstance(envelope, dict):
+        raise RuntimeError("Invalid durable render queue envelope")
+    job_id = str(envelope.get("job_id") or "").strip()
+    payload = envelope.get("payload")
+    created_at = int(envelope.get("job_created_at") or 0)
+    if not job_id or not isinstance(payload, dict) or created_at <= 0:
+        raise RuntimeError("Durable render queue message is missing job metadata")
+    if int(payload.get("task_id") or 0) <= 0 or not payload.get("callback_url"):
+        raise RuntimeError("Durable render queue message has an invalid render payload")
+
+    now = int(time.time())
+    idempotency_key = "pgmq:" + str(message_id)
+    with sqlite3.connect(DB_PATH) as db:
+        db.row_factory = sqlite3.Row
+        existing = db.execute(
+            "select * from jobs where job_id=? or idempotency_key=?",
+            (job_id, idempotency_key),
+        ).fetchone()
+        if existing:
+            if existing["status"] == "done":
+                return job_id, "done"
+            if existing["status"] == "failed_callback_accepted":
+                return job_id, "failed_callback_accepted"
+            db.execute(
+                "update jobs set idempotency_key=?,payload=?,status='queued',result=null,error=null,updated_at=? where job_id=?",
+                (idempotency_key, json.dumps(payload), now, job_id),
+            )
+            return job_id, "queued"
+        db.execute(
+            "insert into jobs(job_id,idempotency_key,task_id,payload,status,created_at,updated_at) values(?,?,?,?,?,?,?)",
+            (job_id, idempotency_key, int(payload["task_id"]), json.dumps(payload), "queued", created_at, now),
+        )
+    return job_id, "queued"
+
+
+def _queue_heartbeat_loop(queue_client: DurableQueueClient, message_id: int, stop_event: threading.Event):
+    while not stop_event.wait(60):
+        try:
+            if not queue_client.heartbeat(message_id):
+                logger.warning("Durable render queue lease was not extended message_id=%s", message_id)
+        except Exception:
+            logger.exception("Durable render queue heartbeat failed message_id=%s", message_id)
+
+
 def _studio_request(method: str, path: str, **kwargs):
     response = requests.request(method, AI_STUDIO_URL + path, timeout=60, **kwargs)
     if not response.ok:
