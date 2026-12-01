@@ -1,3 +1,4 @@
+import { normalizeSupabaseStorageUrl } from './storage-url.js';
 import { validateCompanyMediaObjectPath, validateCompanyMediaUpload } from './company-media-core.js';
 const ACTIONS = {
   godot_validate: 'godot',
@@ -159,17 +160,11 @@ export async function resolveCompanyMediaInputs({ task, profile, inputPaths = []
     const { data, error } = await storage.createSignedUrl(path, SIGNED_MEDIA_URL_TTL_SECONDS);
     if (error || !data?.signedUrl) throw new Error('Could not create private media download URL');
     let signedUrl;
-    try {
-      signedUrl = new URL(data.signedUrl, storageOrigin);
-      if (signedUrl.protocol !== 'https:' || signedUrl.origin !== storageOrigin) {
-        throw new Error('Unexpected signed media URL origin');
-      }
-    } catch {
-      throw new Error('Supabase returned an invalid private media URL');
-    }
+    try { signedUrl = normalizeSupabaseStorageUrl(data.signedUrl, baseUrl); }
+    catch { throw new Error('Supabase returned an invalid private media URL'); }
     mediaInputs.push({
       path,
-      signed_url: signedUrl.toString(),
+      signed_url: signedUrl,
       expires_in_seconds: SIGNED_MEDIA_URL_TTL_SECONDS,
     });
   }
