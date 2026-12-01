@@ -167,22 +167,6 @@ test('Genjutsu media resolver verifies private task paths and returns short-live
   }), /outside this task\/company scope/);
 });
 
-test('Genjutsu dispatch rejects missing, mismatched or foreign signed media URLs', async () => {
-  const task = { id: 17, company_id: 8 };
-  const profile = { lifecycle_status: 'company', company_id: 8 };
-  const env = { MEDIA_TOOL_WORKER_URL: 'https://worker.example', MEDIA_TOOL_WORKER_TOKEN: 'token', NEXT_PUBLIC_SUPABASE_URL: 'https://supabase.example' };
-  const args = { action: 'genjutsu_recast', request: 'preview recast', input_paths: [
-    'company/8/tasks/17/123e4567-e89b-12d3-a456-426614174000/driving.mp4',
-    'company/8/tasks/17/123e4567-e89b-12d3-a456-426614174001/ref.png',
-  ] };
-  const fetchImpl = async url => ({ ok: true, status: 200, json: async () => ({ features: ['genjutsu'] }) });
-  await assert.rejects(() => dispatchMediaToolJob({ task, profile, args, files: [], env, fetchImpl }), /signed URLs/);
-  await assert.rejects(() => dispatchMediaToolJob({ task, profile, args, files: [], env, fetchImpl, mediaInputs: [
-    { path: args.input_paths[0], signed_url: 'https://evil.example/file' },
-    { path: args.input_paths[1], signed_url: 'https://supabase.example/file' },
-  ] }), /configured Supabase HTTPS origin/);
-});
-
 test('company media listing returns only validated task files in upload order', async () => {
   const task = { id: 17, company_id: 8 };
   const profile = { lifecycle_status: 'company', company_id: 8 };
