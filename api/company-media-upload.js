@@ -1,3 +1,4 @@
+import { normalizeSupabaseStorageUrl } from './storage-url.js';
 import { randomUUID } from 'node:crypto';
 import supabase from './db-client.js';
 import { authorizeOwnerRequest } from './owner-auth.js';
@@ -33,18 +34,14 @@ export default async function handler(req, res) {
     if (error) throw error;
     const storageBase = String(process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL || '').trim();
     let signedUrl;
-    try {
-      signedUrl = new URL(data.signedUrl, storageBase);
-      if (signedUrl.protocol !== 'https:' || signedUrl.origin !== new URL(storageBase).origin) throw new Error('bad origin');
-    } catch {
-      return res.status(500).json({ error: 'Storage returned an invalid signed upload URL' });
-    }
+    try { signedUrl = normalizeSupabaseStorageUrl(data.signedUrl, storageBase); }
+    catch { return res.status(500).json({ error: 'Storage returned an invalid signed upload URL' }); }
     return res.status(201).json({
       ok: true,
       bucket: BUCKET,
       path,
       token: data.token,
-      signed_url: signedUrl.toString(),
+      signed_url: signedUrl,
       expires_in_seconds: 7200,
       upload_contract: 'Upload the file bytes using Supabase Storage uploadToSignedUrl(path, token, file); do not send the token in task prompts or logs.',
       size_limit_bytes: media.size_bytes,
