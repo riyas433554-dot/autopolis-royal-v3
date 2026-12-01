@@ -6,7 +6,7 @@ const base={task_id:7,company_id:12,job_id:'job-123',size_bytes:1024,sha256:'a'.
 
 test('validates bounded MP4 output receipt metadata',()=>{
   assert.equal(validateCompanyMediaOutput(base).size_bytes,1024);
-  assert.throws(()=>validateCompanyMediaOutput({...base,size_bytes:50*1024*1024+1}),/50 MB/);
+  assert.throws(()=>validateCompanyMediaOutput({...base,size_bytes:100*1024*1024+1}),/100 MB/);
   assert.throws(()=>validateCompanyMediaOutput({...base,sha256:'bad'}),/64-character/);
   assert.throws(()=>validateCompanyMediaOutput({...base,job_id:'../other'}),/job_id/);
 });
