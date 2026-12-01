@@ -145,7 +145,7 @@ test('Genjutsu media resolver verifies private task paths and returns short-live
   const storageClient = { storage: { from: bucket => ({
     list: async (folder, options) => {
       calls.push({ bucket, folder, options });
-      return { data: [{ name: options.search, id: 'object-id' }], error: null };
+      return { data: [{ name: options.search, id: 'object-id', metadata: { size: 1000, mimetype: options.search.endsWith('.mp4') ? 'video/mp4' : 'image/png' } }], error: null };
     },
     createSignedUrl: async path => ({ data: { signedUrl: 'https://supabase.example/storage/v1/object/sign/' + path + '?token=signed' }, error: null }),
   }) } };
