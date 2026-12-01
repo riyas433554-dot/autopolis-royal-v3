@@ -220,3 +220,25 @@ test('Genjutsu success accepts a matching verified artifact receipt', async () =
   assert.equal(result.status, 'succeeded');
   assert.equal(result.receipt.production_ready, true);
 });
+
+test('Genjutsu dispatch enforces worker-advertised single-reference workflow limit', async () => {
+  const task = { id: 17, company_id: 8 };
+  const profile = { lifecycle_status: 'company', company_id: 8 };
+  const env = { MEDIA_TOOL_WORKER_URL: 'https://worker.example', MEDIA_TOOL_WORKER_TOKEN: 'token' };
+  let jobSubmitted = false;
+  const fetchImpl = async (url) => {
+    if (url.endsWith('/v1/capabilities')) return { ok: true, status: 200, json: async () => ({
+      features: ['genjutsu'], media_contract: { max_reference_inputs: 1 },
+    }) };
+    jobSubmitted = true;
+    return { ok: true, status: 202, json: async () => ({ job_id: 'unexpected', status: 'queued' }) };
+  };
+  const args = { action: 'genjutsu_recast', request: 'recast', input_paths: [
+    'company/8/tasks/17/123e4567-e89b-12d3-a456-426614174000/driving.mp4',
+    'company/8/tasks/17/123e4567-e89b-12d3-a456-426614174001/ref-a.mp4',
+    'company/8/tasks/17/123e4567-e89b-12d3-a456-426614174002/ref-b.mp4',
+  ] };
+  await assert.rejects(() => dispatchMediaToolJob({ task, profile, args, files: [], env, fetchImpl }),
+    /supports only 1 reference input/);
+  assert.equal(jobSubmitted, false);
+});
