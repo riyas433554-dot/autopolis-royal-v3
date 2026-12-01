@@ -6,6 +6,7 @@ import {
   getMediaToolJobStatus,
   sanitizeMediaArtifactBundle,
   resolveCompanyMediaInputs,
+  listCompanyMediaFiles,
   validateMediaToolRequest,
 } from '../api/media-tooling.js';
 
@@ -175,4 +176,25 @@ test('Genjutsu dispatch rejects missing, mismatched or foreign signed media URLs
     { path: args.input_paths[0], signed_url: 'https://evil.example/file' },
     { path: args.input_paths[1], signed_url: 'https://supabase.example/file' },
   ] }), /configured Supabase HTTPS origin/);
+});
+
+test('company media listing returns only validated task-scoped files', async () => {
+  const task = { id: 17, company_id: 8 };
+  const profile = { lifecycle_status: 'company', company_id: 8 };
+  const storageClient = { storage: { from: bucket => ({
+    list: async folder => {
+      if (folder === 'company/8/tasks/17') return { data: [
+        { name: '123e4567-e89b-12d3-a456-426614174000', id: null },
+        { name: 'not-a-uuid', id: null },
+      ], error: null };
+      return { data: [
+        { name: 'source.mp4', id: 'object-1', metadata: { size: 1234, mimetype: 'video/mp4' } },
+        { name: '.env', id: 'object-2', metadata: { size: 1, mimetype: 'text/plain' } },
+      ], error: null };
+    },
+  }) } };
+  const result = await listCompanyMediaFiles({ task, profile, storageClient });
+  assert.equal(result.length, 1);
+  assert.equal(result[0].filename, 'source.mp4');
+  assert.equal(result[0].size_bytes, 1234);
 });
