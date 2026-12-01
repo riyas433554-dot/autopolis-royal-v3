@@ -1,0 +1,12 @@
+{
+  "video": { "node_id": "10", "input": "file" },
+  "reference_images": [
+    { "node_id": "12", "input": "image" }
+  ],
+  "prompt": { "node_id": "5", "input": "text" },
+  "seed": { "node_id": "40", "input": "seed" },
+  "width": { "node_id": "30", "input": "width" },
+  "height": { "node_id": "30", "input": "height" },
+  "frames": { "node_id": "30", "input": "length" },
+  "output_node_ids": ["44"]
+}
