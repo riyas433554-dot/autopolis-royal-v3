@@ -1213,7 +1213,7 @@ def render_and_callback(job_id: str):
     if not callback_token:
         raise RuntimeError("VIDEO_RENDERER_CALLBACK_TOKEN is required on the worker")
     callback_body = {
-        "job_id": job_id, "task_id": int(payload["task_id"]),
+        "job_id": job_id, "task_id": int(payload["task_id"]), "job_created_at": int(job.get("created_at") or 0),
         "provider": "private_test" if payload.get("private_test") is True else "external",
         "private_test": payload.get("private_test") is True,
         "video_url": media_url, "qc_passed": True, "qc_report": qc,
@@ -1240,7 +1240,7 @@ def retry_callback_for_job(job_id: str) -> dict:
     if not callback_token:
         raise RuntimeError("VIDEO_RENDERER_CALLBACK_TOKEN is required on the worker")
     callback_body = {
-        "job_id": job_id, "task_id": int(payload["task_id"]),
+        "job_id": job_id, "task_id": int(payload["task_id"]), "job_created_at": int(job.get("created_at") or 0),
         "provider": "private_test" if payload.get("private_test") is True else "external",
         "private_test": payload.get("private_test") is True,
         "video_url": video_url, "qc_passed": True, "qc_report": qc_report or {},
@@ -1291,6 +1291,7 @@ def process_next_job():
             callback_body = {
                 "job_id": job_id,
                 "task_id": task_id,
+                "job_created_at": int(failed_job.get("created_at") or 0),
                 "provider": "private_test" if payload.get("private_test") is True else "external",
                 "private_test": payload.get("private_test") is True,
                 "qc_passed": False,
