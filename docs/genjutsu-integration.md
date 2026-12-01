@@ -33,3 +33,17 @@ This PR adds the Autopolis action allowlist, company-agent tool schema, request 
 - [StoicEnso/open-genjutsu](https://github.com/StoicEnso/open-genjutsu): ComfyUI local-first app; documented preview is small/short and production human recasting/long clips remain unverified.
 
 Keep upstream code and model weights separate; review their licenses and each model's commercial terms before deployment.
+
+
+## Strict media input contract
+
+The company tool accepts 1 driving clip followed by 1–5 character-reference images:
+- Driving clip: MP4, MOV, or WebM
+- Reference images: PNG, JPEG, or WebP
+- Source clip should be a short preview (the local-first upstream currently processes up to 49 frames / about 2 seconds in its bounded preview path).
+
+The input paths must refer to real files in a task-scoped media workspace. Current company task artifact storage is text-only and the tool does not upload binary media. Therefore, a deployment must add a private media-staging channel and resolve each path under a task/company-owned workspace before it advertises the `genjutsu` feature. Never let the worker read arbitrary host paths.
+
+## Current integration state
+
+The PR has Autopolis-side validation, capability-gated dispatch, tests, and the worker contract. The existing `render-worker/main.py` is a separate video-render API and does not yet implement the `MEDIA_TOOL_WORKER_URL` capability/job contract. Do not point `MEDIA_TOOL_WORKER_URL` at the render worker until that adapter exists. The Genjutsu action will fail closed when the capability is absent.
