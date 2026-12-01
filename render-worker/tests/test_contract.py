@@ -325,3 +325,14 @@ def test_voice_studio_sends_bearer_header_when_key_is_empty(monkeypatch, tmp_pat
     assert calls[0][0] == "http://voice-studio.test/v1/audio/speech"
     assert calls[0][1]["headers"]["authorization"] == "Bearer "
     assert os.path.isfile(target)
+
+
+def test_script_caption_fallback_covers_full_narration_duration():
+    script = "Welcome to Autopolis.\\nGame worlds come alive.\\nRender every frame."
+    srt = main._script_to_srt(script, 6.0)
+
+    assert "Welcome to Autopolis." in srt
+    assert "Game worlds come alive." in srt
+    assert "Render every frame." in srt
+    assert "00:00:00,000 -->" in srt
+    assert "00:00:06,000" in srt
