@@ -8,11 +8,20 @@ on:
       - "api/video-renderer.js"
       - "api/video-render-callback.js"
       - "api/video-render-callback-core.js"
+      - "api/video-render-queue.js"
+      - "api/video-render-queue-core.js"
+      - "api/owner-auth.js"
+      - "server.js"
       - "api/video-render-publish.js"
       - "api/video-render-publish-core.js"
       - "api/video-render-retry.js"
       - "api/video-render-storage.js"
       - "tests/video-render-callback-e2e.test.js"
+      - "tests/video-render-queue-core.test.js"
+      - "Dockerfile"
+      - "render-worker/Dockerfile"
+      - "supabase/migrations/*pgmq*"
+      - "supabase/tests/pgmq_render_queue_*.sql"
       - "tests/video-render-publish-e2e.test.js"
       - "tests/video-renderer.test.js"
       - "scripts/run-private-render-e2e.js"
@@ -52,9 +61,10 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
-      - run: node --check api/agent-run.js && node --check api/video-renderer.js && node --check api/video-render-callback.js && node --check api/video-render-publish.js && node --check api/video-render-publish-core.js && node --check api/video-render-retry.js && node --check api/video-render-storage.js && node --check api/tasks.js
-      - run: npx eslint api/agent-run.js api/video-renderer.js api/video-render-callback.js api/video-render-publish.js api/video-render-publish-core.js api/video-render-retry.js api/video-render-storage.js api/tasks.js
-      - run: node --test tests/video-renderer.test.js tests/video-render-storage.test.js tests/video-render-callback-e2e.test.js tests/video-render-publish-e2e.test.js
+      - run: npm test
+      - run: node --check api/agent-run.js && node --check api/video-renderer.js && node --check api/video-render-queue.js && node --check api/video-render-queue-core.js && node --check api/video-render-callback.js && node --check api/video-render-publish.js && node --check api/video-render-publish-core.js && node --check api/video-render-retry.js && node --check api/video-render-storage.js && node --check api/tasks.js
+      - run: npx eslint api/agent-run.js api/video-renderer.js api/video-render-queue.js api/video-render-queue-core.js api/owner-auth.js server.js api/video-render-callback.js api/video-render-publish.js api/video-render-publish-core.js api/video-render-retry.js api/video-render-storage.js api/tasks.js
+      - run: node --test tests/video-renderer.test.js tests/video-render-storage.test.js tests/video-render-queue-core.test.js tests/video-render-callback-e2e.test.js tests/video-render-publish-e2e.test.js
       - run: node scripts/run-private-render-e2e.js
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - uses: actions/setup-python@v5
@@ -64,3 +74,30 @@ jobs:
       - run: pytest -q render-worker/tests
         env:
           PYTHONPATH: render-worker
+      - run: docker build -t autopolis-video-worker-ci -f Dockerfile .
+      - run: docker build -t autopolis-video-worker-alt-ci -f render-worker/Dockerfile render-worker
+
+  pgmq-migration-integration:
+    runs-on: ubuntu-latest
+    services:
+      pgmq:
+        image: ghcr.io/pgmq/pg17-pgmq:v1.5.1
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply migration and exercise queue functions in isolated PostgreSQL
+        run: |
+          container_id="$(docker ps -q --filter 'ancestor=ghcr.io/pgmq/pg17-pgmq:v1.5.1' | head -n 1)"
+          test -n "$container_id"
+          cat supabase/tests/pgmq_render_queue_setup.sql supabase/migrations/20261201170500_durable_video_render_pgmq_queue.sql supabase/tests/pgmq_render_queue_integration.sql \
+            | docker exec -i "$container_id" psql -U postgres -d postgres -v ON_ERROR_STOP=1
