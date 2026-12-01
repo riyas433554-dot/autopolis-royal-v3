@@ -5,6 +5,10 @@ WORKDIR /app
 COPY render-worker/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY render-worker/genjutsu_bridge.py .
-RUN mkdir -p /data /data/workflows
+RUN mkdir -p /data /data/workflows /app/workflows
+COPY render-worker/workflows/openjutsu-wan22-animate-14b.json /app/workflows/openjutsu-wan22-animate-14b.json
+COPY render-worker/workflows/openjutsu-bindings.json /app/workflows/openjutsu-bindings.json
+COPY render-worker/workflows/LICENSE render-worker/workflows/openjutsu-NOTICE.txt /app/workflows/
+ENV GENJUTSU_WORKFLOW_PATH=/app/workflows/openjutsu-wan22-animate-14b.json GENJUTSU_BINDINGS_PATH=/app/workflows/openjutsu-bindings.json
 EXPOSE 8080
 CMD ["uvicorn", "genjutsu_bridge:app", "--host", "0.0.0.0", "--port", "8080", "--workers", "1"]
