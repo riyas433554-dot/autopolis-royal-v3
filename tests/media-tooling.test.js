@@ -198,3 +198,30 @@ test('company media listing returns only validated task-scoped files', async () 
   assert.equal(result[0].filename, 'source.mp4');
   assert.equal(result[0].size_bytes, 1234);
 });
+
+test('Genjutsu success is rejected without a verified matching private artifact receipt', async () => {
+  const task = { id: 17, company_id: 8 };
+  const profile = { lifecycle_status: 'company', company_id: 8 };
+  const env = { MEDIA_TOOL_WORKER_URL: 'https://worker.example', MEDIA_TOOL_WORKER_TOKEN: 'token' };
+  const fetchImpl = async () => ({ ok: true, status: 200, json: async () => ({
+    task_id: 17, company_id: 8, action: 'genjutsu_recast', status: 'succeeded',
+    result: {}, artifacts: [], receipt: { verified: true, sha256: 'a'.repeat(64), size_bytes: 500 },
+  }) });
+  await assert.rejects(() => getMediaToolJobStatus({ task, profile, jobId: 'job_17', env, fetchImpl }),
+    /without a verified private output artifact receipt/);
+});
+
+test('Genjutsu success accepts a matching verified artifact receipt', async () => {
+  const task = { id: 17, company_id: 8 };
+  const profile = { lifecycle_status: 'company', company_id: 8 };
+  const hash = 'b'.repeat(64);
+  const env = { MEDIA_TOOL_WORKER_URL: 'https://worker.example', MEDIA_TOOL_WORKER_TOKEN: 'token' };
+  const fetchImpl = async () => ({ ok: true, status: 200, json: async () => ({
+    task_id: 17, company_id: 8, action: 'genjutsu_recast', status: 'succeeded',
+    result: {}, artifacts: [{ path: 'private/output.mp4', url: 'https://storage.example/signed', sha256: hash, size_bytes: 2048 }],
+    receipt: { verified: true, sha256: hash, size_bytes: 2048, production_ready: true },
+  }) });
+  const result = await getMediaToolJobStatus({ task, profile, jobId: 'job_18', env, fetchImpl });
+  assert.equal(result.status, 'succeeded');
+  assert.equal(result.receipt.production_ready, true);
+});
