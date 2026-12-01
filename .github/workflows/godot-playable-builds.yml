@@ -40,7 +40,7 @@ jobs:
       - name: Export Game Studio A
         run: |
           mkdir -p games/game-studio-a/build
-          godot --headless --path games/game-studio-a --export-release "Linux" games/game-studio-a/build/game-studio-a.x86_64
+          godot --headless --path games/game-studio-a --export-release "Linux" build/game-studio-a.x86_64
 
       - name: Import Game Studio B
         run: godot --headless --editor --path games/game-studio-b --quit
@@ -51,7 +51,7 @@ jobs:
       - name: Export Game Studio B
         run: |
           mkdir -p games/game-studio-b/build
-          godot --headless --path games/game-studio-b --export-release "Linux" games/game-studio-b/build/game-studio-b.x86_64
+          godot --headless --path games/game-studio-b --export-release "Linux" build/game-studio-b.x86_64
 
       - name: Upload playable builds and source
         uses: actions/upload-artifact@v4
