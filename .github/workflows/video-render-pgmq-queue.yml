@@ -1,15 +1,34 @@
 name: Video Render PGMQ Queue Tests
 
 on:
+  pull_request:
+    paths:
+      - ".github/workflows/video-render-pgmq-queue.yml"
+      - ".github/workflows/video-render-worker-tests.yml"
+      - "api/video-render-queue.js"
+      - "api/video-render-queue-core.js"
+      - "api/video-render-retry.js"
+      - "api/owner-auth.js"
+      - "server.js"
+      - "tests/video-render-queue-core.test.js"
+      - "render-worker/**"
+      - "Dockerfile"
+      - "supabase/migrations/*pgmq*"
   push:
     branches:
-      - feat/video-render-durable-pgmq-queue
-  pull_request:
-    branches:
-      - fix/video-render-callback-race-durability
-
-permissions:
-  contents: read
+      - main
+      - "feat/**"
+    paths:
+      - ".github/workflows/video-render-pgmq-queue.yml"
+      - "api/video-render-queue.js"
+      - "api/video-render-queue-core.js"
+      - "api/video-render-retry.js"
+      - "api/owner-auth.js"
+      - "server.js"
+      - "tests/video-render-queue-core.test.js"
+      - "render-worker/**"
+      - "Dockerfile"
+      - "supabase/migrations/*pgmq*"
 
 jobs:
   node-queue-tests:
