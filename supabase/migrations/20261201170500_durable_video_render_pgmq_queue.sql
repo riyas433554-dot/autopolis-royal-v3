@@ -4,6 +4,13 @@ CREATE EXTENSION IF NOT EXISTS pgmq WITH SCHEMA pgmq;
 
 SELECT pgmq.create('autopolis_video_render');
 
+-- The PGMQ schema is not exposed through the Data API. Only the backend
+-- service_role receives direct privileges needed by the invoker RPC wrappers.
+GRANT USAGE ON SCHEMA pgmq TO service_role;
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA pgmq TO service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA pgmq TO service_role;
+GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA pgmq TO service_role;
+
 CREATE OR REPLACE FUNCTION public.autopolis_enqueue_video_render(
   p_task_id bigint,
   p_job_id uuid,
@@ -12,7 +19,6 @@ CREATE OR REPLACE FUNCTION public.autopolis_enqueue_video_render(
 )
 RETURNS bigint
 LANGUAGE plpgsql
-SECURITY DEFINER
 SET search_path = pg_catalog, pgmq
 AS $$
 DECLARE
@@ -72,7 +78,6 @@ RETURNS TABLE(
   message jsonb
 )
 LANGUAGE sql
-SECURITY DEFINER
 SET search_path = pg_catalog, pgmq
 AS $$
   SELECT q.msg_id, q.read_ct, q.enqueued_at, q.vt, q.message
@@ -89,7 +94,6 @@ CREATE OR REPLACE FUNCTION public.autopolis_heartbeat_video_render(
 )
 RETURNS boolean
 LANGUAGE plpgsql
-SECURITY DEFINER
 SET search_path = pg_catalog, pgmq
 AS $$
 DECLARE
@@ -111,7 +115,6 @@ $$;
 CREATE OR REPLACE FUNCTION public.autopolis_ack_video_render(p_message_id bigint)
 RETURNS boolean
 LANGUAGE sql
-SECURITY DEFINER
 SET search_path = pg_catalog, pgmq
 AS $$
   SELECT pgmq.delete('autopolis_video_render', p_message_id);
