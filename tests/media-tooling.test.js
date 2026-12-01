@@ -16,6 +16,8 @@ test('toolchain status clearly reports missing worker configuration', async () =
 
 test('media action and project paths are allowlisted and traversal-safe', () => {
   assert.equal(validateMediaToolRequest({ action: 'godot_test', request: 'run project tests' }).feature, 'godot');
+  assert.equal(validateMediaToolRequest({ action: 'genjutsu_recast', request: 'recast subject', input_paths: ['media/drive.mp4', 'media/character.png'] }).feature, 'genjutsu');
+  assert.throws(() => validateMediaToolRequest({ action: 'genjutsu_recast', request: 'recast subject', input_paths: ['media/drive.mp4'] }), /driving video and at least one character reference/);
   assert.throws(() => validateMediaToolRequest({ action: 'shell', request: 'rm -rf /' }), /Unsupported/);
   assert.throws(() => validateMediaToolRequest({ action: 'blender_render', request: 'render', project_path: '../secret' }), /safe relative/);
   assert.throws(() => validateMediaToolRequest({ action: 'ffmpeg_transcode', request: 'encode', input_paths: ['/etc/passwd'] }), /safe relative/);
@@ -90,4 +92,33 @@ test('private source bundle is bounded and rejects secret paths', () => {
   assert.throws(() => sanitizeMediaArtifactBundle([{ path: 'keys/signing.pem', content: 'secret' }]), /reserved file/);
   assert.throws(() => sanitizeMediaArtifactBundle([{ path: 'large.txt', content: 'x'.repeat(100001) }]), /100 KB/);
   assert.throws(() => sanitizeMediaArtifactBundle(Array.from({ length: 101 }, (_, i) => ({ path: 'a' + i + '.txt', content: '' }))), /100 files/);
+});
+
+
+test('Genjutsu recast dispatch requires an advertised feature and sends staged media paths', async () => {
+  const task = { id: 17, company_id: 8 };
+  const profile = { lifecycle_status: 'company', company_id: 8 };
+  const env = { MEDIA_TOOL_WORKER_URL: 'https://worker.example', MEDIA_TOOL_WORKER_TOKEN: 'token' };
+  let body;
+  const fetchImpl = async (url, options) => {
+    if (url.endsWith('/v1/capabilities')) {
+      return { ok: true, status: 200, json: async () => ({ features: ['genjutsu'] }) };
+    }
+    body = JSON.parse(options.body);
+    return { ok: true, status: 202, json: async () => ({ job_id: 'genjutsu-job-1', status: 'queued' }) };
+  };
+  const result = await dispatchMediaToolJob({
+    task, profile, env, fetchImpl,
+    files: [{ path: 'project/shot-notes.md', content: 'short recast test' }],
+    args: {
+      action: 'genjutsu_recast',
+      request: 'Recast the performer, preserve source motion and original audio. Create a short preview only.',
+      project_path: 'project',
+      input_paths: ['media/driving.mp4', 'media/character-reference.png'],
+    },
+  });
+  assert.equal(result.feature, 'genjutsu');
+  assert.equal(result.status, 'queued');
+  assert.equal(body.action, 'genjutsu_recast');
+  assert.deepEqual(body.input_paths, ['media/driving.mp4', 'media/character-reference.png']);
 });
