@@ -346,6 +346,48 @@ def cleanup_comfy_job_files(config: dict, subfolder: str, output_item: dict | No
             pass
 
 
+def compute_frame_plan(source_qc: dict) -> dict:
+    duration = float(source_qc.get("duration_seconds") or 0)
+    width, height = int(source_qc.get("width") or 0), int(source_qc.get("height") or 0)
+    max_seconds = float(os.getenv("GENJUTSU_MAX_SOURCE_SECONDS", "4.8"))
+    if duration < 1.0:
+        raise RuntimeError("Driving clip must be at least 1 second")
+    if duration > max_seconds:
+        raise RuntimeError(f"Driving clip exceeds the {max_seconds:g}-second single-window recast limit")
+    if width <= 0 or height <= 0:
+        raise RuntimeError("Driving clip has invalid source dimensions")
+    raw_frames = max(1, int(round(duration * 16)))
+    frames = max(17, min(77, int((raw_frames - 1) / 4 + 0.5) * 4 + 1))
+    portrait = height > width
+    return {
+        "frames": frames,
+        "input_width": 480 if portrait else 832,
+        "input_height": 832 if portrait else 480,
+        "output_width": 1080 if portrait else 1920,
+        "output_height": 1920 if portrait else 1080,
+        "fps": 16,
+    }
+
+
+def prepare_source_video(source_path: str, temp_dir: str, source_qc: dict) -> tuple[str, dict]:
+    plan = compute_frame_plan(source_qc)
+    normalized = os.path.join(temp_dir, "driving-normalized.mp4")
+    vf = (
+        f"fps={plan['fps']},"
+        f"scale={plan['input_width']}:{plan['input_height']}:force_original_aspect_ratio=decrease,"
+        f"pad={plan['input_width']}:{plan['input_height']}:(ow-iw)/2:(oh-ih)/2:color=black,"
+        f"setsar=1,tpad=stop_mode=clone:stop_duration=1,trim=end_frame={plan['frames']},setpts=PTS-STARTPTS"
+    )
+    command = [os.getenv("FFMPEG_BINARY", "ffmpeg"), "-hide_banner", "-loglevel", "error", "-y",
+               "-i", source_path, "-vf", vf, "-an", "-frames:v", str(plan["frames"]),
+               "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p",
+               "-movflags", "+faststart", normalized]
+    subprocess.run(command, capture_output=True, text=True, timeout=300, check=True)
+    if not os.path.isfile(normalized) or os.path.getsize(normalized) <= 0:
+        raise RuntimeError("FFmpeg source normalization did not produce a valid driving clip")
+    return normalized, plan
+
+
 def execute_genjutsu(job_id: str, payload: dict) -> dict:
     config = worker_config()
     if not config["configured"]:
@@ -359,13 +401,16 @@ def execute_genjutsu(job_id: str, payload: dict) -> dict:
             sources = download_media_inputs(job_id, task_id, company_id, payload["input_paths"], inputs,
                                            config["supabase_url"], temp)
             source_qc = ffprobe(sources[0])
-            max_source_seconds = float(os.getenv("GENJUTSU_MAX_SOURCE_SECONDS", "15"))
-            if source_qc["duration_seconds"] > max_source_seconds:
-                raise RuntimeError(f"Driving clip exceeds the {max_source_seconds:g}-second Genjutsu source limit")
+            normalized_source, frame_plan = prepare_source_video(sources[0], temp, source_qc)
+            comfy_sources = [normalized_source, *sources[1:]]
             uploaded = []
-            for index, source in enumerate(sources):
+            for index, source in enumerate(comfy_sources):
                 uploaded.append(upload_to_comfy(config["comfy_url"], source, f"{job_id}-{index}{Path(source).suffix}", subfolder))
-            graph = bind_workflow(config["workflow"], config["bindings"], uploaded, payload["request"], int(uuid.uuid4().int % (2**31)))
+            graph = bind_workflow(
+                config["workflow"], config["bindings"], uploaded, payload["request"],
+                int(uuid.uuid4().int % (2**31)), width=frame_plan["output_width"],
+                height=frame_plan["output_height"], frames=frame_plan["frames"],
+            )
             prompt_response = requests.post(config["comfy_url"] + "/prompt",
                 json={"prompt": graph, "client_id": job_id}, timeout=60)
             if not prompt_response.ok:
@@ -449,7 +494,7 @@ def execute_genjutsu(job_id: str, payload: dict) -> dict:
                 "workflow_sha256": hashlib.sha256(Path(config["workflow_path"]).read_bytes()).hexdigest(),
                 "comfy_prompt_id": prompt_id, "tool_version": "autopolis-genjutsu-bridge/0.1",
                 "audio_policy": "original source audio restored when present",
-                "source_duration_seconds": source_qc["duration_seconds"],
+                "source_duration_seconds": source_qc["duration_seconds"],\n                "render_frame_plan": frame_plan,
                 "coverage_ratio": round(coverage, 3),
                 "production_ready": coverage >= min_coverage and min_edge >= 1080 and max(qc["width"], qc["height"]) >= 1440,
                 "preview_only": preview_mode,
