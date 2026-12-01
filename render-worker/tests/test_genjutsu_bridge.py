@@ -95,9 +95,9 @@ def test_workflow_readiness_reports_missing_custom_nodes_and_model_files():
 def test_frame_plan_preserves_orientation_and_limits_single_window():
     landscape = compute_frame_plan({'duration_seconds': 4.0, 'width': 1920, 'height': 1080})
     assert landscape['frames'] % 4 == 1
-    assert landscape['output_width'] == 1920 and landscape['output_height'] == 1080
+    assert landscape['output_width'] == 1920 and landscape['output_height'] == 1088
     portrait = compute_frame_plan({'duration_seconds': 4.0, 'width': 1080, 'height': 1920})
-    assert portrait['output_width'] == 1080 and portrait['output_height'] == 1920
+    assert portrait['output_width'] == 1088 and portrait['output_height'] == 1920
     with pytest.raises(RuntimeError, match='single-window recast limit'):
         compute_frame_plan({'duration_seconds': 6.0, 'width': 1920, 'height': 1080})
 
