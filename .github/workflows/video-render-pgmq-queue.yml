@@ -1,0 +1,24 @@
+name: Video Render PGMQ Queue Tests
+
+on:
+  push:
+    branches:
+      - feat/video-render-durable-pgmq-queue
+  pull_request:
+    branches:
+      - fix/video-render-callback-race-durability
+
+permissions:
+  contents: read
+
+jobs:
+  node-queue-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node --test tests/video-render-queue-core.test.js
