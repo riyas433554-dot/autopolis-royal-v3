@@ -112,22 +112,27 @@ export async function listCompanyMediaFiles({ task, profile, storageClient } = {
     for (const object of (objects || []).filter(item => item.id)) {
       const path = folderPath + '/' + object.name;
       try {
+        const uploadMatch = String(object.name).match(/^(\d{2})__(.+)$/);
+        const uploadOrder = uploadMatch ? Number(uploadMatch[1]) : null;
+        const filename = uploadMatch ? uploadMatch[2] : object.name;
         validateCompanyMediaObjectPath(path, Number(profile.company_id), Number(task.id));
-        validateCompanyMediaUpload({ task_id: task.id, company_id: profile.company_id, filename: object.name,
-          content_type: String(object.metadata?.mimetype || ''), size_bytes: Number(object.metadata?.size || 0) });
+        const media = validateCompanyMediaUpload({
+          task_id: task.id, company_id: profile.company_id, filename,
+          content_type: String(object.metadata?.mimetype || ''), size_bytes: Number(object.metadata?.size || 0),
+          ...(uploadOrder === null ? {} : { upload_order: uploadOrder }),
+        });
         files.push({
-          path,
-          filename: object.name,
-          size_bytes: Number(object.metadata?.size || 0),
-          content_type: String(object.metadata?.mimetype || ''),
-          created_at: object.created_at || null,
+          path, filename: media.filename, media_type: media.media_type,
+          size_bytes: media.size_bytes, content_type: String(object.metadata?.mimetype || ''),
+          upload_order: uploadOrder, created_at: object.created_at || null,
         });
       } catch {
         // Ignore unrelated or invalid objects; never surface them to the task agent.
       }
     }
   }
-  files.sort((a, b) => Date.parse(a.created_at || '') - Date.parse(b.created_at || ''));
+  files.sort((a, b) => (a.upload_order ?? 99) - (b.upload_order ?? 99) ||
+    Date.parse(a.created_at || '') - Date.parse(b.created_at || ''));
   return files.slice(0, 30);
 }
 
