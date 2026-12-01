@@ -293,7 +293,7 @@ def test_motion_graphics_produces_real_45_second_mp4_with_ffmpeg(monkeypatch, tm
         pytest.skip("FFmpeg/ffprobe are required for the real local render test")
     monkeypatch.setenv("MOTION_GRAPHICS_SCENE_WORDS", "100")
     script = " ".join(["Autopolis is a futuristic creative city with luminous streets, evolving game worlds, and teams turning ideas into interactive experiences."] * 3)
-    source = main._render_with_motion_graphics(script, "Autopolis real render test", "reel", "720p", str(tmp_path))
+    source = main._render_with_motion_graphics(script, "Autopolis real render test", "reel", "source", str(tmp_path))
     qc = main._probe(source, require_audio=False)
 
     assert os.path.isfile(source)
