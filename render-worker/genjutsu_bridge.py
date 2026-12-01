@@ -344,6 +344,10 @@ def upload_to_comfy(comfy_url: str, source_path: str, filename: str, subfolder: 
     return folder + "/" + name
 
 
+def should_keep_source_audio(request: str, source_has_audio: bool) -> bool:
+    return bool(source_has_audio and "[keep-source-audio]" in str(request or "").lower())
+
+
 def build_genjutsu_prompt(request: str) -> str:
     user_request = str(request or "").strip()
     for marker in ("[PREVIEW-ONLY]", "[KEEP-SOURCE-AUDIO]"):
@@ -589,8 +593,7 @@ def execute_genjutsu(job_id: str, payload: dict) -> dict:
             if generated_qc["width"] < frame_plan["output_width"] or generated_qc["height"] < frame_plan["output_height"]:
                 raise RuntimeError(f"QC failed: model generated only {generated_qc['width']}x{generated_qc['height']}; native 1080p generation is required, no fake upscaling is allowed")
             final = os.path.join(temp, "final.mp4")
-            keep_source_audio = "[keep-source-audio]" in str(payload.get("request", "")).lower()
-            source_audio = source_qc["has_audio"] and keep_source_audio
+            source_audio = should_keep_source_audio(payload.get("request", ""), source_qc["has_audio"] )
             crop_filter = "crop=1920:1080" if frame_plan["output_width"] > frame_plan["output_height"] else "crop=1080:1920"
             if source_audio:
                 command = [os.getenv("FFMPEG_BINARY", "ffmpeg"), "-hide_banner", "-loglevel", "error", "-y",
