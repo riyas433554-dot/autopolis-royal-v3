@@ -1,0 +1,42 @@
+name: Video Render Callback Race Fix
+
+on:
+  push:
+    branches:
+      - fix/video-render-callback-race-durability
+  pull_request:
+    branches:
+      - feat/autopolis-studio-implementation-order
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install Node dependencies
+        run: npm ci
+      - name: Run Node test suite
+        run: npm test
+      - name: Run hermetic private callback E2E
+        run: node scripts/run-private-render-e2e.js
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install worker test dependencies
+        run: pip install -r render-worker/requirements-dev.txt
+      - name: Run render worker tests
+        run: PYTHONPATH=render-worker pytest -q render-worker/tests
+      - name: Lint changed JavaScript
+        run: npx eslint api/video-render-callback-core.js api/video-render-retry.js tests/video-render-callback-e2e.test.js
+      - name: Build application
+        run: npm run build
