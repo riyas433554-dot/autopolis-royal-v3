@@ -157,20 +157,22 @@ def cache_claimed_job(queue_message: dict):
             (job_id, idempotency_key),
         ).fetchone()
         if existing:
+            if existing["job_id"] != job_id:
+                raise RuntimeError("Durable queue message ID conflicts with a cached render job")
             if existing["status"] == "done":
                 return job_id, "done"
             if existing["status"] == "failed_callback_accepted":
                 return job_id, "failed_callback_accepted"
             db.execute(
-                "update jobs set idempotency_key=?,payload=?,status='queued',result=null,error=null,updated_at=? where job_id=?",
+                "update jobs set idempotency_key=?,payload=?,status='running',result=null,error=null,updated_at=? where job_id=?",
                 (idempotency_key, json.dumps(payload), now, job_id),
             )
-            return job_id, "queued"
+            return job_id, "running"
         db.execute(
             "insert into jobs(job_id,idempotency_key,task_id,payload,status,created_at,updated_at) values(?,?,?,?,?,?,?)",
-            (job_id, idempotency_key, int(payload["task_id"]), json.dumps(payload), "queued", created_at, now),
+            (job_id, idempotency_key, int(payload["task_id"]), json.dumps(payload), "running", created_at, now),
         )
-    return job_id, "queued"
+    return job_id, "running"
 
 
 def _queue_heartbeat_loop(queue_client: DurableQueueClient, message_id: int, stop_event: threading.Event):
@@ -1329,7 +1331,15 @@ def process_next_job():
 
     if queue_message:
         queue_message_id = int(queue_message["msg_id"])
-        job_id, cache_status = cache_claimed_job(queue_message)
+        try:
+            job_id, cache_status = cache_claimed_job(queue_message)
+        except Exception:
+            logger.exception("Invalid durable render queue message_id=%s; archiving poison message", queue_message_id)
+            try:
+                queue_client.ack(queue_message_id)
+            except Exception:
+                logger.exception("Could not archive invalid durable render message_id=%s", queue_message_id)
+            return True
         if cache_status == "done":
             try:
                 retry_callback_for_job(job_id)
