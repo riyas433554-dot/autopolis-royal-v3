@@ -284,3 +284,20 @@ def test_motion_graphics_renders_local_animated_scene_clips(monkeypatch, tmp_pat
     assert "drawbox" in filter_text
     assert "s=720x1280" in filter_text
     assert "d=9.000" in filter_text
+
+
+def test_motion_graphics_produces_real_45_second_mp4_with_ffmpeg(monkeypatch, tmp_path):
+    import shutil
+
+    if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+        pytest.skip("FFmpeg/ffprobe are required for the real local render test")
+    monkeypatch.setenv("MOTION_GRAPHICS_SCENE_WORDS", "100")
+    script = " ".join(["Autopolis is a futuristic creative city with luminous streets, evolving game worlds, and teams turning ideas into interactive experiences."] * 3)
+    source = main._render_with_motion_graphics(script, "Autopolis real render test", "reel", "720p", str(tmp_path))
+    qc = main._probe(source, require_audio=False)
+
+    assert os.path.isfile(source)
+    assert qc["width"] == 720
+    assert qc["height"] == 1280
+    assert 44.5 <= qc["duration_seconds"] <= 45.5
+
