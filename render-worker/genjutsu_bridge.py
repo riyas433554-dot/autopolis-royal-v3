@@ -41,7 +41,7 @@ def safe_relative_path(value: str) -> bool:
 
 def validate_media_paths(task_id: int, company_id: int, input_paths: list[str]) -> list[str]:
     if not isinstance(input_paths, list) or not 2 <= len(input_paths) <= 6:
-        raise ValueError("Genjutsu needs one driving video and 1–5 reference images")
+        raise ValueError("Genjutsu needs one driving video and 1–5 reference clips/images")
     expected_prefix = f"company/{int(company_id)}/tasks/{int(task_id)}/"
     validated = []
     for index, path in enumerate(input_paths):
@@ -101,7 +101,7 @@ def validate_bindings(bindings: dict, workflow: dict, reference_count: int) -> d
     refs = bindings.get("reference_images")
     output_ids = bindings.get("output_node_ids")
     if not isinstance(video, dict) or not isinstance(refs, list) or len(refs) < reference_count:
-        raise ValueError("Workflow bindings must map a video and every selected reference image")
+        raise ValueError("Workflow bindings must map a video and every selected reference media input")
     if not isinstance(output_ids, list) or not output_ids:
         raise ValueError("Workflow bindings must declare output_node_ids")
     required = [video, *refs[:reference_count]]
