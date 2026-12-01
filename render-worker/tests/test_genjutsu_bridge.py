@@ -13,9 +13,14 @@ def test_media_mapping_requires_exact_task_company_and_supabase_signed_urls():
     assert len(mapped) == 2
     with pytest.raises(ValueError, match="task/company scope"):
         validate_media_mapping(17, 9, [VIDEO, IMAGE], [signed(VIDEO), signed(IMAGE)], SUPABASE)
-    with pytest.raises(ValueError, match="configured Supabase Storage origin"):
+    with pytest.raises(ValueError, match="exact private object path"):
         validate_media_mapping(17, 8, [VIDEO, IMAGE], [
-            {**signed(VIDEO), "signed_url": "https://evil.example/storage/v1/object/sign/x"},
+            {**signed(VIDEO), "signed_url": SUPABASE + "/storage/v1/object/sign/autopolis-company-media/" + IMAGE + "?token=wrong-object"},
+            signed(IMAGE),
+        ], SUPABASE)
+    with pytest.raises(ValueError, match="exact private object path"):
+        validate_media_mapping(17, 8, [VIDEO, IMAGE], [
+            {**signed(VIDEO), "signed_url": "https://evil.example/storage/v1/object/sign/autopolis-company-media/" + VIDEO + "?token=wrong-host"},
             signed(IMAGE),
         ], SUPABASE)
 
