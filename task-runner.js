@@ -5,6 +5,10 @@ export function createTaskRunner({
   intervalMs = 15000,
   concurrency = 2,
   logger = console,
+  supabaseClient = null,
+  now = Date.now,
+  staleRenderAgeMs = 5 * 60 * 1000,
+  staleRenderRetryIntervalMs = 60 * 1000,
 }) {
   if (!baseUrl) throw new Error('Task runner baseUrl is required');
   if (!token) throw new Error('Task runner owner token is required');
@@ -13,13 +17,69 @@ export function createTaskRunner({
   let stopped = false;
   let activeTicks = 0;
   let loopPromise = null;
+  let lastStaleRenderRetryAt = 0;
+  let staleRenderRetryPromise = null;
   const controllers = new Set();
   const sleepers = new Map();
+
+  async function retryStaleVideoRenders() {
+    if (stopped || staleRenderRetryPromise) return staleRenderRetryPromise;
+    const nowMs = now();
+    if (nowMs - lastStaleRenderRetryAt < staleRenderRetryIntervalMs) return;
+    lastStaleRenderRetryAt = nowMs;
+
+    staleRenderRetryPromise = (async () => {
+      try {
+        let client = supabaseClient;
+        if (!client) {
+          if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) return;
+          const module = await import('./api/db-client.js');
+          client = module.default;
+        }
+        const cutoff = new Date(nowMs - staleRenderAgeMs).toISOString();
+        const { data, error } = await client.from('video_render_jobs')
+          .select('task_id,submitted_at')
+          .eq('status', 'submitted')
+          .lt('submitted_at', cutoff)
+          .limit(5);
+        if (error) throw error;
+
+        for (const row of data || []) {
+          try {
+            const response = await fetchImpl(new URL('/api/video-render-retry', baseUrl), {
+              method: 'POST',
+              headers: {
+                authorization: 'Bearer ' + token,
+                'content-type': 'application/json',
+              },
+              body: JSON.stringify({ task_id: row.task_id }),
+              signal: AbortSignal.timeout(60 * 1000),
+            });
+            const body = await response.json().catch(() => ({}));
+            if (!response.ok) {
+              throw new Error('HTTP ' + response.status + (body?.error ? ': ' + body.error : ''));
+            }
+            logger.warn('[Autopolis render retry] resubmitted stale task #' + row.task_id +
+              (body?.status ? ' · ' + body.status : ''));
+          } catch (error) {
+            logger.error('[Autopolis render retry] task #' + row.task_id + ' failed:',
+              String(error?.message || error));
+          }
+        }
+      } catch (error) {
+        logger.error('[Autopolis render retry] scan failed:', String(error?.message || error));
+      }
+    })().finally(() => {
+      staleRenderRetryPromise = null;
+    });
+    return staleRenderRetryPromise;
+  }
 
   async function tick() {
     if (stopped) return { status: 'stopped' };
     if (activeTicks >= workerCount) return { status: 'busy' };
     activeTicks += 1;
+    await retryStaleVideoRenders();
     const controller = new AbortController();
     controllers.add(controller);
     try {
