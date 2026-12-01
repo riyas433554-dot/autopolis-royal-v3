@@ -33,9 +33,9 @@ IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp"}
 
 
 def safe_relative_path(value: str) -> bool:
-    if not isinstance(value, str) or not value or len(value) > 500 or value.startswith("/") or "\\0" in value:
+    if not isinstance(value, str) or not value or len(value) > 500 or value.startswith("/") or chr(0) in value:
         return False
-    parts = value.replace("\\\\", "/").split("/")
+    parts = value.replace(chr(92), "/").split("/")
     return all(part and part not in {".", ".."} for part in parts)
 
 
@@ -249,7 +249,7 @@ def upload_to_comfy(comfy_url: str, source_path: str, filename: str, subfolder: 
     payload = response.json()
     name = str(payload.get("name") or "")
     folder = str(payload.get("subfolder") or "")
-    if not name or Path(name).name != name or "\\\\" in name or ".." in name or folder.startswith("/") or ".." in folder.split("/"):
+    if not name or Path(name).name != name or chr(92) in name or ".." in name or folder.startswith("/") or ".." in folder.split("/"):
         raise RuntimeError("ComfyUI returned an unsafe uploaded media name")
     if folder != subfolder:
         raise RuntimeError("ComfyUI did not place uploaded media in the task-specific cleanup folder")
@@ -316,7 +316,7 @@ def resolve_comfy_output_path(output_dir: str, item: dict) -> Path:
     filename = str(item.get("filename") or "")
     subfolder = str(item.get("subfolder") or "")
     output_type = str(item.get("type") or "output")
-    if output_type != "output" or not filename or Path(filename).name != filename or "\\\\" in filename or ".." in filename:
+    if output_type != "output" or not filename or Path(filename).name != filename or chr(92) in filename or ".." in filename:
         raise RuntimeError("ComfyUI output metadata is unsafe or not in the output directory")
     if subfolder and not safe_relative_path(subfolder):
         raise RuntimeError("ComfyUI output subfolder is unsafe")
