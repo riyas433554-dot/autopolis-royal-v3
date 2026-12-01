@@ -152,10 +152,9 @@ def _split_tts_text(text: str, limit: int = 3600) -> list[str]:
 def _generate_voice_studio_audio(script: str, target: str):
     """Use the separate VoiceStudio local API for the final narration track."""
     base = os.getenv("VOICE_STUDIO_URL", "http://127.0.0.1:3900").rstrip("/")
-    headers = {}
     api_key = os.getenv("VOICE_STUDIO_API_KEY", "").strip()
-    if api_key:
-        headers["authorization"] = "Bearer " + api_key
+    # VoiceStudio's API expects a Bearer header even when auth is configured empty.
+    headers = {"authorization": "Bearer " + api_key}
     model = os.getenv("VOICE_STUDIO_MODEL", "").strip()
     phone_mode = os.getenv("VOICE_STUDIO_TTS_MODE", os.getenv("VOICE_STUDIO_ASR_MODE", "standard")).strip().lower() == "phone"
     if not model and not phone_mode:
