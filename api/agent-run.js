@@ -259,7 +259,7 @@ export default async function handler(req, res) {
       searchTool,
       { type: 'function', function: {
         name: 'list_company_media',
-        description: 'List validated private media objects uploaded for this exact company task. Use returned object paths as input_paths for Genjutsu; paths are scoped to the task/company and no signed URLs are exposed.',
+        description: 'List validated private media objects uploaded for this exact company task, including original filename, explicit upload_order and created_at. Use exact returned object paths as Genjutsu input_paths; order 0 is the earliest driving video, later video orders are reference candidates, images use orders 50+. Paths are task/company-scoped and no signed URLs are exposed.',
         parameters: { type: 'object', properties: {}, additionalProperties: false },
       }},
       { type: 'function', function: {
