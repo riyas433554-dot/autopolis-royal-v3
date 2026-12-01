@@ -55,7 +55,7 @@ export default async function handler(req, res) {
       const object = Array.isArray(objects) ? objects.find(item => item.name === filename && item.id) : null;
       if (!object) return res.status(409).json({ error: 'Uploaded output object was not found' });
       const storedSize = Number(object.metadata?.size || 0);
-      if (storedSize !== meta.size_bytes || storedSize > 50 * 1024 * 1024) {
+      if (storedSize !== meta.size_bytes || storedSize > 100 * 1024 * 1024) {
         return res.status(409).json({ error: 'Stored output size does not match worker receipt' });
       }
     }
