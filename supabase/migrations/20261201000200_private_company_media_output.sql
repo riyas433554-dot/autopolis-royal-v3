@@ -5,7 +5,7 @@ values (
   'autopolis-company-media-output',
   'autopolis-company-media-output',
   false,
-  52428800,
+  104857600,
   array['video/mp4']
 )
 on conflict (id) do update set
