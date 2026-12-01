@@ -74,14 +74,14 @@ def test_missing_configuration_disables_durable_queue_without_exposing_credentia
 
 def test_http_errors_fail_closed():
     http = FakeHttp([FakeResponse(status_code=503, body={"error": "unavailable"})])
-    client = DurableQueueClient("https://autopolis.example/api/video-render-queue", "token", http)
+    client = DurableQueueClient("https://autopolis.example/api/video-render-queue", "token", http, feature_enabled=True)
     with pytest.raises(RuntimeError, match="HTTP 503"):
         client.claim()
 
 
 def test_invalid_queue_message_is_rejected():
     http = FakeHttp([FakeResponse(body={"ok": True, "message": {"msg_id": 22, "message": []}})])
-    client = DurableQueueClient("https://autopolis.example/api/video-render-queue", "token", http)
+    client = DurableQueueClient("https://autopolis.example/api/video-render-queue", "token", http, feature_enabled=True)
     with pytest.raises(RuntimeError, match="invalid queue message"):
         client.claim()
 
