@@ -355,7 +355,7 @@ def build_genjutsu_prompt(request: str) -> str:
         "ghosting, texture swimming, extra limbs, unwanted text, logos and abrupt scene changes. Do not invent new shots "
         "or alter the edit. Original source audio is restored by the finishing stage."
     )
-    return (user_request + "\\n\\n" + production_direction).strip()
+    return (user_request + "\n\n" + production_direction).strip()
 
 
 def bind_workflow(workflow: dict, bindings: dict, uploaded_paths: list[str], prompt: str, seed: int,
