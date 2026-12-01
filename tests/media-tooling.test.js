@@ -178,11 +178,11 @@ test('company media listing returns only validated task files in upload order', 
         { name: second, id: null }, { name: first, id: null }, { name: 'not-a-uuid', id: null },
       ], error: null };
       if (folder.endsWith('/' + first)) return { data: [
-        { name: 'source.mp4', id: 'object-1', created_at: '2026-01-01T00:00:00Z', metadata: { size: 1234, mimetype: 'video/mp4' } },
+        { name: '00__source.mp4', id: 'object-1', created_at: '2026-01-02T00:00:00Z', metadata: { size: 1234, mimetype: 'video/mp4' } },
         { name: '.env', id: 'object-2', created_at: '2026-01-01T00:00:00Z', metadata: { size: 1, mimetype: 'text/plain' } },
       ], error: null };
       return { data: [
-        { name: 'reference.mp4', id: 'object-3', created_at: '2026-01-02T00:00:00Z', metadata: { size: 2345, mimetype: 'video/mp4' } },
+        { name: '01__reference.mp4', id: 'object-3', created_at: '2026-01-01T00:00:00Z', metadata: { size: 2345, mimetype: 'video/mp4' } },
       ], error: null };
     },
   }) } };
@@ -191,7 +191,9 @@ test('company media listing returns only validated task files in upload order', 
   assert.equal(result[0].filename, 'source.mp4');
   assert.equal(result[0].size_bytes, 1234);
   assert.equal(result[1].filename, 'reference.mp4');
-  assert.equal(result[0].created_at, '2026-01-01T00:00:00Z');
+  assert.equal(result[0].upload_order, 0);
+  assert.equal(result[1].upload_order, 1);
+  assert.equal(result[0].created_at, '2026-01-02T00:00:00Z');
 });
 
 test('Genjutsu success is rejected without a verified matching private artifact receipt', async () => {
