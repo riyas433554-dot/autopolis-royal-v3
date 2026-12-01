@@ -30,20 +30,27 @@ def test_workflow_bindings_are_checked_and_replaced_before_submission():
         "1": {"class_type": "LoadVideo", "inputs": {"file": "source.mp4"}},
         "2": {"class_type": "LoadImage", "inputs": {"image": "character.png"}},
         "3": {"class_type": "CLIPTextEncode", "inputs": {"text": "placeholder"}},
-        "4": {"class_type": "SaveVideo", "inputs": {"video": ["1", 0]}},\n        "5": {"class_type": "WanAnimateToVideo", "inputs": {"width": 832, "height": 480, "length": 77}},
+        "4": {"class_type": "SaveVideo", "inputs": {"video": ["1", 0]}},
+        "5": {"class_type": "WanAnimateToVideo", "inputs": {"width": 832, "height": 480, "length": 77}},
     }
     bindings = {
         "video": {"node_id": "1", "input": "file"},
         "reference_images": [{"node_id": "2", "input": "image"}],
         "prompt": {"node_id": "3", "input": "text"},
+        "seed": {"node_id": "5", "input": "length"},
+        "width": {"node_id": "5", "input": "width"},
+        "height": {"node_id": "5", "input": "height"},
+        "frames": {"node_id": "5", "input": "length"},
         "output_node_ids": ["4"],
     }
-    checked = validate_bindings(bindings, workflow, 1)
-    graph = bind_workflow(workflow, bindings, ["autopolis/source.mp4", "autopolis/character.png"], "cinematic motion", 123, width=1920, height=1080, frames=65)
+    validate_bindings(bindings, workflow, 1)
+    graph = bind_workflow(workflow, bindings, ["autopolis/source.mp4", "autopolis/character.png"],
+                          "cinematic motion", 123, width=1920, height=1080, frames=65)
     assert graph["1"]["inputs"]["file"] == "autopolis/source.mp4"
     assert graph["2"]["inputs"]["image"] == "autopolis/character.png"
     assert graph["3"]["inputs"]["text"] == "cinematic motion"
-    assert graph["5"]["inputs"] == {"width": 1920, "height": 1080, "length": 65}\n    assert graph["4"]["inputs"]["video"] == ["1", 0]
+    assert graph["5"]["inputs"] == {"width": 1920, "height": 1080, "length": 65}
+    assert graph["4"]["inputs"]["video"] == ["1", 0]
     with pytest.raises(ValueError, match="missing node/input"):
         validate_bindings({**bindings, "video": {"node_id": "99", "input": "file"}}, workflow, 1)
 
