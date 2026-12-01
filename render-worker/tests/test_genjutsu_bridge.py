@@ -1,5 +1,5 @@
 import pytest
-from genjutsu_bridge import bind_workflow, cleanup_comfy_job_files, resolve_comfy_output_path, safe_relative_path, validate_bindings, validate_media_mapping
+from genjutsu_bridge import bind_workflow, check_workflow_object_info, cleanup_comfy_job_files, resolve_comfy_output_path, safe_relative_path, validate_bindings, validate_media_mapping
 
 SUPABASE = "https://project.supabase.co"
 VIDEO = "company/8/tasks/17/123e4567-e89b-12d3-a456-426614174000/drive.mp4"
@@ -30,7 +30,7 @@ def test_workflow_bindings_are_checked_and_replaced_before_submission():
         "1": {"class_type": "LoadVideo", "inputs": {"file": "source.mp4"}},
         "2": {"class_type": "LoadImage", "inputs": {"image": "character.png"}},
         "3": {"class_type": "CLIPTextEncode", "inputs": {"text": "placeholder"}},
-        "4": {"class_type": "SaveVideo", "inputs": {"video": ["1", 0]}},
+        "4": {"class_type": "SaveVideo", "inputs": {"video": ["1", 0]}},\n        "5": {"class_type": "WanAnimateToVideo", "inputs": {"width": 832, "height": 480, "length": 77}},
     }
     bindings = {
         "video": {"node_id": "1", "input": "file"},
@@ -39,11 +39,11 @@ def test_workflow_bindings_are_checked_and_replaced_before_submission():
         "output_node_ids": ["4"],
     }
     checked = validate_bindings(bindings, workflow, 1)
-    graph = bind_workflow(workflow, bindings, ["autopolis/source.mp4", "autopolis/character.png"], "cinematic motion", 123)
+    graph = bind_workflow(workflow, bindings, ["autopolis/source.mp4", "autopolis/character.png"], "cinematic motion", 123, width=1920, height=1080, frames=65)
     assert graph["1"]["inputs"]["file"] == "autopolis/source.mp4"
     assert graph["2"]["inputs"]["image"] == "autopolis/character.png"
     assert graph["3"]["inputs"]["text"] == "cinematic motion"
-    assert graph["4"]["inputs"]["video"] == ["1", 0]
+    assert graph["5"]["inputs"] == {"width": 1920, "height": 1080, "length": 65}\n    assert graph["4"]["inputs"]["video"] == ["1", 0]
     with pytest.raises(ValueError, match="missing node/input"):
         validate_bindings({**bindings, "video": {"node_id": "99", "input": "file"}}, workflow, 1)
 
@@ -67,3 +67,18 @@ def test_comfy_input_and_output_files_are_removed_after_job(tmp_path):
 def test_comfy_output_path_rejects_traversal(tmp_path):
     with pytest.raises(RuntimeError, match='unsafe'):
         resolve_comfy_output_path(str(tmp_path), {'filename':'../outside.mp4','subfolder':'','type':'output'})
+
+def test_workflow_readiness_reports_missing_custom_nodes_and_model_files():
+    workflow = {
+        "1": {"class_type": "UNETLoader", "inputs": {"unet_name": "wan2.2_animate_14B_bf16.safetensors"}},
+        "2": {"class_type": "DWPreprocessor", "inputs": {"bbox_detector": "yolox_l.torchscript.pt"}},
+        "3": {"class_type": "CustomVideoNode", "inputs": {}},
+    }
+    object_info = {
+        "UNETLoader": {"input": {"required": {"unet_name": ["COMBO", {"options": ["other-model.safetensors"]}]}}},
+        "DWPreprocessor": {"input": {"required": {"bbox_detector": ["COMBO", {"options": ["other-detector.pt"]}]}}},
+    }
+    result = check_workflow_object_info(workflow, object_info)
+    assert result["missing_nodes"] == ["CustomVideoNode"]
+    assert result["missing_models"] == ["DWPreprocessor.bbox_detector=yolox_l.torchscript.pt",
+                                        "UNETLoader.unet_name=wan2.2_animate_14B_bf16.safetensors"]
