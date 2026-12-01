@@ -21,7 +21,6 @@ Use [AI Video Studio](https://github.com/06pratyush/ai-video-pipeline) v2 as the
 5. Set secrets in the worker host:
    - `VIDEO_RENDERER_TOKEN` — must match Autopolis `VIDEO_RENDERER_TOKEN`; used for renderer requests and the internal queue API
    - `VIDEO_RENDERER_CALLBACK_TOKEN` — must match Autopolis `VIDEO_RENDERER_CALLBACK_TOKEN`
-   - `AUTOPOLIS_QUEUE_API_URL` — full HTTPS URL to Autopolis `/api/video-render-queue`
    - `AI_VIDEO_STUDIO_URL` (private/local URL; default http://127.0.0.1:7860)
    - `VOICE_STUDIO_URL` (private/local URL; default http://127.0.0.1:3900)
    - `VOICE_STUDIO_MODEL` (required for the server API; in phone mode it may be omitted to use the model selected in the VoiceStudio Android app). Choose model/weights whose license allows monetized use. Optional `VOICE_STUDIO_VOICE` (default `default`)
