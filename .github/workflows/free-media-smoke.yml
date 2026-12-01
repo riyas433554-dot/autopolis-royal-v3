@@ -23,7 +23,7 @@ jobs:
       - name: Install free CPU tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends blender ffmpeg ffmpeg espeak-ng unzip
+          sudo apt-get install -y --no-install-recommends blender ffmpeg espeak-ng unzip
           blender --version | head -n 2
           ffmpeg -version | head -n 1
           ffprobe -version | head -n 1
@@ -37,6 +37,9 @@ jobs:
           unzip -q /tmp/godot.zip -d /tmp/godot
           chmod +x /tmp/godot/Godot_v4.4.1-stable_linux.x86_64
           /tmp/godot/Godot_v4.4.1-stable_linux.x86_64 --headless --version
+
+      - name: Validate smoke script syntax
+        run: python3 -m py_compile scripts/free_media_smoke.py
 
       - name: Run CPU media smoke tests
         run: |
