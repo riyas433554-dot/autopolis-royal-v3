@@ -9,6 +9,7 @@ class Query {
   select(columns='*') { this.columns=columns; return this; }
   update(values) { this.op='update'; this.values=values; return this; }
   eq(key,value) { this.filters.push([key,value]); return this; }
+  is(key,value) { this.filters.push([key,value]); return this; }
   limit() { return this; }
   maybeSingle() { return this; }
   single() { return this; }
@@ -75,4 +76,17 @@ test('callback rejects a valid-shaped but drifted artifact hash',async()=>{
   assert.match(res.body.error,/artifact hash mismatch/);
   assert.equal(f.job.status,'queued');
   assert.equal(f.publishCalls,0);
+});
+
+
+test('callback correlates a fast worker completion before renderer_job_id is saved',async()=>{
+  const f=fixture({provider:'external',status:'submitting',marker:false});
+  f.job.renderer_job_id=null;
+  f.job.updated_at='2026-12-01T10:00:00.000Z';
+  const payload=body({job_id:'worker-fast-123',provider:'external',private_test:false,artifact_sha256:undefined,qc_report:report(),job_created_at:Math.floor(Date.parse('2026-12-01T10:00:05.000Z')/1000)});
+  const res=await call(f,payload);
+  assert.equal(res.statusCode,200);
+  assert.equal(res.body.status,'ready');
+  assert.equal(f.job.renderer_job_id,'worker-fast-123');
+  assert.equal(f.job.status,'ready');
 });
