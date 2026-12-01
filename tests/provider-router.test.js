@@ -130,3 +130,23 @@ test('NVIDIA hosted inference marked free-tier is excluded until a non-limited e
   assert.equal(registry.some(item => item.provider === 'nvidia'), false);
   assert.equal(registry[0].provider, 'qwen');
 });
+
+test('Academy free-only registry requires an exact allowlist and excludes configured/paid models', async () => {
+  const { buildAcademyFreeProviderRegistry } = await import('../api/provider-router.js');
+  const freeEnv = {
+    NVIDIA_API_KEY: 'nvidia-key',
+    AUTOPOLIS_NVIDIA_ACCESS: 'configured',
+    AUTOPOLIS_OPENAI_COMPAT_API_KEY: 'shared-key',
+    AUTOPOLIS_OPENAI_COMPAT_BASE_URL: 'https://models.example/v1/chat/completions',
+    AUTOPOLIS_OPENAI_COMPAT_MODELS: JSON.stringify([
+      { provider: 'qwen-free', model: 'FreeQuota-Model', tasks: ['general'], modelType: 'open-weight', access: 'free-tier' },
+      { provider: 'qwen-paid', model: 'Paid-Model', tasks: ['general'], modelType: 'open-weight', access: 'configured' },
+    ]),
+    AUTOPOLIS_ACADEMY_FREE_MODELS: JSON.stringify(['qwen-free:FreeQuota-Model']),
+  };
+  const registry = buildAcademyFreeProviderRegistry(freeEnv);
+  assert.deepEqual(registry.map(item => item.provider + ':' + item.model), ['qwen-free:FreeQuota-Model']);
+  assert.equal(registry[0].access, 'free-tier');
+  assert.throws(() => buildAcademyFreeProviderRegistry({ ...freeEnv, AUTOPOLIS_ACADEMY_FREE_MODELS: '[]' }), /explicit free-model allowlist/);
+  assert.throws(() => buildAcademyFreeProviderRegistry({ ...freeEnv, AUTOPOLIS_ACADEMY_FREE_MODELS: JSON.stringify(['qwen-paid:Paid-Model']) }), /No allowlisted quota-limited Academy model/);
+});
