@@ -52,7 +52,7 @@ def test_claimed_message_is_hydrated_into_local_cache_with_stable_job_identity(t
     job = main.get_job(job_id)
 
     assert job_id == "durable-job-41"
-    assert status == "queued"
+    assert status == "running"
     assert job["task_id"] == 91
     assert job["created_at"] == 1796140800
     assert json.loads(job["payload"])["callback_url"].endswith("/video-render-callback")
