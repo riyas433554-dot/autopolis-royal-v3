@@ -58,11 +58,11 @@ export function createVideoRenderQueueHandler({
       }
 
       if (action === 'ack') {
-        const { data, error } = await supabaseClient.rpc('autopolis_archive_video_render', {
+        const { data, error } = await supabaseClient.rpc('autopolis_ack_video_render', {
           p_message_id: messageId,
         });
         if (error) throw error;
-        return res.status(200).json({ ok: true, archived: data === true });
+        return res.status(200).json({ ok: true, acknowledged: data === true });
       }
 
       return res.status(400).json({ error: 'Unsupported queue action' });
