@@ -108,19 +108,19 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION public.autopolis_archive_video_render(p_message_id bigint)
+CREATE OR REPLACE FUNCTION public.autopolis_ack_video_render(p_message_id bigint)
 RETURNS boolean
 LANGUAGE sql
 SECURITY DEFINER
 SET search_path = pg_catalog, pgmq
 AS $$
-  SELECT pgmq.archive('autopolis_video_render', p_message_id);
+  SELECT pgmq.delete('autopolis_video_render', p_message_id);
 $$;
 
 REVOKE ALL ON FUNCTION public.autopolis_enqueue_video_render(bigint, uuid, text, jsonb) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.autopolis_claim_video_render(integer, integer) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.autopolis_heartbeat_video_render(bigint, integer) FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON FUNCTION public.autopolis_archive_video_render(bigint) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.autopolis_ack_video_render(bigint) FROM PUBLIC, anon, authenticated;
 
 GRANT EXECUTE ON FUNCTION public.autopolis_enqueue_video_render(bigint, uuid, text, jsonb) TO service_role;
 GRANT EXECUTE ON FUNCTION public.autopolis_claim_video_render(integer, integer) TO service_role;
