@@ -1,4 +1,4 @@
-import { validateCompanyMediaObjectPath } from './company-media-core.js';
+import { validateCompanyMediaObjectPath, validateCompanyMediaUpload } from './company-media-core.js';
 const ACTIONS = {
   godot_validate: 'godot',
   godot_test: 'godot',
@@ -112,6 +112,8 @@ export async function listCompanyMediaFiles({ task, profile, storageClient } = {
       const path = folderPath + '/' + object.name;
       try {
         validateCompanyMediaObjectPath(path, Number(profile.company_id), Number(task.id));
+        validateCompanyMediaUpload({ task_id: task.id, company_id: profile.company_id, filename: object.name,
+          content_type: String(object.metadata?.mimetype || ''), size_bytes: Number(object.metadata?.size || 0) });
         files.push({
           path,
           filename: object.name,
@@ -150,9 +152,10 @@ export async function resolveCompanyMediaInputs({ task, profile, inputPaths = []
     const filename = path.slice(slash + 1);
     const { data: objects, error: listError } = await storage.list(folder, { search: filename, limit: 100 });
     if (listError) throw new Error('Could not verify staged media object: ' + String(listError.message || listError).slice(0, 200));
-    if (!Array.isArray(objects) || !objects.some(object => object.name === filename && object.id)) {
-      throw new Error('Staged media file does not exist in this task workspace: ' + filename);
-    }
+    const storedObject = Array.isArray(objects) ? objects.find(object => object.name === filename && object.id) : null;
+    if (!storedObject) throw new Error('Staged media file does not exist in this task workspace: ' + filename);
+    validateCompanyMediaUpload({ task_id: task.id, company_id: profile.company_id, filename,
+      content_type: String(storedObject.metadata?.mimetype || ''), size_bytes: Number(storedObject.metadata?.size || 0) });
     const { data, error } = await storage.createSignedUrl(path, SIGNED_MEDIA_URL_TTL_SECONDS);
     if (error || !data?.signedUrl) throw new Error('Could not create private media download URL');
     let signedUrl;
