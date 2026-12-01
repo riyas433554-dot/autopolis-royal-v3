@@ -1,6 +1,7 @@
 import supabase from './db-client.js';
 import youtubePublishHandler from './youtube-publish.js';
 import { extractYoutubeDescription, extractYoutubeTitle, validateVideoDuration } from './video-renderer.js';
+import { callbackMatchesSubmittedAttempt } from './video-render-callback-core.js';
 
 function isRenderer(req) {
   const token = process.env.VIDEO_RENDERER_CALLBACK_TOKEN;
@@ -30,9 +31,24 @@ export default async function handler(req, res) {
   const providerJobId = String(req.body?.job_id || '').trim().slice(0, 160);
   if (!providerJobId) return res.status(400).json({ error: 'job_id is required' });
   try {
-    const { data: job, error: jobError } = await supabase.from('video_render_jobs')
+    let { data: job, error: jobError } = await supabase.from('video_render_jobs')
       .select('*').eq('renderer_job_id', providerJobId).maybeSingle();
     if (jobError) throw jobError;
+    if (!job) {
+      const taskId = Number(req.body?.task_id);
+      if (Number.isInteger(taskId) && taskId > 0) {
+        const { data: candidate, error: candidateError } = await supabase.from('video_render_jobs')
+          .select('*').eq('task_id', taskId).maybeSingle();
+        if (candidateError) throw candidateError;
+        if (callbackMatchesSubmittedAttempt(candidate, req.body?.job_created_at)) {
+          const { data: adopted, error: adoptError } = await supabase.from('video_render_jobs')
+            .update({ renderer_job_id: providerJobId, updated_at: new Date().toISOString() })
+            .eq('id', candidate.id).eq('status', 'submitted').select('*').maybeSingle();
+          if (adoptError) throw adoptError;
+          job = adopted;
+        }
+      }
+    }
     if (!job) return res.status(404).json({ error: 'Render job not found' });
     if (job.status === 'published') return res.status(200).json({ ok: true, already_published: true, video_url: job.provider_url });
     if (job.status === 'publishing') return res.status(202).json({ ok: true, status: 'publishing', message: 'YouTube upload is already in progress' });
