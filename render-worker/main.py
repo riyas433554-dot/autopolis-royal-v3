@@ -998,13 +998,13 @@ def _render_with_motion_graphics(script: str, title: str, deliverable_type: str,
         block_width = max(12, width // 80)
         filters = [
             f"drawbox=x='mod(t*{width * 0.10:.3f},iw)':y=0:w={bar_width}:h=ih:color={accent}@0.45:t=fill",
-            f"drawbox=x='W-mod(t*{width * 0.07:.3f},W)':y='mod(t*{height * 0.06:.3f},H)':w={block_width}:h={max(24, height // 5)}:color={accent}@0.16:t=fill",
+            f"drawbox=x='iw-mod(t*{width * 0.07:.3f},iw)':y='mod(t*{height * 0.06:.3f},ih)':w={block_width}:h={max(24, height // 5)}:color={accent}@0.16:t=fill",
             f"drawbox=x={int(width * 0.06)}:y={int(height * 0.10)}:w={int(width * 0.88)}:h={int(height * 0.80)}:color=0x020611@0.28:t=fill",
             f"drawbox=x={int(width * 0.06)}:y={int(height * 0.10)}:w={int(width * 0.88)}:h={int(height * 0.80)}:color={accent}@0.65:t={max(2, width // 540)}",
             f"drawtext=fontfile={font}:textfile={title_path}:expansion=none:fontcolor=white:fontsize={title_size}:x=(w-text_w)/2:y={int(height * 0.16)}:shadowcolor=black@0.65:shadowx=3:shadowy=3",
             f"drawtext=fontfile={font}:textfile={scene_path}:expansion=none:fontcolor=white:fontsize={scene_size}:line_spacing={max(4, int(height * 0.012))}:x={int(width * 0.10)}:y={int(height * 0.40)}:box=1:boxcolor=black@0.28:boxborderw={int(width * 0.035)}",
             f"drawtext=fontfile={font}:textfile={footer_path}:expansion=none:fontcolor={accent}:fontsize={footer_size}:x={int(width * 0.08)}:y={int(height * 0.84)}",
-            f"drawbox=x=0:y=H-{max(6, height // 240)}:w='W*t/{duration:.3f}':h={max(6, height // 240)}:color={accent}@0.9:t=fill",
+            f"drawbox=x=0:y=ih-{max(6, height // 240)}:w='iw*t/{duration:.3f}':h={max(6, height // 240)}:color={accent}@0.9:t=fill",
             "fade=t=in:st=0:d=0.35",
             f"fade=t=out:st={max(0.0, duration - 0.35):.3f}:d=0.35",
         ]
