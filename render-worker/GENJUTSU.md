@@ -18,7 +18,7 @@ This is a **separate** authenticated ComfyUI bridge, not the existing CPU/web vi
 - ComfyUI receives unique per-job input filenames. Workflow node bindings are checked before submission.
 - The worker polls ComfyUI history, retrieves a real video output, restores the original source audio when present, re-encodes H.264 MP4, runs ffprobe QC and uploads to the private output bucket.
 - Worker status includes task/company IDs, artifact hash, size, ffprobe metadata, workflow hash and Comfy prompt ID. A queued job is never a completed render.
-- The default quality gate requires a 720px short edge, at least 960px long edge, full-source coverage (90% minimum), original audio when present, and <=50MB output. Coverage bypass is allowed only when the request begins with the explicit `[PREVIEW-ONLY]` marker; such a render is marked `preview_only` and `production_ready=false`.
+- The default quality gate requires a 1080px short edge, at least 1440px long edge, full-source coverage (90% minimum), original audio when present, and <=50MB output. Coverage bypass is allowed only when the request begins with the explicit `[PREVIEW-ONLY]` marker; such a render is marked `preview_only` and `production_ready=false`.
 - No paid provider keys are used by this bridge. Open-weight models still require substantial GPU VRAM, storage, power and model/license review. This code does not provision GPU hardware or download model weights.
 
 ## Environment
