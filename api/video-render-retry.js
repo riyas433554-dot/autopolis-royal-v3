@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import supabase from './db-client.js';
-import { buildVideoRenderPayload } from './video-renderer.js';
+import { buildVideoRenderPayload, dispatchVideoRender } from './video-renderer.js';
 
 function isOwner(req) {
   const token = process.env.AUTOPOLIS_LIFECYCLE_ADMIN_TOKEN;
@@ -16,9 +16,10 @@ export default async function handler(req, res) {
 
   const taskId = Number(req.body?.task_id);
   if (!Number.isInteger(taskId) || taskId <= 0) return res.status(400).json({ error: 'Valid task_id is required' });
-  if (process.env.VIDEO_RENDER_PGMQ_ENABLED !== 'true' ||
-      !process.env.VIDEO_RENDERER_TOKEN || !process.env.AUTOPOLIS_PUBLIC_URL) {
-    return res.status(503).json({ error: 'Durable video render queue is not configured' });
+  const useDurableQueue = process.env.VIDEO_RENDER_PGMQ_ENABLED === 'true';
+  if (!process.env.VIDEO_RENDERER_TOKEN || !process.env.AUTOPOLIS_PUBLIC_URL ||
+      (!useDurableQueue && !process.env.VIDEO_RENDERER_URL)) {
+    return res.status(503).json({ error: 'Video renderer is not configured' });
   }
 
   let renderRowId = null;
@@ -80,33 +81,55 @@ export default async function handler(req, res) {
     }
 
     const callbackUrl = new URL('/api/video-render-callback', process.env.AUTOPOLIS_PUBLIC_URL).toString();
-    const payload = buildVideoRenderPayload({ task, result: script, callbackUrl });
-    const jobId = randomUUID();
-    const jobCreatedAt = Math.floor(Date.now() / 1000);
-    const provider = payload.private_test ? 'private_test' : 'external';
-    const queueMessage = {
-      job_id: jobId,
-      task_id: taskId,
-      job_created_at: jobCreatedAt,
-      payload,
-    };
-    const { error: enqueueError } = await supabase.rpc('autopolis_enqueue_video_render', {
-      p_task_id: taskId,
-      p_job_id: jobId,
-      p_provider: provider,
-      p_message: queueMessage,
-    });
-    if (enqueueError) throw enqueueError;
+    let jobId;
+    let dispatchedStatus = 'submitted';
+    let queueType = 'legacy';
+    if (useDurableQueue) {
+      const payload = buildVideoRenderPayload({ task, result: script, callbackUrl });
+      jobId = randomUUID();
+      const jobCreatedAt = Math.floor(Date.now() / 1000);
+      const provider = payload.private_test ? 'private_test' : 'external';
+      const queueMessage = {
+        job_id: jobId,
+        task_id: taskId,
+        job_created_at: jobCreatedAt,
+        payload,
+      };
+      const { error: enqueueError } = await supabase.rpc('autopolis_enqueue_video_render', {
+        p_task_id: taskId,
+        p_job_id: jobId,
+        p_provider: provider,
+        p_message: queueMessage,
+      });
+      if (enqueueError) throw enqueueError;
+      queueType = 'durable';
+    } else {
+      const dispatched = await dispatchVideoRender({ task, result: script, callbackUrl });
+      jobId = dispatched.job_id;
+      dispatchedStatus = dispatched.status;
+      const update = {
+        renderer_job_id: jobId,
+        provider: dispatched.provider,
+        updated_at: new Date().toISOString(),
+      };
+      if (dispatched.status !== 'done') {
+        update.status = 'submitted';
+        update.submitted_at = new Date().toISOString();
+      }
+      const { error: updateError } = await supabase.from('video_render_jobs').update(update)
+        .eq('id', row.id).eq('status', 'submitting').is('renderer_job_id', null);
+      if (updateError) throw updateError;
+    }
 
     const { data: latest, error: latestError } = await supabase.from('video_render_jobs')
       .select('status,provider_url').eq('id', row.id).maybeSingle();
     if (latestError) throw latestError;
     return res.status(202).json({
       ok: true,
-      status: latest?.status || 'submitted',
+      status: latest?.status || dispatchedStatus,
       job_id: jobId,
       video_url: latest?.provider_url || null,
-      queue: 'durable',
+      queue: queueType,
     });
   } catch (error) {
     const message = String(error?.message || error).slice(0, 500);
