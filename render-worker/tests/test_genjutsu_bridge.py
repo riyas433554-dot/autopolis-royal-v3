@@ -23,7 +23,7 @@ def test_media_mapping_rejects_wrong_order_and_traversal():
     with pytest.raises(ValueError, match="driving video"):
         validate_media_mapping(17, 8, [IMAGE, VIDEO], [signed(IMAGE), signed(VIDEO)], SUPABASE)
     assert not safe_relative_path("company/8/tasks/17/../private.mp4")
-    assert not safe_relative_path("company/8/tasks/17/file\\\\name.mp4")
+    assert not safe_relative_path("company/8/tasks/17/file\\name.mp4")
 
 def test_workflow_bindings_are_checked_and_replaced_before_submission():
     workflow = {
