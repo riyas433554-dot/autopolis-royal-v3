@@ -93,3 +93,11 @@ def test_default_api_url_is_derived_from_autopolis_public_url(monkeypatch):
     client = DurableQueueClient()
     assert client.api_url == "https://autopolis.example/api/video-render-queue"
     assert client.enabled is True
+
+
+def test_feature_flag_disabled_keeps_legacy_worker_mode(monkeypatch):
+    monkeypatch.setenv("AUTOPOLIS_PUBLIC_URL", "https://autopolis.example")
+    monkeypatch.setenv("VIDEO_RENDERER_TOKEN", "internal-token")
+    monkeypatch.setenv("VIDEO_RENDER_PGMQ_ENABLED", "false")
+    client = DurableQueueClient()
+    assert client.enabled is False
