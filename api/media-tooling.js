@@ -241,7 +241,9 @@ export async function dispatchMediaToolJob({ task, profile, args, files = [], me
     if (!Array.isArray(mediaInputs) || mediaInputs.length !== validated.input_paths.length) {
       throw new Error('Genjutsu requires private signed URLs for every staged media input');
     }
-    const supabaseOrigin = new URL(String(env.NEXT_PUBLIC_SUPABASE_URL || '')).origin;
+    let supabaseOrigin;
+    try { supabaseOrigin = new URL(String(env.NEXT_PUBLIC_SUPABASE_URL || '')).origin; }
+    catch { throw new Error('Supabase URL is required to validate private Genjutsu media URLs'); }
     for (let index = 0; index < mediaInputs.length; index++) {
       const input = mediaInputs[index];
       if (input?.path !== validated.input_paths[index] || typeof input.signed_url !== 'string') {
