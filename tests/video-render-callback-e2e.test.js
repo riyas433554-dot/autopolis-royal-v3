@@ -83,7 +83,7 @@ test('callback correlates a fast worker completion before renderer_job_id is sav
   const f=fixture({provider:'external',status:'submitting',marker:false});
   f.job.renderer_job_id=null;
   f.job.updated_at='2026-12-01T10:00:00.000Z';
-  const payload=body({job_id:'worker-fast-123',provider:'external',private_test:false,artifact_sha256:undefined,qc_report:report(),job_created_at:Math.floor(Date.parse('2026-12-01T10:00:05.000Z')/1000)});
+  const payload=body({job_id:'worker-fast-123',provider:'external',private_test:false,artifact_sha256:undefined,qc_report:report(),job_created_at:Math.floor(Date.parse('2026-12-01T10:00:05.000Z')/1000),dispatch_started_at_ms:Date.parse('2026-12-01T10:00:00.000Z')});
   const res=await call(f,payload);
   assert.equal(res.statusCode,200);
   assert.equal(res.body.status,'ready');
@@ -97,6 +97,18 @@ test('callback does not attach an old worker job to a newer submission attempt',
   f.job.renderer_job_id=null;
   f.job.updated_at='2026-12-01T10:00:10.000Z';
   const payload=body({job_id:'worker-old-456',provider:'external',private_test:false,artifact_sha256:undefined,qc_report:report(),job_created_at:Math.floor(Date.parse('2026-12-01T10:00:05.000Z')/1000)});
+  const res=await call(f,payload);
+  assert.equal(res.statusCode,404);
+  assert.equal(f.job.renderer_job_id,null);
+  assert.equal(f.job.status,'submitting');
+});
+
+
+test('exact dispatch marker rejects an old callback created in the same second',async()=>{
+  const f=fixture({provider:'external',status:'submitting',marker:false});
+  f.job.renderer_job_id=null;
+  f.job.updated_at='2026-12-01T10:00:05.950Z';
+  const payload=body({job_id:'worker-old-same-second',provider:'external',private_test:false,artifact_sha256:undefined,qc_report:report(),job_created_at:Math.floor(Date.parse('2026-12-01T10:00:05.000Z')/1000),dispatch_started_at_ms:Date.parse('2026-12-01T10:00:05.900Z')});
   const res=await call(f,payload);
   assert.equal(res.statusCode,404);
   assert.equal(f.job.renderer_job_id,null);
