@@ -12,6 +12,7 @@ import shutil
 import sqlite3
 import subprocess
 import tempfile
+import threading
 import time
 import uuid
 from contextlib import asynccontextmanager
@@ -24,6 +25,7 @@ from gradio_client import Client
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field, HttpUrl, field_validator
 from provider_router import resolve_render_provider
+from durable_queue import DurableQueueClient
 
 DB_PATH = os.getenv("RENDER_WORKER_DB", "/data/render-worker.sqlite")
 AI_STUDIO_URL = os.getenv("AI_VIDEO_STUDIO_URL", "http://127.0.0.1:7860").rstrip("/")
@@ -1267,32 +1269,88 @@ def retry_callback_for_job(job_id: str) -> dict:
 
 
 def process_next_job():
-    now = int(time.time())
-    with sqlite3.connect(DB_PATH) as db:
-        db.row_factory = sqlite3.Row
-        row = db.execute("select job_id from jobs where status='queued' order by created_at limit 1").fetchone()
-        if not row:
+    queue_client = DurableQueueClient()
+    queue_message = None
+    queue_message_id = None
+    job_id = None
+    if queue_client.enabled:
+        try:
+            queue_message = queue_client.claim()
+        except Exception:
+            logger.exception("Could not claim a durable render queue message")
             return False
-        job_id = row["job_id"]
-        changed = db.execute("update jobs set status='running',updated_at=? where job_id=? and status='queued'",
-                             (now, job_id)).rowcount
-        if not changed:
+
+    if queue_message:
+        queue_message_id = int(queue_message["msg_id"])
+        job_id, cache_status = cache_claimed_job(queue_message)
+        if cache_status == "done":
+            try:
+                retry_callback_for_job(job_id)
+                if not queue_client.ack(queue_message_id):
+                    logger.warning("Completed render queue message was not archived message_id=%s", queue_message_id)
+            except Exception:
+                logger.exception("Could not retry callback/archive completed render message_id=%s", queue_message_id)
             return True
+        if cache_status == "failed_callback_accepted":
+            try:
+                if not queue_client.ack(queue_message_id):
+                    logger.warning("Failed render queue message was not archived message_id=%s", queue_message_id)
+            except Exception:
+                logger.exception("Could not archive previously failed render message_id=%s", queue_message_id)
+            return True
+    else:
+        now = int(time.time())
+        with sqlite3.connect(DB_PATH) as db:
+            db.row_factory = sqlite3.Row
+            row = db.execute("select job_id from jobs where status='queued' order by created_at limit 1").fetchone()
+            if not row:
+                return False
+            job_id = row["job_id"]
+            changed = db.execute(
+                "update jobs set status='running',updated_at=? where job_id=? and status='queued'",
+                (now, job_id),
+            ).rowcount
+            if not changed:
+                return True
 
     job = get_job(job_id)
-    task_id = int(job["task_id"]) if job else 0
+    if not job:
+        logger.error("Claimed render job is missing from local cache job_id=%s", job_id)
+        return True
+    task_id = int(job["task_id"])
+    heartbeat_stop = threading.Event()
+    heartbeat_thread = None
+    if queue_message_id:
+        heartbeat_thread = threading.Thread(
+            target=_queue_heartbeat_loop,
+            args=(queue_client, queue_message_id, heartbeat_stop),
+            daemon=True,
+        )
+        heartbeat_thread.start()
+
     try:
         result = render_and_callback(job_id)
         with sqlite3.connect(DB_PATH) as db:
-            db.execute("update jobs set status='done',result=?,error=null,updated_at=? where job_id=?",
-                       (json.dumps(result), int(time.time()), job_id))
+            db.execute(
+                "update jobs set status='done',result=?,error=null,updated_at=? where job_id=?",
+                (json.dumps(result), int(time.time()), job_id),
+            )
+        if queue_message_id:
+            try:
+                if not queue_client.ack(queue_message_id):
+                    logger.warning("Completed render message remains queued for redelivery message_id=%s", queue_message_id)
+            except Exception:
+                logger.exception("Could not archive completed render message_id=%s", queue_message_id)
         logger.info("Render job completed job_id=%s task_id=%s", job_id, task_id)
     except Exception as exc:
         error_message = str(exc)[:1000]
         logger.exception("Render job failed job_id=%s task_id=%s error=%s", job_id, task_id, error_message)
         with sqlite3.connect(DB_PATH) as db:
-            db.execute("update jobs set status='failed',error=?,updated_at=? where job_id=?",
-                       (error_message, int(time.time()), job_id))
+            db.execute(
+                "update jobs set status='failed',error=?,updated_at=? where job_id=?",
+                (error_message, int(time.time()), job_id),
+            )
+        callback_accepted = False
         try:
             failed_job = get_job(job_id)
             if not failed_job:
@@ -1321,9 +1379,26 @@ def process_next_job():
             callback_result = response.json()
             if not isinstance(callback_result, dict) or callback_result.get("ok") is not True:
                 raise RuntimeError("Autopolis failure callback did not confirm acceptance")
+            callback_accepted = True
             logger.info("Render failure callback accepted job_id=%s task_id=%s", job_id, task_id)
         except Exception as callback_error:
             logger.exception("Render failure callback failed job_id=%s error=%s", job_id, str(callback_error)[:500])
+
+        if queue_message_id and callback_accepted:
+            with sqlite3.connect(DB_PATH) as db:
+                db.execute(
+                    "update jobs set status='failed_callback_accepted',updated_at=? where job_id=?",
+                    (int(time.time()), job_id),
+                )
+            try:
+                if not queue_client.ack(queue_message_id):
+                    logger.warning("Failed render message remains queued for redelivery message_id=%s", queue_message_id)
+            except Exception:
+                logger.exception("Could not archive failed render message_id=%s", queue_message_id)
+    finally:
+        if heartbeat_thread:
+            heartbeat_stop.set()
+            heartbeat_thread.join(timeout=2)
     return True
 
 
