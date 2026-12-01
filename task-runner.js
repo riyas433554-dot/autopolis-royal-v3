@@ -9,6 +9,8 @@ export function createTaskRunner({
   now = Date.now,
   staleRenderAgeMs = 5 * 60 * 1000,
   staleRenderRetryIntervalMs = 60 * 1000,
+  rendererBaseUrl = process.env.VIDEO_RENDERER_URL || '',
+  rendererKeepAliveIntervalMs = 60 * 1000,
 }) {
   if (!baseUrl) throw new Error('Task runner baseUrl is required');
   if (!token) throw new Error('Task runner owner token is required');
@@ -18,6 +20,7 @@ export function createTaskRunner({
   let activeTicks = 0;
   let loopPromise = null;
   let lastStaleRenderRetryAt = 0;
+  let lastRendererKeepAliveAt = 0;
   let staleRenderRetryPromise = null;
   const controllers = new Set();
   const sleepers = new Map();
@@ -36,15 +39,34 @@ export function createTaskRunner({
           const module = await import('./api/db-client.js');
           client = module.default;
         }
-        const cutoff = new Date(nowMs - staleRenderAgeMs).toISOString();
-        const { data, error } = await client.from('video_render_jobs')
+        const { data: pending, error } = await client.from('video_render_jobs')
           .select('task_id,submitted_at')
           .eq('status', 'submitted')
-          .lt('submitted_at', cutoff)
-          .limit(5);
+          .limit(10);
         if (error) throw error;
 
-        for (const row of data || []) {
+        if ((pending || []).length && rendererBaseUrl &&
+            nowMs - lastRendererKeepAliveAt >= rendererKeepAliveIntervalMs) {
+          lastRendererKeepAliveAt = nowMs;
+          try {
+            const health = await fetchImpl(new URL('/health', rendererBaseUrl), {
+              method: 'GET',
+              headers: { authorization: 'Bearer ' + token },
+              signal: AbortSignal.timeout(15 * 1000),
+            });
+            if (!health.ok) throw new Error('HTTP ' + health.status);
+            logger.info('[Autopolis render keepalive] worker awake for ' + pending.length + ' submitted job(s)');
+          } catch (error) {
+            logger.warn('[Autopolis render keepalive] failed:', String(error?.message || error));
+          }
+        }
+
+        const cutoffMs = nowMs - staleRenderAgeMs;
+        const stale = (pending || []).filter(row => {
+          const submittedMs = Date.parse(row.submitted_at);
+          return Number.isFinite(submittedMs) && submittedMs <= cutoffMs;
+        }).slice(0, 5);
+        for (const row of stale) {
           try {
             const response = await fetchImpl(new URL('/api/video-render-retry', baseUrl), {
               method: 'POST',
