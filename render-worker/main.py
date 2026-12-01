@@ -145,7 +145,9 @@ def cache_claimed_job(queue_message: dict):
     created_at = int(envelope.get("job_created_at") or 0)
     if not job_id or not isinstance(payload, dict) or created_at <= 0:
         raise RuntimeError("Durable render queue message is missing job metadata")
-    if int(payload.get("task_id") or 0) <= 0 or not payload.get("callback_url"):
+    payload_task_id = int(payload.get("task_id") or 0)
+    envelope_task_id = int(envelope.get("task_id") or 0)
+    if payload_task_id <= 0 or payload_task_id != envelope_task_id or not payload.get("callback_url"):
         raise RuntimeError("Durable render queue message has an invalid render payload")
 
     now = int(time.time())
