@@ -1,0 +1,8 @@
+Third-party workflow attribution
+
+The workflow file openjutsu-wan22-animate-14b.json is derived from:
+SydFloyd/openjutsu, workflows/recast_wan22_animate.json
+Source: https://github.com/SydFloyd/openjutsu/blob/main/workflows/recast_wan22_animate.json
+License: Apache License 2.0 (full text in LICENSE)
+
+The workflow's model weights, ComfyUI custom nodes, and model training data have separate licenses. The Apache license on this workflow does not grant rights to those model weights or user-supplied media.
