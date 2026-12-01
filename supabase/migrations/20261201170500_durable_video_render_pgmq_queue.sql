@@ -125,4 +125,4 @@ REVOKE ALL ON FUNCTION public.autopolis_ack_video_render(bigint) FROM PUBLIC, an
 GRANT EXECUTE ON FUNCTION public.autopolis_enqueue_video_render(bigint, uuid, text, jsonb) TO service_role;
 GRANT EXECUTE ON FUNCTION public.autopolis_claim_video_render(integer, integer) TO service_role;
 GRANT EXECUTE ON FUNCTION public.autopolis_heartbeat_video_render(bigint, integer) TO service_role;
-GRANT EXECUTE ON FUNCTION public.autopolis_archive_video_render(bigint) TO service_role;
+GRANT EXECUTE ON FUNCTION public.autopolis_ack_video_render(bigint) TO service_role;
