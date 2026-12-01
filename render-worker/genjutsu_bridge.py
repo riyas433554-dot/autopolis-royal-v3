@@ -1,0 +1,496 @@
+"""Authenticated ComfyUI bridge for task-scoped Open Genjutsu recast jobs.
+
+Run as a separate GPU worker service. It advertises Genjutsu only when a real ComfyUI
+endpoint and an administrator-supplied, inspected API workflow are configured.
+"""
+import asyncio
+import copy
+import hashlib
+import hmac
+import json
+import os
+import re
+import sqlite3
+import subprocess
+import tempfile
+import time
+import uuid
+from contextlib import asynccontextmanager
+from pathlib import Path
+from urllib.parse import urlparse, urlencode
+
+import requests
+from fastapi import FastAPI, Header, HTTPException
+from pydantic import BaseModel, Field, field_validator
+
+DB_PATH = os.getenv("MEDIA_TOOL_WORKER_DB", "/data/media-tool-worker.sqlite")
+MAX_VIDEO_BYTES = 50 * 1024 * 1024
+MAX_IMAGE_BYTES = 10 * 1024 * 1024
+MAX_OUTPUT_BYTES = 50 * 1024 * 1024
+VIDEO_EXTENSIONS = {".mp4", ".mov", ".webm"}
+IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp"}
+
+
+def safe_relative_path(value: str) -> bool:
+    if not isinstance(value, str) or not value or len(value) > 500 or value.startswith("/") or "\\0" in value:
+        return False
+    parts = value.replace("\\\\", "/").split("/")
+    return all(part and part not in {".", ".."} for part in parts)
+
+
+def validate_media_mapping(task_id: int, company_id: int, input_paths: list[str],
+                           media_inputs: list[dict], supabase_url: str) -> list[dict]:
+    if not isinstance(input_paths, list) or not 2 <= len(input_paths) <= 6:
+        raise ValueError("Genjutsu needs one driving video and 1–5 reference images")
+    if not isinstance(media_inputs, list) or len(media_inputs) != len(input_paths):
+        raise ValueError("Every Genjutsu input must have a signed media URL")
+    expected_prefix = f"company/{int(company_id)}/tasks/{int(task_id)}/"
+    expected_host = urlparse(supabase_url).netloc.lower()
+    if not expected_host:
+        raise ValueError("SUPABASE_URL is required to validate signed media URLs")
+    result = []
+    for index, (path, item) in enumerate(zip(input_paths, media_inputs)):
+        if not safe_relative_path(path) or not path.startswith(expected_prefix):
+            raise ValueError("Media object is outside the assigned task/company scope")
+        relative = path[len(expected_prefix):].split("/")
+        if len(relative) != 2 or not re.fullmatch(r"[0-9a-f-]{36}", relative[0], re.I):
+            raise ValueError("Invalid task media object key")
+        extension = Path(relative[1]).suffix.lower()
+        if index == 0 and extension not in VIDEO_EXTENSIONS:
+            raise ValueError("First Genjutsu input must be a driving video")
+        if index > 0 and extension not in IMAGE_EXTENSIONS:
+            raise ValueError("Genjutsu references must be PNG/JPEG/WebP images")
+        if not isinstance(item, dict) or item.get("path") != path:
+            raise ValueError("Media path-to-URL mapping mismatch")
+        url = urlparse(str(item.get("signed_url") or ""))
+        if url.scheme != "https" or url.netloc.lower() != expected_host or not url.path.startswith("/storage/v1/object/sign/"):
+            raise ValueError("Signed media URL must be HTTPS from the configured Supabase Storage origin")
+        result.append({"path": path, "signed_url": item["signed_url"], "extension": extension})
+    return result
+
+
+def validate_bindings(bindings: dict, workflow: dict, reference_count: int) -> dict:
+    if not isinstance(bindings, dict) or not isinstance(workflow, dict):
+        raise ValueError("Genjutsu workflow/bindings must be JSON objects")
+    nodes = workflow.get("prompt") if isinstance(workflow.get("prompt"), dict) else workflow
+    if not isinstance(nodes, dict) or not nodes:
+        raise ValueError("Workflow must be a non-empty ComfyUI API graph")
+    video = bindings.get("video")
+    refs = bindings.get("reference_images")
+    output_ids = bindings.get("output_node_ids")
+    if not isinstance(video, dict) or not isinstance(refs, list) or len(refs) < reference_count:
+        raise ValueError("Workflow bindings must map a video and every selected reference image")
+    if not isinstance(output_ids, list) or not output_ids:
+        raise ValueError("Workflow bindings must declare output_node_ids")
+    required = [video, *refs[:reference_count]]
+    for binding in required:
+        node_id = str(binding.get("node_id", "")) if isinstance(binding, dict) else ""
+        input_name = str(binding.get("input", "")) if isinstance(binding, dict) else ""
+        if node_id not in nodes or not input_name or not isinstance(nodes[node_id].get("inputs"), dict) or input_name not in nodes[node_id]["inputs"]:
+            raise ValueError("Workflow binding points to a missing node/input")
+    for node_id in output_ids:
+        if str(node_id) not in nodes:
+            raise ValueError("Workflow output_node_ids contains an unknown node")
+    for optional in ("prompt", "seed"):
+        binding = bindings.get(optional)
+        if binding:
+            node_id, input_name = str(binding.get("node_id", "")), str(binding.get("input", ""))
+            if node_id not in nodes or input_name not in nodes[node_id].get("inputs", {}):
+                raise ValueError("Workflow optional " + optional + " binding points to a missing node/input")
+    return {"video": video, "reference_images": refs[:reference_count],
+            "prompt": bindings.get("prompt"), "seed": bindings.get("seed"),
+            "output_node_ids": [str(value) for value in output_ids]}
+
+
+def authorized(header: str | None) -> bool:
+    expected = os.getenv("MEDIA_TOOL_WORKER_TOKEN", "").strip()
+    return bool(expected and header and hmac.compare_digest(header, "Bearer " + expected))
+
+
+def worker_config() -> dict:
+    comfy_url = os.getenv("GENJUTSU_COMFYUI_URL", "").strip().rstrip("/")
+    workflow_path = os.getenv("GENJUTSU_WORKFLOW_PATH", "").strip()
+    bindings_raw = os.getenv("GENJUTSU_BINDINGS_JSON", "").strip()
+    supabase_url = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
+    autopolis_url = os.getenv("AUTOPOLIS_PUBLIC_URL", "").strip().rstrip("/")
+    token = os.getenv("MEDIA_TOOL_WORKER_TOKEN", "").strip()
+    if not all((comfy_url, workflow_path, bindings_raw, supabase_url, autopolis_url, token)):
+        return {"configured": False}
+    parsed = urlparse(comfy_url)
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc or parsed.username or parsed.password:
+        return {"configured": False}
+    try:
+        bindings = json.loads(bindings_raw)
+        workflow = json.loads(Path(workflow_path).read_text(encoding="utf-8"))
+        validate_bindings(bindings, workflow, 1)
+    except Exception:
+        return {"configured": False}
+    return {"configured": True, "comfy_url": comfy_url, "workflow_path": workflow_path,
+            "bindings": bindings, "workflow": workflow, "supabase_url": supabase_url,
+            "autopolis_url": autopolis_url, "token": token}
+
+
+class MediaInput(BaseModel):
+    path: str = Field(min_length=1, max_length=500)
+    signed_url: str = Field(min_length=1, max_length=3000)
+    expires_in_seconds: int = Field(default=1800, ge=1, le=3600)
+
+
+class MediaJobRequest(BaseModel):
+    task_id: int = Field(gt=0)
+    company_id: int = Field(gt=0)
+    action: str
+    request: str = Field(min_length=1, max_length=8000)
+    project_path: str = Field(default="", max_length=240)
+    input_paths: list[str] = Field(min_length=2, max_length=6)
+    media_inputs: list[MediaInput] = Field(min_length=2, max_length=6)
+    files: list[dict] = Field(default_factory=list, max_length=100)
+
+    @field_validator("action")
+    @classmethod
+    def require_genjutsu(cls, value: str) -> str:
+        if value != "genjutsu_recast":
+            raise ValueError("This bridge only accepts genjutsu_recast")
+        return value
+
+
+def init_db():
+    Path(DB_PATH).parent.mkdir(parents=True, exist_ok=True)
+    with sqlite3.connect(DB_PATH) as db:
+        db.execute("""create table if not exists media_jobs (
+          job_id text primary key, idempotency_key text not null unique,
+          task_id integer not null, company_id integer not null, action text not null,
+          payload text not null, status text not null, result text, error text,
+          created_at integer not null, updated_at integer not null
+        )""")
+        db.execute("create index if not exists media_jobs_status_created on media_jobs(status,created_at)")
+
+
+def get_job(job_id: str):
+    with sqlite3.connect(DB_PATH) as db:
+        db.row_factory = sqlite3.Row
+        row = db.execute("select * from media_jobs where job_id=?", (job_id,)).fetchone()
+        return dict(row) if row else None
+
+
+def enqueue_job(body: dict) -> tuple[str, str]:
+    key = hashlib.sha256(json.dumps({
+        "task_id": body["task_id"], "company_id": body["company_id"], "action": body["action"],
+        "input_paths": body["input_paths"], "request": body["request"],
+    }, sort_keys=True).encode()).hexdigest()
+    now = int(time.time())
+    with sqlite3.connect(DB_PATH) as db:
+        db.row_factory = sqlite3.Row
+        existing = db.execute("select job_id,status from media_jobs where idempotency_key=?", (key,)).fetchone()
+        if existing:
+            return existing["job_id"], existing["status"]
+        job_id = str(uuid.uuid4())
+        db.execute("insert into media_jobs(job_id,idempotency_key,task_id,company_id,action,payload,status,created_at,updated_at) values(?,?,?,?,?,?,?,?,?)",
+                   (job_id,key,body["task_id"],body["company_id"],body["action"],json.dumps(body),"queued",now,now))
+        return job_id, "queued"
+
+
+def download_media_inputs(job_id: str, task_id: int, company_id: int, input_paths: list[str],
+                         media_inputs: list[dict], supabase_url: str, target_dir: str) -> list[str]:
+    mapping = validate_media_mapping(task_id, company_id, input_paths, media_inputs, supabase_url)
+    downloaded = []
+    for index, item in enumerate(mapping):
+        extension = item["extension"]
+        limit = MAX_VIDEO_BYTES if index == 0 else MAX_IMAGE_BYTES
+        filename = f"source-{index:02d}{extension}"
+        target = os.path.join(target_dir, filename)
+        with requests.get(item["signed_url"], stream=True, timeout=(20, 120), allow_redirects=False) as response:
+            if response.status_code != 200:
+                raise RuntimeError(f"Private media download failed with HTTP {response.status_code}")
+            content_type = response.headers.get("content-type", "").split(";")[0].lower()
+            expected_types = {"video/mp4", "video/quicktime", "video/webm"} if index == 0 else {"image/png", "image/jpeg", "image/webp"}
+            if content_type and content_type not in expected_types and content_type != "application/octet-stream":
+                raise RuntimeError("Private media object MIME does not match its extension")
+            length = response.headers.get("content-length")
+            if length and int(length) > limit:
+                raise RuntimeError("Private media input exceeds the configured size limit")
+            written = 0
+            with open(target, "wb") as output:
+                for chunk in response.iter_content(chunk_size=1024 * 1024):
+                    if not chunk:
+                        continue
+                    written += len(chunk)
+                    if written > limit:
+                        raise RuntimeError("Private media input exceeded the streaming size limit")
+                    output.write(chunk)
+        if written <= 0:
+            raise RuntimeError("Private media input is empty")
+        downloaded.append(target)
+    return downloaded
+
+
+def upload_to_comfy(comfy_url: str, source_path: str, filename: str, subfolder: str) -> str:
+    mime = "video/mp4" if Path(filename).suffix.lower() in VIDEO_EXTENSIONS else "image/" + Path(filename).suffix.lower().lstrip(".")
+    if mime == "image/jpg":
+        mime = "image/jpeg"
+    with open(source_path, "rb") as media:
+        response = requests.post(comfy_url + "/upload/image",
+            files={"image": (filename, media, mime)},
+            data={"type": "input", "subfolder": subfolder, "overwrite": "false"},
+            timeout=(20, 300))
+    if not response.ok:
+        raise RuntimeError(f"ComfyUI media upload failed with HTTP {response.status_code}")
+    payload = response.json()
+    name = str(payload.get("name") or "")
+    folder = str(payload.get("subfolder") or "")
+    if not name or Path(name).name != name or ".." in name or folder.startswith("/") or ".." in folder.split("/"):
+        raise RuntimeError("ComfyUI returned an unsafe uploaded media name")
+    return (folder + "/" if folder else "") + name
+
+
+def bind_workflow(workflow: dict, bindings: dict, uploaded_paths: list[str], prompt: str, seed: int) -> dict:
+    graph = copy.deepcopy(workflow.get("prompt") if isinstance(workflow.get("prompt"), dict) else workflow)
+    checked = validate_bindings(bindings, graph, len(uploaded_paths) - 1)
+    video = checked["video"]
+    graph[str(video["node_id"])]["inputs"][str(video["input"])] = uploaded_paths[0]
+    for binding, path in zip(checked["reference_images"], uploaded_paths[1:]):
+        graph[str(binding["node_id"])]["inputs"][str(binding["input"])] = path
+    if checked["prompt"]:
+        graph[str(checked["prompt"]["node_id"])]["inputs"][str(checked["prompt"]["input"])] = prompt
+    if checked["seed"]:
+        graph[str(checked["seed"]["node_id"])]["inputs"][str(checked["seed"]["input"])] = seed
+    return graph
+
+
+def ffprobe(path: str) -> dict:
+    command = [os.getenv("FFPROBE_BINARY", "ffprobe"), "-v", "error", "-show_streams", "-show_format", "-of", "json", path]
+    result = subprocess.run(command, capture_output=True, text=True, timeout=120, check=True)
+    data = json.loads(result.stdout)
+    video = next((stream for stream in data.get("streams", []) if stream.get("codec_type") == "video"), None)
+    if not video:
+        raise RuntimeError("QC failed: output contains no video stream")
+    duration = float(data.get("format", {}).get("duration") or video.get("duration") or 0)
+    width, height = int(video.get("width") or 0), int(video.get("height") or 0)
+    if duration <= 0 or width <= 0 or height <= 0:
+        raise RuntimeError("QC failed: invalid video duration or dimensions")
+    return {"duration_seconds": round(duration, 3), "width": width, "height": height,
+            "video_codec": str(video.get("codec_name") or ""), "has_audio": any(s.get("codec_type") == "audio" for s in data.get("streams", []))}
+
+
+def upload_output_to_autopolis(path: str, task_id: int, company_id: int, job_id: str) -> dict:
+    base = os.getenv("AUTOPOLIS_PUBLIC_URL", "").rstrip("/")
+    token = os.getenv("MEDIA_TOOL_WORKER_TOKEN", "").strip()
+    if not base or not token:
+        raise RuntimeError("Autopolis output storage API is not configured")
+    size = os.path.getsize(path)
+    if size <= 0 or size > MAX_OUTPUT_BYTES:
+        raise RuntimeError("Final MP4 must be non-empty and no larger than 50 MB")
+    digest = hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    body = {"task_id": task_id, "company_id": company_id, "job_id": job_id, "size_bytes": size, "sha256": digest}
+    endpoint = base + "/api/company-media-output"
+    headers = {"authorization": "Bearer " + token, "content-type": "application/json"}
+    grant = requests.post(endpoint, headers=headers, json={**body, "action": "upload_url"}, timeout=60)
+    if not grant.ok:
+        raise RuntimeError(f"Autopolis output upload grant failed with HTTP {grant.status_code}")
+    signed = grant.json()
+    upload = requests.put(signed["signed_url"], data=open(path, "rb"),
+                          headers={"content-type": "video/mp4", "x-upsert": "false"}, timeout=(30, 900))
+    if not upload.ok:
+        raise RuntimeError(f"Private output upload failed with HTTP {upload.status_code}")
+    complete = requests.post(endpoint, headers=headers, json={**body, "action": "complete", "path": signed["path"]}, timeout=60)
+    if not complete.ok:
+        raise RuntimeError(f"Autopolis output receipt verification failed with HTTP {complete.status_code}")
+    return complete.json()
+
+
+def execute_genjutsu(job_id: str, payload: dict) -> dict:
+    config = worker_config()
+    if not config["configured"]:
+        raise RuntimeError("Genjutsu worker is not configured with ComfyUI, workflow and bindings")
+    task_id, company_id = int(payload["task_id"]), int(payload["company_id"])
+    inputs = [item if isinstance(item, dict) else item.model_dump() for item in payload["media_inputs"]]
+    with tempfile.TemporaryDirectory(prefix="autopolis-genjutsu-") as temp:
+        sources = download_media_inputs(job_id, task_id, company_id, payload["input_paths"], inputs,
+                                       config["supabase_url"], temp)
+        subfolder = f"autopolis/{company_id}/{task_id}/{job_id}"
+        uploaded = []
+        for index, source in enumerate(sources):
+            uploaded.append(upload_to_comfy(config["comfy_url"], source, f"{job_id}-{index}{Path(source).suffix}", subfolder))
+        graph = bind_workflow(config["workflow"], config["bindings"], uploaded, payload["request"], int(uuid.uuid4().int % (2**31)))
+        prompt_response = requests.post(config["comfy_url"] + "/prompt",
+            json={"prompt": graph, "client_id": job_id}, timeout=60)
+        if not prompt_response.ok:
+            raise RuntimeError(f"ComfyUI prompt submission failed with HTTP {prompt_response.status_code}: {prompt_response.text[:300]}")
+        prompt_id = str(prompt_response.json().get("prompt_id") or "")
+        if not prompt_id:
+            raise RuntimeError("ComfyUI returned no prompt_id")
+        deadline = time.time() + int(os.getenv("GENJUTSU_JOB_TIMEOUT_SECONDS", "7200"))
+        history_entry = None
+        while time.time() < deadline:
+            history_response = requests.get(config["comfy_url"] + "/history/" + prompt_id, timeout=30)
+            history_response.raise_for_status()
+            history = history_response.json()
+            history_entry = history.get(prompt_id)
+            if history_entry and history_entry.get("outputs"):
+                break
+            status = (history_entry or {}).get("status", {})
+            if status.get("status_str") == "error" or status.get("completed") is True and not (history_entry or {}).get("outputs"):
+                raise RuntimeError("ComfyUI workflow failed: " + json.dumps(status.get("messages", []))[:500])
+            time.sleep(3)
+        else:
+            raise RuntimeError("Genjutsu ComfyUI job exceeded its configured timeout")
+        outputs = history_entry.get("outputs", {})
+        output_ids = [str(value) for value in config["bindings"].get("output_node_ids", [])]
+        candidates = []
+        for node_id in output_ids:
+            node_output = outputs.get(node_id, {})
+            for key in ("videos", "gifs"):
+                for item in node_output.get(key, []) if isinstance(node_output.get(key), list) else []:
+                    if Path(str(item.get("filename") or "")).suffix.lower() in {".mp4", ".mov", ".webm", ".gif"}:
+                        candidates.append(item)
+        if not candidates:
+            raise RuntimeError("Configured output nodes did not return a video artifact")
+        item = candidates[0]
+        params = urlencode({"filename": item["filename"], "subfolder": item.get("subfolder", ""), "type": item.get("type", "output")})
+        view = requests.get(config["comfy_url"] + "/view?" + params, stream=True, timeout=(20, 300), allow_redirects=False)
+        if not view.ok:
+            raise RuntimeError(f"Could not retrieve ComfyUI output (HTTP {view.status_code})")
+        generated = os.path.join(temp, "generated-source" + Path(item["filename"]).suffix.lower())
+        size = 0
+        with open(generated, "wb") as target:
+            for chunk in view.iter_content(1024 * 1024):
+                if chunk:
+                    size += len(chunk)
+                    if size > MAX_OUTPUT_BYTES:
+                        raise RuntimeError("Generated preview exceeded the 50 MB output cap")
+                    target.write(chunk)
+        if size <= 0:
+            raise RuntimeError("ComfyUI output file is empty")
+        final = os.path.join(temp, "final.mp4")
+        source_audio = ffprobe(sources[0])["has_audio"]
+        if source_audio:
+            command = [os.getenv("FFMPEG_BINARY", "ffmpeg"), "-hide_banner", "-loglevel", "error", "-y",
+                       "-i", generated, "-i", sources[0], "-map", "0:v:0", "-map", "1:a:0?",
+                       "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p",
+                       "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", final]
+        else:
+            command = [os.getenv("FFMPEG_BINARY", "ffmpeg"), "-hide_banner", "-loglevel", "error", "-y",
+                       "-i", generated, "-map", "0:v:0", "-c:v", "libx264", "-preset", "medium",
+                       "-crf", "18", "-pix_fmt", "yuv420p", "-movflags", "+faststart", final]
+        subprocess.run(command, capture_output=True, text=True, timeout=1800, check=True)
+        qc = ffprobe(final)
+        min_edge = min(qc["width"], qc["height"])
+        if min_edge < int(os.getenv("GENJUTSU_MIN_SHORT_EDGE", "360")) or max(qc["width"], qc["height"]) < int(os.getenv("GENJUTSU_MIN_LONG_EDGE", "640")):
+            raise RuntimeError(f"QC failed: output resolution {qc['width']}x{qc['height']} is below professional preview floor")
+        final_size = os.path.getsize(final)
+        digest = hashlib.sha256(Path(final).read_bytes()).hexdigest()
+        artifact = upload_output_to_autopolis(final, task_id, company_id, job_id)
+        receipt = {
+            "verified": True, "sha256": digest, "size_bytes": final_size, "ffprobe": qc,
+            "workflow_sha256": hashlib.sha256(Path(config["workflow_path"]).read_bytes()).hexdigest(),
+            "comfy_prompt_id": prompt_id, "tool_version": "autopolis-genjutsu-bridge/0.1",
+            "audio_policy": "original source audio restored when present",
+        }
+        return {"artifact": artifact, "receipt": receipt, "qc_report": qc}
+
+
+def process_next_job() -> bool:
+    now = int(time.time())
+    with sqlite3.connect(DB_PATH) as db:
+        db.row_factory = sqlite3.Row
+        row = db.execute("select job_id,payload from media_jobs where status='queued' order by created_at limit 1").fetchone()
+        if not row:
+            return False
+        job_id = row["job_id"]
+        changed = db.execute("update media_jobs set status='running',updated_at=? where job_id=? and status='queued'", (now,job_id)).rowcount
+        if not changed:
+            return True
+    try:
+        result = execute_genjutsu(job_id, json.loads(row["payload"]))
+        with sqlite3.connect(DB_PATH) as db:
+            db.execute("update media_jobs set status='succeeded',result=?,error=null,updated_at=? where job_id=?",
+                       (json.dumps(result),int(time.time()),job_id))
+    except Exception as exc:
+        with sqlite3.connect(DB_PATH) as db:
+            db.execute("update media_jobs set status='failed',error=?,updated_at=? where job_id=?",
+                       (str(exc)[:1200],int(time.time()),job_id))
+    return True
+
+
+async def worker_loop():
+    while True:
+        worked = await asyncio.to_thread(process_next_job)
+        if not worked:
+            await asyncio.sleep(2)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    init_db()
+    worker = asyncio.create_task(worker_loop())
+    yield
+    worker.cancel()
+    try:
+        await worker
+    except asyncio.CancelledError:
+        pass
+
+
+app = FastAPI(title="Autopolis Genjutsu Media Worker", version="0.1.0", lifespan=lifespan,
+              docs_url=None, redoc_url=None, openapi_url=None)
+
+
+@app.get("/health")
+def health():
+    return {"ok": True, "service": "autopolis-genjutsu-media-worker"}
+
+
+@app.get("/v1/capabilities")
+def capabilities(authorization: str | None = Header(default=None)):
+    if not authorized(authorization):
+        raise HTTPException(status_code=401, detail="Media worker token required")
+    config = worker_config()
+    if not config["configured"]:
+        return {"worker": "autopolis-genjutsu-media-worker", "features": [], "status": "not_configured"}
+    try:
+        response = requests.get(config["comfy_url"] + "/system_stats", timeout=5)
+        response.raise_for_status()
+    except Exception:
+        return {"worker": "autopolis-genjutsu-media-worker", "features": [], "status": "comfyui_unavailable"}
+    return {"worker": "autopolis-genjutsu-media-worker", "features": ["genjutsu"], "status": "online",
+            "versions": {"bridge": "0.1.0", "comfyui": "connected"}}
+
+
+@app.post("/v1/jobs", status_code=202)
+def create_job(body: MediaJobRequest, authorization: str | None = Header(default=None)):
+    if not authorized(authorization):
+        raise HTTPException(status_code=401, detail="Media worker token required")
+    config = worker_config()
+    if not config["configured"]:
+        raise HTTPException(status_code=503, detail="Genjutsu ComfyUI workflow is not configured")
+    try:
+        validate_media_mapping(body.task_id, body.company_id, body.input_paths,
+                               [item.model_dump() for item in body.media_inputs], config["supabase_url"])
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    payload = body.model_dump(mode="json")
+    job_id, status = enqueue_job(payload)
+    return {"job_id": job_id, "status": status}
+
+
+@app.get("/v1/jobs/{job_id}")
+def read_job(job_id: str, authorization: str | None = Header(default=None)):
+    if not authorized(authorization):
+        raise HTTPException(status_code=401, detail="Media worker token required")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,160}", job_id):
+        raise HTTPException(status_code=400, detail="Invalid job_id")
+    job = get_job(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+    result = json.loads(job["result"]) if job["result"] else None
+    artifacts = []
+    receipt = None
+    if result:
+        receipt = result.get("receipt")
+        artifact = result.get("artifact")
+        if artifact:
+            artifacts = [{"path": artifact.get("path"), "url": artifact.get("signed_url"),
+                          "sha256": artifact.get("sha256"), "size_bytes": artifact.get("size_bytes")}]
+    return {"job_id": job_id, "task_id": job["task_id"], "company_id": job["company_id"],
+            "action": job["action"], "status": job["status"], "result": result,
+            "artifacts": artifacts, "receipt": receipt, "error": job["error"]}
