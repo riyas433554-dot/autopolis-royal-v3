@@ -4,7 +4,7 @@ The task runner now has a **Private Reference Media** control on queued tasks. S
 
 ## Limits
 
-- Driving video: MP4, MOV or WebM; 50 MB maximum.
+- Driving video: MP4, MOV or WebM; 50 MB maximum; up to 4.8 seconds for the bundled one-window recast.
 - Reference images: PNG, JPEG or WebP; 10 MB each.
 - Files are stored under a random upload UUID inside the exact company/task path.
 - The bucket is private. No public URL or long-lived service-role key is sent to the browser.
@@ -35,13 +35,6 @@ Owner-authenticated `POST /api/company-media-upload` accepts:
 }
 ```
 
-It returns `bucket`, `path`, `token` and `signed_url`. Upload with the Supabase client:
-
-```ts
-await supabase.storage.from(bucket).uploadToSignedUrl(path, token, file, {
-  contentType: file.type,
-  upsert: false
-});
-```
+It returns `bucket`, `path`, `token` and an absolute HTTPS `signed_url`. The task runner uploads directly with a PUT to that URL, adding the returned `token` query parameter only if it is not already present, and setting the file MIME plus `x-upsert: false`. No service-role key is sent to the browser.
 
 Never put signed URLs/tokens in task descriptions, model prompts, logs, or public deliverables.
