@@ -997,7 +997,7 @@ def _render_with_motion_graphics(script: str, title: str, deliverable_type: str,
         bar_width = max(3, width // 360)
         block_width = max(12, width // 80)
         filters = [
-            f"drawbox=x='mod(t*{width * 0.10:.3f},W)':y=0:w={bar_width}:h=H:color={accent}@0.45:t=fill",
+            f"drawbox=x='mod(t*{width * 0.10:.3f},iw)':y=0:w={bar_width}:h=ih:color={accent}@0.45:t=fill",
             f"drawbox=x='W-mod(t*{width * 0.07:.3f},W)':y='mod(t*{height * 0.06:.3f},H)':w={block_width}:h={max(24, height // 5)}:color={accent}@0.16:t=fill",
             f"drawbox=x={int(width * 0.06)}:y={int(height * 0.10)}:w={int(width * 0.88)}:h={int(height * 0.80)}:color=0x020611@0.28:t=fill",
             f"drawbox=x={int(width * 0.06)}:y={int(height * 0.10)}:w={int(width * 0.88)}:h={int(height * 0.80)}:color={accent}@0.65:t={max(2, width // 540)}",
