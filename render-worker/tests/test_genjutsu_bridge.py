@@ -32,6 +32,7 @@ def test_workflow_bindings_are_checked_and_replaced_before_submission():
         "3": {"class_type": "CLIPTextEncode", "inputs": {"text": "placeholder"}},
         "4": {"class_type": "SaveVideo", "inputs": {"video": ["1", 0]}},
         "5": {"class_type": "WanAnimateToVideo", "inputs": {"width": 832, "height": 480, "length": 77}},
+        "6": {"class_type": "KSampler", "inputs": {"seed": 0}},
     }
     bindings = {
         "video": {"node_id": "1", "input": "file"},
@@ -50,6 +51,7 @@ def test_workflow_bindings_are_checked_and_replaced_before_submission():
     assert graph["2"]["inputs"]["image"] == "autopolis/character.png"
     assert graph["3"]["inputs"]["text"] == "cinematic motion"
     assert graph["5"]["inputs"] == {"width": 1920, "height": 1080, "length": 65}
+    assert graph["6"]["inputs"]["seed"] == 123
     assert graph["4"]["inputs"]["video"] == ["1", 0]
     with pytest.raises(ValueError, match="missing node/input"):
         validate_bindings({**bindings, "video": {"node_id": "99", "input": "file"}}, workflow, 1)
