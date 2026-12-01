@@ -16,7 +16,8 @@ const ENV_KEYS = [
 function withEnv(values, callback) {
   const previous = Object.fromEntries(ENV_KEYS.map(key => [key, process.env[key]]));
   for (const key of ENV_KEYS) {
-    if (Object.hasOwn(values, key)) process.env[key] = values[key];
+    if (values[key] === undefined) delete process.env[key];
+    else process.env[key] = values[key];
     else delete process.env[key];
   }
   try {
