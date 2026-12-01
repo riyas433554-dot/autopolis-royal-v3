@@ -1,5 +1,5 @@
 import pytest
-from genjutsu_bridge import bind_workflow, build_genjutsu_prompt, check_workflow_object_info, cleanup_comfy_job_files, compute_frame_plan, resolve_comfy_output_path, safe_relative_path, validate_bindings, validate_media_mapping, validate_media_paths
+from genjutsu_bridge import bind_workflow, build_genjutsu_prompt, check_workflow_object_info, cleanup_comfy_job_files, compute_frame_plan, resolve_comfy_output_path, safe_relative_path, should_keep_source_audio, validate_bindings, validate_media_mapping, validate_media_paths
 
 SUPABASE = "https://project.supabase.co"
 VIDEO = "company/8/tasks/17/123e4567-e89b-12d3-a456-426614174000/drive.mp4"
@@ -132,8 +132,13 @@ def test_media_paths_are_validated_without_persisting_download_tokens():
         validate_media_paths(17, 8, [VIDEO.replace("company/8/", "company/9/"), IMAGE])
 
 def test_recast_prompt_preserves_camera_motion_and_removes_preview_marker():
-    prompt = build_genjutsu_prompt("[PREVIEW-ONLY] Keep the source action.")
+    prompt = build_genjutsu_prompt("[PREVIEW-ONLY] [KEEP-SOURCE-AUDIO] Keep the source action.")
     assert not prompt.lower().startswith("[preview-only]")
     assert "camera movement" in prompt
     assert "temporal" not in prompt
-    assert "avoid flicker, warping" in prompt
+    assert "avoid flicker, warping" in prompt\n    assert "[KEEP-SOURCE-AUDIO]" not in prompt
+
+def test_source_audio_is_omitted_unless_explicitly_authorized():
+    assert not should_keep_source_audio("recast this clip", True)
+    assert should_keep_source_audio("[KEEP-SOURCE-AUDIO] preserve licensed source audio", True)
+    assert not should_keep_source_audio("[KEEP-SOURCE-AUDIO] keep audio", False)
