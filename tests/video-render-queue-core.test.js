@@ -54,7 +54,7 @@ test('empty claim returns null without pretending a job was acquired', async () 
   assert.deepEqual(res.body, { ok: true, message: null });
 });
 
-test('heartbeat and archive validate message ids and call only the matching RPC', async () => {
+test('heartbeat and ack validate message ids and call only the matching RPC', async () => {
   const f = fixture();
   const heartbeat = await call(f, { action: 'heartbeat', message_id: 17 });
   assert.equal(heartbeat.statusCode, 200);
