@@ -39,7 +39,7 @@ The bundled Wan Animate 14B workflow is a **single 77-frame window**:
 - normalized pose input: 16fps
 - output orientation: 1920×1080 landscape or 1080×1920 portrait, using 16-aligned native model dimensions and a small final crop
 - one reference image
-- original source audio restored when present
+- original source audio restored only with explicit owner authorization
 - final MP4 <=100 MB
 
 Production-ready requires native generated resolution (no fake upscaling), at least 1080px short edge / 1440px long edge, >=90% source duration coverage, valid video/audio streams when expected, and a verified private artifact. Only a request beginning with `[PREVIEW-ONLY]` may bypass full coverage; that receipt is marked `production_ready=false`.
