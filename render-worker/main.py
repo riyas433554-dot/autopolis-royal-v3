@@ -4,6 +4,8 @@ import hmac
 import hashlib
 import json
 import logging
+import re
+import textwrap
 import os
 import shutil
 import sqlite3
@@ -920,6 +922,124 @@ def _render_with_ltx_zerogpu(script: str, title: str, deliverable_type: str,
     return source
 
 
+
+def _motion_graphics_wrap(text: str, width: int, max_lines: int = 6) -> str:
+    clean = " ".join(str(text or "").replace("**", "").replace("__", "").split())
+    lines = textwrap.wrap(clean, width=max(12, width), break_long_words=True, break_on_hyphens=False)
+    if len(lines) > max_lines:
+        lines = lines[:max_lines]
+        lines[-1] = lines[-1].rstrip(" .") + "…"
+    return "\\n".join(lines)
+
+
+def _render_with_motion_graphics(script: str, title: str, deliverable_type: str,
+                                 resolution: str, temp: str) -> str:
+    """Render a fully local, animated motion-graphics video with FFmpeg; no cloud GPU."""
+    normalized_script = re.sub(r"\\*\\*|__|\\[[0-9:–— -]+\\]", "", str(script or ""))
+    prompts = _scene_prompts(normalized_script, limit=int(os.getenv("MOTION_GRAPHICS_SCENE_WORDS", "30")))
+    if not prompts:
+        raise RuntimeError("No script scenes available for local motion graphics")
+    max_scenes = int(os.getenv("MOTION_GRAPHICS_MAX_SCENES", "6"))
+    if max_scenes < 1:
+        raise RuntimeError("MOTION_GRAPHICS_MAX_SCENES must be positive")
+    prompts = prompts[:max_scenes]
+
+    word_count = len(normalized_script.split())
+    if word_count > 160:
+        raise RuntimeError(
+            f"Motion-graphics script is {word_count} words; shorten it to 160 words or less "
+            "so the final Short stays within 60 seconds."
+        )
+    target_duration = 45.0
+    scene_duration = target_duration / len(prompts)
+
+    target = _resolution_dimensions(resolution, deliverable_type)
+    if target is None:
+        width, height = (1080, 1920) if deliverable_type == "reel" else (1920, 1080)
+    else:
+        width, height = target
+    width = max(320, int(width))
+    height = max(320, int(height))
+
+    font = os.getenv(
+        "MOTION_GRAPHICS_FONT",
+        "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+    ).strip()
+    if not os.path.isfile(font):
+        fallback_font = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+        if os.path.isfile(fallback_font):
+            font = fallback_font
+        else:
+            raise RuntimeError("Motion graphics font missing; install fonts-noto-core in the worker image")
+
+    backgrounds = ["0x07111f", "0x10102b", "0x111827", "0x0a1628", "0x160d2b", "0x091a1a"]
+    accents = ["0x00e5ff", "0xff4fd8", "0x9bff6e", "0xffc857", "0x7c9cff", "0x50fa7b"]
+    clip_paths = []
+    safe_title = " ".join(str(title or "Autopolis").replace("**", "").split())[:90]
+
+    for index, scene in enumerate(prompts):
+        duration = round(scene_duration, 3)
+        background = backgrounds[index % len(backgrounds)]
+        accent = accents[index % len(accents)]
+        title_path = os.path.join(temp, f"motion-title-{index:03d}.txt")
+        scene_path = os.path.join(temp, f"motion-scene-{index:03d}.txt")
+        footer_path = os.path.join(temp, f"motion-footer-{index:03d}.txt")
+        with open(title_path, "w", encoding="utf-8") as file:
+            file.write(_motion_graphics_wrap(safe_title.upper(), 26, 2))
+        with open(scene_path, "w", encoding="utf-8") as file:
+            file.write(_motion_graphics_wrap(scene, max(18, int(width / max(1, height) * 30)), 6))
+        with open(footer_path, "w", encoding="utf-8") as file:
+            file.write(f"AUTOPOLIS  /  SCENE {index + 1:02d} OF {len(prompts):02d}")
+
+        title_size = max(28, int(height * 0.045))
+        scene_size = max(24, int(height * 0.027))
+        footer_size = max(18, int(height * 0.018))
+        bar_width = max(3, width // 360)
+        block_width = max(12, width // 80)
+        filters = [
+            f"drawbox=x='mod(t*{width * 0.10:.3f},W)':y=0:w={bar_width}:h=H:color={accent}@0.45:t=fill",
+            f"drawbox=x='W-mod(t*{width * 0.07:.3f},W)':y='mod(t*{height * 0.06:.3f},H)':w={block_width}:h={max(24, height // 5)}:color={accent}@0.16:t=fill",
+            f"drawbox=x={int(width * 0.06)}:y={int(height * 0.10)}:w={int(width * 0.88)}:h={int(height * 0.80)}:color=0x020611@0.28:t=fill",
+            f"drawbox=x={int(width * 0.06)}:y={int(height * 0.10)}:w={int(width * 0.88)}:h={int(height * 0.80)}:color={accent}@0.65:t={max(2, width // 540)}",
+            f"drawtext=fontfile={font}:textfile={title_path}:expansion=none:fontcolor=white:fontsize={title_size}:x=(w-text_w)/2:y={int(height * 0.16)}:shadowcolor=black@0.65:shadowx=3:shadowy=3",
+            f"drawtext=fontfile={font}:textfile={scene_path}:expansion=none:fontcolor=white:fontsize={scene_size}:line_spacing={max(4, int(height * 0.012))}:x={int(width * 0.10)}:y={int(height * 0.40)}:box=1:boxcolor=black@0.28:boxborderw={int(width * 0.035)}",
+            f"drawtext=fontfile={font}:textfile={footer_path}:expansion=none:fontcolor={accent}:fontsize={footer_size}:x={int(width * 0.08)}:y={int(height * 0.84)}",
+            f"drawbox=x=0:y=H-{max(6, height // 240)}:w='W*t/{duration:.3f}':h={max(6, height // 240)}:color={accent}@0.9:t=fill",
+            "fade=t=in:st=0:d=0.35",
+            f"fade=t=out:st={max(0.0, duration - 0.35):.3f}:d=0.35",
+        ]
+        clip_path = os.path.join(temp, f"motion-clip-{index:03d}.mp4")
+        subprocess.run([
+            "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+            "-f", "lavfi", "-i", f"color=c={background}:s={width}x{height}:r=24:d={duration:.3f}",
+            "-vf", ",".join(filters),
+            "-t", f"{duration:.3f}",
+            "-an", "-c:v", "libx264", "-preset", "ultrafast", "-threads", "1",
+            "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+            clip_path,
+        ], capture_output=True, text=True, timeout=900, check=True)
+        if not os.path.isfile(clip_path) or not os.path.getsize(clip_path):
+            raise RuntimeError(f"FFmpeg produced an empty motion-graphics scene {index + 1}")
+        clip_paths.append(clip_path)
+
+    concat_path = os.path.join(temp, "motion-graphics-clips.txt")
+    with open(concat_path, "w", encoding="utf-8") as listing:
+        for path in clip_paths:
+            listing.write("file " + json.dumps(path) + "\\n")
+    source = os.path.join(temp, "motion-graphics-visuals.mp4")
+    subprocess.run([
+        "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+        "-f", "concat", "-safe", "0", "-i", concat_path,
+        "-c:v", "libx264", "-preset", "ultrafast", "-threads", "1",
+        "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+        source,
+    ], capture_output=True, text=True, timeout=1800, check=True)
+    if not os.path.isfile(source) or not os.path.getsize(source):
+        raise RuntimeError("FFmpeg produced an empty local motion-graphics video")
+    return source
+
+
+
 def _validate_callback_response(response, action: str) -> dict:
     if not response.ok:
         raise RuntimeError(f"Autopolis {action} failed with HTTP {response.status_code}: {response.text[:400]}")
@@ -983,6 +1103,10 @@ def render_and_callback(job_id: str):
             source = _render_with_agnes_video(script, payload["title"], payload["deliverable_type"], temp)
         elif render_source == "ltx_zerogpu":
             source = _render_with_ltx_zerogpu(
+                script, payload["title"], payload["deliverable_type"], resolution, temp,
+            )
+        elif render_source == "motion_graphics":
+            source = _render_with_motion_graphics(
                 script, payload["title"], payload["deliverable_type"], resolution, temp,
             )
         else:
