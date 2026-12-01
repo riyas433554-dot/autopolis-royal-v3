@@ -336,3 +336,20 @@ def test_script_caption_fallback_covers_full_narration_duration():
     assert "Render every frame." in srt
     assert "00:00:00,000 -->" in srt
     assert "00:00:06,000" in srt
+
+
+def test_init_db_requeues_orphaned_running_jobs(monkeypatch, tmp_path):
+    import sqlite3
+
+    monkeypatch.setattr(main, "DB_PATH", str(tmp_path / "worker.sqlite"))
+    main.init_db()
+    payload = {"task_id": 29, "title": "Recovery test", "script": "Narration"}
+    job_id, status = main.enqueue_job("autopolis-task-29", payload)
+    assert status == "queued"
+
+    with sqlite3.connect(main.DB_PATH) as db:
+        db.execute("update jobs set status='running' where job_id=?", (job_id,))
+
+    main.init_db()
+    recovered = main.get_job(job_id)
+    assert recovered["status"] == "queued"
