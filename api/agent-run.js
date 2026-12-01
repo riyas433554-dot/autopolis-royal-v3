@@ -266,12 +266,12 @@ export default async function handler(req, res) {
       }},
       { type: 'function', function: {
         name: 'run_media_tool',
-        description: 'Submit a guarded job to the configured media worker. Only use actions the worker advertises. For genjutsu_recast, provide input_paths with a staged MP4/MOV/WebM driving clip first, followed by 1–5 staged PNG/JPEG/WebP character reference images; use only a task-scoped media workspace. The current local Genjutsu preview is short (up to about 2 seconds), not a long-video promise. Job submission is not proof of a completed build/render; inspect the final worker receipt and output artifact.',
+        description: 'Submit a guarded job to the configured media worker. Only use actions the worker advertises. For genjutsu_recast, input_paths must be the exact private storage object paths returned by the owner-only /api/company-media-upload signed-upload flow: one MP4/MOV/WebM driving clip first, followed by 1–5 PNG/JPEG/WebP character reference images, all uploaded under this task/company. The server verifies object ownership and creates 30-minute signed download URLs for the worker. Never fabricate paths or URLs. The local open-genjutsu preview is short (up to about 2 seconds), not a long-video promise. Job submission is not proof of a completed build/render; inspect the final worker receipt and output artifact.',
         parameters: { type: 'object', properties: {
           action: { type: 'string', enum: ['godot_validate','godot_test','godot_export','blender_validate','blender_render','blender_export','ffmpeg_probe','ffmpeg_transcode','vfx_composite','cgi_render','sfx_generate','voice_synthesize','genjutsu_recast'] },
           request: { type: 'string', minLength: 1, maxLength: 8000 },
           project_path: { type: 'string', maxLength: 240 },
-          input_paths: { type: 'array', maxItems: 30, items: { type: 'string', maxLength: 240 }, description: 'Safe relative paths to files staged in the task-owned worker workspace. For genjutsu_recast: first one MP4/MOV/WebM source video, then 1–5 PNG/JPEG/WebP reference images.' },
+          input_paths: { type: 'array', maxItems: 30, items: { type: 'string', maxLength: 240 }, description: 'Safe relative paths. For genjutsu_recast: exact private storage object keys returned by the owner upload endpoint; first one MP4/MOV/WebM source video, then 1–5 PNG/JPEG/WebP reference images, all task/company-scoped.' },
         }, required: ['action','request'], additionalProperties: false },
       }},
       { type: 'function', function: {
