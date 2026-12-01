@@ -249,7 +249,7 @@ export async function dispatchVideoRender({
     headers: {
       authorization: 'Bearer ' + token,
       'content-type': 'application/json',
-      'idempotency-key': 'autopolis-task-' + payload.task_id + '-' + createHash('sha256').update(payload.script + '\\0' + payload.resolution).digest('hex').slice(0, 16),
+      'idempotency-key': 'autopolis-task-' + payload.task_id + '-' + createHash('sha256').update(payload.script + '\\0' + payload.resolution + '\\0' + String(dispatchStartedAtMs || '')).digest('hex').slice(0, 16),
     },
     body: JSON.stringify(payload),
     signal: AbortSignal.timeout(30000),
