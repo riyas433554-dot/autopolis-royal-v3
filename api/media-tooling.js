@@ -232,7 +232,7 @@ export async function getMediaToolchainStatus({ env = process.env, fetchImpl = f
   }
 }
 
-export async function dispatchMediaToolJob({ task, profile, args, files = [], mediaInputs = [], env = process.env, fetchImpl = fetch }) {
+export async function dispatchMediaToolJob({ task, profile, args, files = [], env = process.env, fetchImpl = fetch }) {
   if (profile?.lifecycle_status !== 'company' || !Number.isInteger(Number(profile.company_id)) ||
       Number(task?.company_id) !== Number(profile.company_id)) {
     throw new Error('Media tool jobs are restricted to company agents on their assigned company task');
@@ -241,20 +241,8 @@ export async function dispatchMediaToolJob({ task, profile, args, files = [], me
   const sourceFiles = sanitizeMediaArtifactBundle(files);
   if (!sourceFiles.length && validated.action !== 'genjutsu_recast') throw new Error('No private source files found for this company task');
   if (validated.action === 'genjutsu_recast') {
-    if (!Array.isArray(mediaInputs) || mediaInputs.length !== validated.input_paths.length) {
-      throw new Error('Genjutsu requires private signed URLs for every staged media input');
-    }
-    let supabaseOrigin;
-    try { supabaseOrigin = new URL(String(env.NEXT_PUBLIC_SUPABASE_URL || '')).origin; }
-    catch { throw new Error('Supabase URL is required to validate private Genjutsu media URLs'); }
-    for (let index = 0; index < mediaInputs.length; index++) {
-      const input = mediaInputs[index];
-      if (input?.path !== validated.input_paths[index] || typeof input.signed_url !== 'string') {
-        throw new Error('Genjutsu media input mapping mismatch');
-      }
-      let url;
-      try { url = new URL(input.signed_url); } catch { throw new Error('Invalid signed media URL'); }
-      if (url.protocol !== 'https:' || url.origin !== supabaseOrigin) throw new Error('Signed media URL must use the configured Supabase HTTPS origin');
+    for (const path of validated.input_paths) {
+      validateCompanyMediaObjectPath(path, Number(profile.company_id), Number(task.id));
     }
   }
   const config = requiredEnv(env);
