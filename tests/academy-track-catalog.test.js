@@ -139,3 +139,30 @@ test('roster audit never mutates the supplied source records', () => {
   buildAcademyRosterAudit(input);
   assert.deepEqual(input, before);
 });
+
+test('maps the automation specialist family and keeps ECC roster records in manual review', () => {
+  assert.equal(
+    getTrackForAssignment({
+      buildingSlug: 'animation-anime',
+      department: 'Original anime, manga, character and story IP',
+      role: 'Automation Specialist for Autopolis Anime Studio.',
+    }).trackId,
+    'animation-anime.automation',
+  );
+
+  const report = buildAcademyRosterAudit([{
+    agentId: 104,
+    lifecycleStatus: 'academy',
+    assignedBuildingSlug: 'archive-spire',
+    agentBuildingSlug: 'agent-academy',
+    companyId: 3,
+    companyBuildingSlug: 'archive-spire',
+    buildingExists: true,
+    roleTemplateExists: true,
+    department: 'ECC',
+    role: 'Documentation and codemap specialist',
+    sourceRepo: 'affaan-m/ECC',
+  }]);
+  assert.equal(report.reviewCount, 1);
+  assert.equal(report.candidates[0].reason, 'ecc_role_requires_specialist_review');
+});
