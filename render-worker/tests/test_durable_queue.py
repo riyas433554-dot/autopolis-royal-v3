@@ -52,7 +52,7 @@ def test_empty_claim_returns_none():
 def test_heartbeat_and_ack_use_message_id():
     http = FakeHttp([
         FakeResponse(body={"ok": True, "extended": True}),
-        FakeResponse(body={"ok": True, "archived": True}),
+        FakeResponse(body={"ok": True, "acknowledged": True}),
     ])
     client = DurableQueueClient("https://autopolis.example/api/video-render-queue", "token", http)
 
