@@ -446,8 +446,8 @@ def compute_frame_plan(source_qc: dict) -> dict:
         "frames": frames,
         "input_width": 480 if portrait else 832,
         "input_height": 832 if portrait else 480,
-        "output_width": 1080 if portrait else 1920,
-        "output_height": 1920 if portrait else 1080,
+        "output_width": 1088 if portrait else 1920,
+        "output_height": 1920 if portrait else 1088,
         "fps": 16,
     }
 
@@ -547,16 +547,20 @@ def execute_genjutsu(job_id: str, payload: dict) -> dict:
                         target.write(chunk)
             if size <= 0:
                 raise RuntimeError("ComfyUI output file is empty")
+            generated_qc = ffprobe(generated)
+            if generated_qc["width"] < frame_plan["output_width"] or generated_qc["height"] < frame_plan["output_height"]:
+                raise RuntimeError(f"QC failed: model generated only {generated_qc['width']}x{generated_qc['height']}; native 1080p generation is required, no fake upscaling is allowed")
             final = os.path.join(temp, "final.mp4")
             source_audio = source_qc["has_audio"]
+            crop_filter = "crop=1920:1080" if frame_plan["output_width"] > frame_plan["output_height"] else "crop=1080:1920"
             if source_audio:
                 command = [os.getenv("FFMPEG_BINARY", "ffmpeg"), "-hide_banner", "-loglevel", "error", "-y",
                            "-i", generated, "-i", sources[0], "-map", "0:v:0", "-map", "1:a:0?",
-                           "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p",
+                           "-vf", crop_filter, "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p",
                            "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", final]
             else:
                 command = [os.getenv("FFMPEG_BINARY", "ffmpeg"), "-hide_banner", "-loglevel", "error", "-y",
-                           "-i", generated, "-map", "0:v:0", "-c:v", "libx264", "-preset", "medium",
+                           "-i", generated, "-map", "0:v:0", "-vf", crop_filter, "-c:v", "libx264", "-preset", "medium",
                            "-crf", "18", "-pix_fmt", "yuv420p", "-movflags", "+faststart", final]
             subprocess.run(command, capture_output=True, text=True, timeout=1800, check=True)
             qc = ffprobe(final)
@@ -579,7 +583,7 @@ def execute_genjutsu(job_id: str, payload: dict) -> dict:
                 "comfy_prompt_id": prompt_id, "tool_version": "autopolis-genjutsu-bridge/0.1",
                 "audio_policy": "original source audio restored when present",
                 "source_duration_seconds": source_qc["duration_seconds"],
-                "render_frame_plan": frame_plan,
+                "render_frame_plan": frame_plan,\n                "native_generation_resolution": {"width": generated_qc["width"], "height": generated_qc["height"]},
                 "coverage_ratio": round(coverage, 3),
                 "production_ready": coverage >= min_coverage and min_edge >= 1080 and max(qc["width"], qc["height"]) >= 1440,
                 "preview_only": preview_mode,
