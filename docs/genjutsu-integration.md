@@ -12,7 +12,7 @@ This is an optional motion-recast stage alongside the existing Blender, Godot, V
 - Separate `Dockerfile.genjutsu` and `render-worker/genjutsu_bridge.py` ComfyUI bridge.
 - Bundled OpenJutsu Wan Animate 14B workflow with Apache-2.0 attribution/license.
 - Readiness checks for ComfyUI, required node classes and model choices; feature stays disabled if prerequisites are missing.
-- Source normalization, native 1080p output binding, original audio restoration, ffprobe QC, output hash and strict artifact receipt.
+- Source normalization, native 1080p output binding, rights-aware audio policy, ffprobe QC, output hash and strict artifact receipt.
 - Output signed URLs are refreshed on status polling and are not persisted in the worker SQLite result.
 
 ## Reference upload
@@ -42,7 +42,7 @@ The bundled Wan Animate 14B workflow is a **single 77-frame window**:
 - original source audio restored only with explicit owner authorization
 - final MP4 <=100 MB
 
-Production-ready requires native generated resolution (no fake upscaling), at least 1080px short edge / 1440px long edge, >=90% source duration coverage, valid video/audio streams when expected, and a verified private artifact. Only a request beginning with `[PREVIEW-ONLY]` may bypass full coverage; that receipt is marked `production_ready=false`.
+Visual recast-ready requires native generated resolution (no fake upscaling), at least 1080px short edge / 1440px long edge, >=90% source duration coverage and a verified private artifact. Full production-ready additionally requires audio completion: explicitly authorized source audio or an owner-requested silent deliverable. Otherwise the receipt is a visual pass with production_ready=false; route SFX/voice/edit finishing separately. Only a request beginning with `[PREVIEW-ONLY]` may bypass full coverage; that receipt is marked `production_ready=false`.
 
 The 14B model at native 1080p can require substantial VRAM and may OOM. No render has been benchmarked on the owner's GPU yet. The output bucket allows 100 MB, but Supabase account-level upload limits may be lower; the worker fails rather than reducing quality to fit.
 
