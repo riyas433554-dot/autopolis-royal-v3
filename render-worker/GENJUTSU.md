@@ -5,9 +5,9 @@ This is a **separate** authenticated ComfyUI bridge, not the existing CPU/web vi
 ## Bring-up
 
 1. Provision a GPU-capable host with ComfyUI and the audited open-genjutsu / OpenJutsu workflow, required custom nodes and model weights. The workflow and model licenses must permit the intended commercial use.
-2. Export the workflow in ComfyUI **API format** and inspect the graph. Put it at `GENJUTSU_WORKFLOW_PATH`.
-3. Configure `GENJUTSU_BINDINGS_JSON` with the actual node IDs and input names for the driving video, every reference image, optional prompt/seed, and the SaveVideo output node. The example values are deliberately placeholders and will not run as-is.
-4. Run the bridge container using `Dockerfile.genjutsu`. Mount persistent `/data` for SQLite job state and workflow JSON, and mount the ComfyUI `input/` and `output/` directories into the bridge at the paths configured by `GENJUTSU_COMFYUI_INPUT_DIR` and `GENJUTSU_COMFYUI_OUTPUT_DIR`. Both services must see the same directories.
+2. The image bundles the attributed OpenJutsu Wan Animate 14B recast API graph and its exact node bindings (`render-worker/workflows/`). The workflow uses a 14B Wan Animate model, UMT5 text encoder, Wan VAE, CLIP Vision and DWPose preprocessing; model files and custom nodes must be installed separately.
+3. The worker checks ComfyUI `/object_info` for graph node classes and available model choices before advertising `genjutsu`. If a node/model is missing, the feature stays disabled. You may replace the workflow and bindings with another inspected API-format graph, but keep the width/height/frame bindings and output node mapped.
+4. Build from the repository root with `docker build -f Dockerfile.genjutsu -t autopolis-genjutsu-worker .`. Run the bridge on the same private Docker network as ComfyUI. Mount persistent `/data` for SQLite job state, and mount ComfyUI `input/` and `output/` into the bridge at `GENJUTSU_COMFYUI_INPUT_DIR` and `GENJUTSU_COMFYUI_OUTPUT_DIR`. Both services must see the same directories.
 5. Set `MEDIA_TOOL_WORKER_URL` to this bridge's HTTPS endpoint and set the same high-entropy `MEDIA_TOOL_WORKER_TOKEN` on Autopolis and the bridge. Do not expose ComfyUI publicly; bind it to loopback/private networking.
 6. Apply the two private-media bucket migrations only through the approved database deployment process. Do not change R2 or PayPal settings for this bridge.
 
