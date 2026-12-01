@@ -14,6 +14,7 @@ on:
       - "render-worker/**"
       - "Dockerfile"
       - "supabase/migrations/*pgmq*"
+      - "supabase/tests/pgmq_render_queue_*.sql"
   push:
     branches:
       - main
@@ -41,3 +42,28 @@ jobs:
           cache: npm
       - run: npm ci
       - run: node --test tests/video-render-queue-core.test.js
+
+  pgmq-migration-integration:
+    runs-on: ubuntu-latest
+    services:
+      pgmq:
+        image: ghcr.io/pgmq/pg17-pgmq:v1.5.1
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply migration and exercise queue functions in isolated PostgreSQL
+        run: |
+          container_id="$(docker ps -q --filter 'ancestor=ghcr.io/pgmq/pg17-pgmq:v1.5.1' | head -n 1)"
+          test -n "$container_id"
+          cat supabase/tests/pgmq_render_queue_setup.sql supabase/migrations/20261201170500_durable_video_render_pgmq_queue.sql supabase/tests/pgmq_render_queue_integration.sql \
+            | docker exec -i "$container_id" psql -U postgres -d postgres -v ON_ERROR_STOP=1
