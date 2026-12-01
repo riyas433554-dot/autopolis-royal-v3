@@ -50,7 +50,7 @@ func _setup_input() -> void:
     _bind_key("attack", KEY_J)
     _bind_key("restart", KEY_R)
 
-func _bind_key(action: String, keycode: Key) -> void:
+func _bind_key(action: String, keycode: int) -> void:
     if not InputMap.has_action(action):
         InputMap.add_action(action)
     var event := InputEventKey.new()
