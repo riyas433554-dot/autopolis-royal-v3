@@ -1,4 +1,5 @@
-name: Video render worker tests
+name: Video render worker and durable queue tests
+
 on:
   pull_request:
     paths:
@@ -8,19 +9,24 @@ on:
       - "api/video-renderer.js"
       - "api/video-render-callback.js"
       - "api/video-render-callback-core.js"
+      - "api/video-render-queue.js"
+      - "api/video-render-queue-core.js"
+      - "api/video-render-retry.js"
       - "api/video-render-publish.js"
       - "api/video-render-publish-core.js"
-      - "api/video-render-retry.js"
       - "api/video-render-storage.js"
+      - "api/owner-auth.js"
+      - "server.js"
       - "tests/video-render-callback-e2e.test.js"
+      - "tests/video-render-queue-core.test.js"
       - "tests/video-render-publish-e2e.test.js"
       - "tests/video-renderer.test.js"
-      - "scripts/run-private-render-e2e.js"
-      - "src/pages/Operations.tsx"
-      - "src/lib/api.ts"
+      - "Dockerfile"
+      - "render-worker/Dockerfile"
       - "render-worker/**"
       - "supabase/migrations/*video_render*"
-      - "supabase/migrations/*video_resolution*"
+      - "supabase/migrations/*pgmq*"
+      - "supabase/tests/pgmq_render_queue_*.sql"
   push:
     branches: [main]
     paths:
@@ -30,19 +36,28 @@ on:
       - "api/video-renderer.js"
       - "api/video-render-callback.js"
       - "api/video-render-callback-core.js"
+      - "api/video-render-queue.js"
+      - "api/video-render-queue-core.js"
+      - "api/video-render-retry.js"
       - "api/video-render-publish.js"
       - "api/video-render-publish-core.js"
-      - "api/video-render-retry.js"
       - "api/video-render-storage.js"
+      - "api/owner-auth.js"
+      - "server.js"
       - "tests/video-render-callback-e2e.test.js"
+      - "tests/video-render-queue-core.test.js"
       - "tests/video-render-publish-e2e.test.js"
       - "tests/video-renderer.test.js"
-      - "scripts/run-private-render-e2e.js"
-      - "src/pages/Operations.tsx"
-      - "src/lib/api.ts"
+      - "Dockerfile"
+      - "render-worker/Dockerfile"
       - "render-worker/**"
       - "supabase/migrations/*video_render*"
-      - "supabase/migrations/*video_resolution*"
+      - "supabase/migrations/*pgmq*"
+      - "supabase/tests/pgmq_render_queue_*.sql"
+
+permissions:
+  contents: read
+
 jobs:
   tests:
     runs-on: ubuntu-latest
@@ -52,15 +67,42 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
-      - run: node --check api/agent-run.js && node --check api/video-renderer.js && node --check api/video-render-callback.js && node --check api/video-render-publish.js && node --check api/video-render-publish-core.js && node --check api/video-render-retry.js && node --check api/video-render-storage.js && node --check api/tasks.js
-      - run: npx eslint api/agent-run.js api/video-renderer.js api/video-render-callback.js api/video-render-publish.js api/video-render-publish-core.js api/video-render-retry.js api/video-render-storage.js api/tasks.js
-      - run: node --test tests/video-renderer.test.js tests/video-render-storage.test.js tests/video-render-callback-e2e.test.js tests/video-render-publish-e2e.test.js
+      - run: npm test
+      - run: node --check api/video-renderer.js && node --check api/video-render-queue.js && node --check api/video-render-queue-core.js && node --check api/video-render-callback-core.js && node --check api/video-render-retry.js
+      - run: npx eslint api/video-renderer.js api/video-render-queue.js api/video-render-queue-core.js api/video-render-callback-core.js api/video-render-retry.js api/owner-auth.js server.js
       - run: node scripts/run-private-render-e2e.js
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
       - run: pip install -r render-worker/requirements-dev.txt
+      - run: python -m py_compile render-worker/main.py render-worker/durable_queue.py
       - run: pytest -q render-worker/tests
         env:
           PYTHONPATH: render-worker
+      - run: docker build -t autopolis-video-worker-ci -f Dockerfile .
+      - run: docker build -t autopolis-video-worker-alt-ci -f render-worker/Dockerfile render-worker
+
+  pgmq-migration-integration:
+    runs-on: ubuntu-latest
+    services:
+      pgmq:
+        image: ghcr.io/pgmq/pg17-pgmq:v1.5.1
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply migration and exercise queue functions in isolated PostgreSQL
+        run: |
+          container_id="$(docker ps -q --filter 'ancestor=ghcr.io/pgmq/pg17-pgmq:v1.5.1' | head -n 1)"
+          test -n "$container_id"
+          cat supabase/tests/pgmq_render_queue_setup.sql supabase/migrations/20261201170500_durable_video_render_pgmq_queue.sql supabase/tests/pgmq_render_queue_integration.sql \
+            | docker exec -i "$container_id" psql -U postgres -d postgres -v ON_ERROR_STOP=1
