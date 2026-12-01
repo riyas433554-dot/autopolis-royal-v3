@@ -27,6 +27,8 @@ function isSafeRelativePath(path) {
 const MAX_BUNDLE_FILES = 100;
 const MAX_BUNDLE_BYTES = 5 * 1024 * 1024;
 const MAX_BUNDLE_FILE_BYTES = 100000;
+const COMPANY_MEDIA_BUCKET = 'autopolis-company-media';
+const SIGNED_MEDIA_URL_TTL_SECONDS = 300;
 
 export function sanitizeMediaArtifactBundle(files = []) {
   if (!Array.isArray(files) || files.length > MAX_BUNDLE_FILES) {
@@ -88,6 +90,52 @@ async function workerRequest(url, token, fetchImpl, method = 'GET', body) {
   return payload;
 }
 
+export async function resolveCompanyMediaInputs({ task, profile, inputPaths = [], storageClient, env = process.env } = {}) {
+  if (profile?.lifecycle_status !== 'company' || !Number.isInteger(Number(profile.company_id)) ||
+      Number(task?.company_id) !== Number(profile.company_id)) {
+    throw new Error('Media inputs are restricted to the assigned company task');
+  }
+  if (!storageClient || typeof storageClient.storage?.from !== 'function') {
+    throw new Error('Private company media storage client is unavailable');
+  }
+  const validated = validateMediaToolRequest({
+    action: 'genjutsu_recast', request: 'Resolve private staged media inputs', input_paths: inputPaths,
+  });
+  const storage = storageClient.storage.from(COMPANY_MEDIA_BUCKET);
+  const baseUrl = String(env.NEXT_PUBLIC_SUPABASE_URL || '').trim();
+  let storageOrigin;
+  try { storageOrigin = new URL(baseUrl).origin; } catch { throw new Error('Supabase storage base URL is not configured'); }
+  const mediaInputs = [];
+  for (const path of validated.input_paths) {
+    validateCompanyMediaObjectPath(path, Number(profile.company_id), Number(task.id));
+    const slash = path.lastIndexOf('/');
+    const folder = path.slice(0, slash);
+    const filename = path.slice(slash + 1);
+    const { data: objects, error: listError } = await storage.list(folder, { search: filename, limit: 100 });
+    if (listError) throw new Error('Could not verify staged media object: ' + String(listError.message || listError).slice(0, 200));
+    if (!Array.isArray(objects) || !objects.some(object => object.name === filename && object.id)) {
+      throw new Error('Staged media file does not exist in this task workspace: ' + filename);
+    }
+    const { data, error } = await storage.createSignedUrl(path, SIGNED_MEDIA_URL_TTL_SECONDS);
+    if (error || !data?.signedUrl) throw new Error('Could not create private media download URL');
+    let signedUrl;
+    try {
+      signedUrl = new URL(data.signedUrl, storageOrigin);
+      if (signedUrl.protocol !== 'https:' || signedUrl.origin !== storageOrigin) {
+        throw new Error('Unexpected signed media URL origin');
+      }
+    } catch {
+      throw new Error('Supabase returned an invalid private media URL');
+    }
+    mediaInputs.push({
+      path,
+      signed_url: signedUrl.toString(),
+      expires_in_seconds: SIGNED_MEDIA_URL_TTL_SECONDS,
+    });
+  }
+  return mediaInputs;
+}
+
 export function listMediaToolActions() {
   return Object.keys(ACTIONS);
 }
@@ -144,14 +192,29 @@ export async function getMediaToolchainStatus({ env = process.env, fetchImpl = f
   }
 }
 
-export async function dispatchMediaToolJob({ task, profile, args, files = [], env = process.env, fetchImpl = fetch }) {
+export async function dispatchMediaToolJob({ task, profile, args, files = [], mediaInputs = [], env = process.env, fetchImpl = fetch }) {
   if (profile?.lifecycle_status !== 'company' || !Number.isInteger(Number(profile.company_id)) ||
       Number(task?.company_id) !== Number(profile.company_id)) {
     throw new Error('Media tool jobs are restricted to company agents on their assigned company task');
   }
   const validated = validateMediaToolRequest(args);
   const sourceFiles = sanitizeMediaArtifactBundle(files);
-  if (!sourceFiles.length) throw new Error('No private source files found for this company task');
+  if (!sourceFiles.length && validated.action !== 'genjutsu_recast') throw new Error('No private source files found for this company task');
+  if (validated.action === 'genjutsu_recast') {
+    if (!Array.isArray(mediaInputs) || mediaInputs.length !== validated.input_paths.length) {
+      throw new Error('Genjutsu requires private signed URLs for every staged media input');
+    }
+    const supabaseOrigin = new URL(String(env.NEXT_PUBLIC_SUPABASE_URL || '')).origin;
+    for (let index = 0; index < mediaInputs.length; index++) {
+      const input = mediaInputs[index];
+      if (input?.path !== validated.input_paths[index] || typeof input.signed_url !== 'string') {
+        throw new Error('Genjutsu media input mapping mismatch');
+      }
+      let url;
+      try { url = new URL(input.signed_url); } catch { throw new Error('Invalid signed media URL'); }
+      if (url.protocol !== 'https:' || url.origin !== supabaseOrigin) throw new Error('Signed media URL must use the configured Supabase HTTPS origin');
+    }
+  }
   const config = requiredEnv(env);
   if (!config.configured) throw new Error('Media tool worker is not configured: ' + config.missing.join(', '));
   const capabilities = await workerRequest(config.baseUrl + '/v1/capabilities', config.token, fetchImpl);
