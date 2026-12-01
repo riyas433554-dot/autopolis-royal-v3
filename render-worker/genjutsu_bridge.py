@@ -92,7 +92,7 @@ def validate_bindings(bindings: dict, workflow: dict, reference_count: int) -> d
     for node_id in output_ids:
         if str(node_id) not in nodes:
             raise ValueError("Workflow output_node_ids contains an unknown node")
-    for optional in ("prompt", "seed"):
+    for optional in ("prompt", "seed", "width", "height", "frames"):
         binding = bindings.get(optional)
         if binding:
             node_id, input_name = str(binding.get("node_id", "")), str(binding.get("input", ""))
@@ -112,20 +112,23 @@ def worker_config() -> dict:
     comfy_url = os.getenv("GENJUTSU_COMFYUI_URL", "").strip().rstrip("/")
     workflow_path = os.getenv("GENJUTSU_WORKFLOW_PATH", "").strip()
     bindings_raw = os.getenv("GENJUTSU_BINDINGS_JSON", "").strip()
+    bindings_path = os.getenv("GENJUTSU_BINDINGS_PATH", "").strip()
     supabase_url = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
     autopolis_url = os.getenv("AUTOPOLIS_PUBLIC_URL", "").strip().rstrip("/")
     comfy_input_dir = os.getenv("GENJUTSU_COMFYUI_INPUT_DIR", "").strip()
     comfy_output_dir = os.getenv("GENJUTSU_COMFYUI_OUTPUT_DIR", "").strip()
     token = os.getenv("MEDIA_TOOL_WORKER_TOKEN", "").strip()
-    if not all((comfy_url, workflow_path, bindings_raw, supabase_url, autopolis_url, comfy_input_dir, comfy_output_dir, token)) or not Path(comfy_input_dir).is_dir() or not Path(comfy_output_dir).is_dir():
+    if not all((comfy_url, workflow_path, (bindings_raw or bindings_path), supabase_url, autopolis_url, comfy_input_dir, comfy_output_dir, token)) or not Path(comfy_input_dir).is_dir() or not Path(comfy_output_dir).is_dir():
         return {"configured": False}
     parsed = urlparse(comfy_url)
     if parsed.scheme not in {"http", "https"} or not parsed.netloc or parsed.username or parsed.password:
         return {"configured": False}
     try:
-        bindings = json.loads(bindings_raw)
+        bindings = json.loads(Path(bindings_path).read_text(encoding="utf-8")) if bindings_path else json.loads(bindings_raw)
         workflow = json.loads(Path(workflow_path).read_text(encoding="utf-8"))
-        validate_bindings(bindings, workflow, 1)
+        checked = validate_bindings(bindings, workflow, 1)
+        if not all(checked.get(key) for key in ("width", "height", "frames")):
+            return {"configured": False}
     except Exception:
         return {"configured": False}
     return {"configured": True, "comfy_url": comfy_url, "workflow_path": workflow_path,
@@ -256,17 +259,19 @@ def upload_to_comfy(comfy_url: str, source_path: str, filename: str, subfolder: 
     return folder + "/" + name
 
 
-def bind_workflow(workflow: dict, bindings: dict, uploaded_paths: list[str], prompt: str, seed: int) -> dict:
+def bind_workflow(workflow: dict, bindings: dict, uploaded_paths: list[str], prompt: str, seed: int,
+                   width: int | None = None, height: int | None = None, frames: int | None = None) -> dict:
     graph = copy.deepcopy(workflow.get("prompt") if isinstance(workflow.get("prompt"), dict) else workflow)
     checked = validate_bindings(bindings, graph, len(uploaded_paths) - 1)
     video = checked["video"]
     graph[str(video["node_id"])]["inputs"][str(video["input"])] = uploaded_paths[0]
     for binding, path in zip(checked["reference_images"], uploaded_paths[1:]):
         graph[str(binding["node_id"])]["inputs"][str(binding["input"])] = path
-    if checked["prompt"]:
-        graph[str(checked["prompt"]["node_id"])]["inputs"][str(checked["prompt"]["input"])] = prompt
-    if checked["seed"]:
-        graph[str(checked["seed"]["node_id"])]["inputs"][str(checked["seed"]["input"])] = seed
+    values = {"prompt": prompt, "seed": seed, "width": width, "height": height, "frames": frames}
+    for name, value in values.items():
+        binding = checked.get(name)
+        if binding and value is not None:
+            graph[str(binding["node_id"])]["inputs"][str(binding["input"])] = value
     return graph
 
 
