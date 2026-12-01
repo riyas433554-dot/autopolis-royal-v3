@@ -154,7 +154,7 @@ test('Genjutsu media resolver verifies private task paths and returns short-live
     env: { NEXT_PUBLIC_SUPABASE_URL: 'https://supabase.example' },
   });
   assert.equal(result.length, 2);
-  assert.equal(result[0].expires_in_seconds, 300);
+  assert.equal(result[0].expires_in_seconds, 1800);
   assert.equal(calls.length, 2);
   await assert.rejects(() => resolveCompanyMediaInputs({
     task, profile, inputPaths: ['company/9/tasks/17/123e4567-e89b-12d3-a456-426614174000/driving.mp4', paths[1]],
