@@ -1,5 +1,5 @@
 import pytest
-from genjutsu_bridge import bind_workflow, check_workflow_object_info, cleanup_comfy_job_files, resolve_comfy_output_path, safe_relative_path, validate_bindings, validate_media_mapping
+from genjutsu_bridge import bind_workflow, check_workflow_object_info, cleanup_comfy_job_files, compute_frame_plan, resolve_comfy_output_path, safe_relative_path, validate_bindings, validate_media_mapping
 
 SUPABASE = "https://project.supabase.co"
 VIDEO = "company/8/tasks/17/123e4567-e89b-12d3-a456-426614174000/drive.mp4"
@@ -91,3 +91,12 @@ def test_workflow_readiness_reports_missing_custom_nodes_and_model_files():
     assert result["missing_nodes"] == ["CustomVideoNode"]
     assert result["missing_models"] == ["DWPreprocessor.bbox_detector=yolox_l.torchscript.pt",
                                         "UNETLoader.unet_name=wan2.2_animate_14B_bf16.safetensors"]
+
+def test_frame_plan_preserves_orientation_and_limits_single_window():
+    landscape = compute_frame_plan({'duration_seconds': 4.0, 'width': 1920, 'height': 1080})
+    assert landscape['frames'] % 4 == 1
+    assert landscape['output_width'] == 1920 and landscape['output_height'] == 1080
+    portrait = compute_frame_plan({'duration_seconds': 4.0, 'width': 1080, 'height': 1920})
+    assert portrait['output_width'] == 1080 and portrait['output_height'] == 1920
+    with pytest.raises(RuntimeError, match='single-window recast limit'):
+        compute_frame_plan({'duration_seconds': 6.0, 'width': 1920, 'height': 1080})
