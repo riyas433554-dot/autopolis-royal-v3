@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../lib/api';
+import supabase from '../lib/supabase';
 
 type CityAgent = {
   id: number;
@@ -41,6 +42,9 @@ export default function AgentTaskRunner() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const [mediaFiles, setMediaFiles] = useState<Record<number, File[]>>({});
+  const [mediaBusy, setMediaBusy] = useState<number | null>(null);
+  const [mediaStatus, setMediaStatus] = useState<Record<number, string>>({});
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -133,6 +137,55 @@ export default function AgentTaskRunner() {
     } finally { setBusy(null); }
   };
 
+  const chooseMedia = (taskId: number, fileList: FileList | null) => {
+    const selected = Array.from(fileList || []);
+    const videos = selected.filter(file => /^video\/(mp4|quicktime|webm)$/i.test(file.type));
+    const images = selected.filter(file => /^image\/(png|jpeg|webp)$/i.test(file.type));
+    const invalid = selected.length !== videos.length + images.length;
+    if (invalid || videos.length > 1 || images.length < 1 || images.length > 5) {
+      setError('Choose exactly 1 driving video and 1–5 character reference images (MP4/MOV/WebM + PNG/JPEG/WebP).');
+      setMediaFiles(prev => ({ ...prev, [taskId]: [] }));
+      return;
+    }
+    if (videos.some(file => file.size > 50 * 1024 * 1024) || images.some(file => file.size > 10 * 1024 * 1024)) {
+      setError('Media limit: video 50 MB max, each image 10 MB max.');
+      setMediaFiles(prev => ({ ...prev, [taskId]: [] }));
+      return;
+    }
+    setError('');
+    setMediaFiles(prev => ({ ...prev, [taskId]: selected }));
+    setMediaStatus(prev => ({ ...prev, [taskId]: selected.length + ' files selected; not uploaded yet.' }));
+  };
+
+  const uploadMedia = async (task: CityTask) => {
+    const selected = mediaFiles[task.id] || [];
+    if (!selected.length) { setError('Select a driving video and 1–5 reference images first.'); return; }
+    setMediaBusy(task.id); setError('');
+    setMediaStatus(prev => ({ ...prev, [task.id]: 'Uploading privately…' }));
+    try {
+      for (const file of selected) {
+        const grant = await api('/api/company-media-upload', {
+          method: 'POST',
+          body: JSON.stringify({
+            task_id: task.id, company_id: task.company_id,
+            filename: file.name, content_type: file.type, size_bytes: file.size,
+          }),
+        });
+        const { error: uploadError } = await supabase.storage.from(grant.bucket)
+          .uploadToSignedUrl(grant.path, grant.token, file, { contentType: file.type, upsert: false });
+        if (uploadError) throw uploadError;
+      }
+      setMediaStatus(prev => ({ ...prev, [task.id]: 'Private upload complete. Agent can discover the media for this task.' }));
+      setMediaFiles(prev => ({ ...prev, [task.id]: [] }));
+    } catch (err) {
+      const failure = err instanceof Error ? err.message : 'Media upload failed';
+      setMediaStatus(prev => ({ ...prev, [task.id]: 'Upload failed: ' + failure }));
+      setError(failure);
+    } finally {
+      setMediaBusy(null);
+    }
+  };
+
   const retry = async (task: CityTask) => {
     try {
       await api('/api/tasks', { method: 'PUT', body: JSON.stringify({ id: task.id, status: 'queued', progress: 0 }) });
@@ -161,6 +214,14 @@ export default function AgentTaskRunner() {
           const agent = assignedAgent(task);
           return <article key={task.id} className="rounded-2xl border border-white/10 bg-black/20 p-3">
             <div className="flex flex-wrap items-start gap-2"><div className="min-w-0 flex-1"><p className="text-sm font-bold text-white">#{task.id} · {task.title}</p><p className="mt-0.5 text-[10px] text-slate-500">{task.building_slug} · {task.priority}{task.company_id ? ' · company #' + task.company_id : ''} · {task.deliverable_type || 'report'}</p></div><button onClick={() => void runTask(task)} disabled={busy !== null || !agent} className="rounded-full bg-emerald-400 px-3 py-2 text-[10px] font-black text-slate-950 disabled:opacity-50">{busy === task.id ? 'RUNNING…' : 'RUN TASK'}</button></div>
+            <div className="mt-3 rounded-xl border border-white/10 bg-white/[0.03] p-3">
+              <p className="text-[10px] font-bold text-slate-300">PRIVATE REFERENCE MEDIA</p>
+              <p className="mt-1 text-[10px] leading-relaxed text-slate-500">Select 1 driving video and 1–5 character reference images. Files are uploaded to private task storage; only the assigned company agent can use them.</p>
+              <input type="file" multiple accept="video/mp4,video/quicktime,video/webm,image/png,image/jpeg,image/webp" onChange={e => chooseMedia(task.id, e.target.files)} className="mt-2 block w-full text-[10px] text-slate-300 file:mr-2 file:rounded-full file:border-0 file:bg-white/10 file:px-3 file:py-2 file:text-[10px] file:font-bold file:text-white" />
+              {mediaFiles[task.id]?.length > 0 && <p className="mt-1 text-[10px] text-slate-400">{mediaFiles[task.id].map(file => file.name).join(' · ')}</p>}
+              {mediaStatus[task.id] && <p role="status" className="mt-1 text-[10px] text-emerald-200">{mediaStatus[task.id]}</p>}
+              <button onClick={() => void uploadMedia(task)} disabled={mediaBusy !== null || !mediaFiles[task.id]?.length} className="mt-2 rounded-full border border-cyan-300/20 px-3 py-1.5 text-[10px] font-bold text-cyan-200 disabled:opacity-40">{mediaBusy === task.id ? 'UPLOADING…' : 'UPLOAD PRIVATE MEDIA'}</button>
+            </div>
             <select value={String(agent?.id || '')} onChange={e => setChoice(prev => ({ ...prev, [task.id]: e.target.value }))} className="mt-2 w-full rounded-xl border border-white/10 bg-[#151228] px-3 py-2 text-xs text-white">
               <option value="">Choose ECC agent…</option>
               {(task.company_id ? eligible.filter(option => option.lifecycle_status === 'company' && Number(option.company_id) === Number(task.company_id)) : eligible).map(option => <option key={option.id} value={option.id}>{option.name} — {option.role} · {option.building_slug}</option>)}
