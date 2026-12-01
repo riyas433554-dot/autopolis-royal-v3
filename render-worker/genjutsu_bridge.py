@@ -108,6 +108,56 @@ def authorized(header: str | None) -> bool:
     return bool(expected and header and hmac.compare_digest(header, "Bearer " + expected))
 
 
+def check_workflow_object_info(workflow: dict, object_info: dict) -> dict:
+    graph = workflow.get("prompt") if isinstance(workflow.get("prompt"), dict) else workflow
+    missing_nodes = sorted({str(node.get("class_type")) for node in graph.values()
+                            if isinstance(node, dict) and node.get("class_type") and str(node.get("class_type")) not in object_info})
+    model_fields = {
+        "UNETLoader": ("unet_name",), "CLIPLoader": ("clip_name",),
+        "VAELoader": ("vae_name",), "CLIPVisionLoader": ("clip_name",),
+        "DWPreprocessor": ("bbox_detector", "pose_estimator"),
+    }
+    missing_models = []
+    for node in graph.values():
+        if not isinstance(node, dict):
+            continue
+        class_type = str(node.get("class_type") or "")
+        schema = object_info.get(class_type, {})
+        inputs = schema.get("input", {}) if isinstance(schema, dict) else {}
+        node_inputs = node.get("inputs", {})
+        for field in model_fields.get(class_type, ()):
+            expected = node_inputs.get(field)
+            if not isinstance(expected, str) or not expected:
+                continue
+            spec = None
+            for section in ("required", "optional"):
+                fields = inputs.get(section, {}) if isinstance(inputs, dict) else {}
+                if isinstance(fields, dict) and field in fields:
+                    spec = fields[field]
+                    break
+            options = None
+            if isinstance(spec, list) and spec:
+                if isinstance(spec[0], list):
+                    options = spec[0]
+                elif len(spec) > 1 and isinstance(spec[1], dict):
+                    options = spec[1].get("options")
+            if isinstance(options, list) and expected not in options:
+                missing_models.append(f"{class_type}.{field}={expected}")
+    return {"missing_nodes": missing_nodes, "missing_models": sorted(set(missing_models))}
+
+
+def check_comfy_ready(config: dict) -> dict:
+    try:
+        stats = requests.get(config["comfy_url"] + "/system_stats", timeout=8)
+        stats.raise_for_status()
+        response = requests.get(config["comfy_url"] + "/object_info", timeout=30)
+        response.raise_for_status()
+        requirements = check_workflow_object_info(config["workflow"], response.json())
+        return {"online": True, **requirements}
+    except Exception as exc:
+        return {"online": False, "error": str(exc)[:200], "missing_nodes": [], "missing_models": []}
+
+
 def worker_config() -> dict:
     comfy_url = os.getenv("GENJUTSU_COMFYUI_URL", "").strip().rstrip("/")
     workflow_path = os.getenv("GENJUTSU_WORKFLOW_PATH", "").strip()
@@ -563,11 +613,15 @@ def capabilities(authorization: str | None = Header(default=None)):
     config = worker_config()
     if not config["configured"]:
         return {"worker": "autopolis-genjutsu-media-worker", "features": [], "status": "not_configured"}
-    try:
-        response = requests.get(config["comfy_url"] + "/system_stats", timeout=5)
-        response.raise_for_status()
-    except Exception:
+    readiness = check_comfy_ready(config)
+    if not readiness["online"]:
         return {"worker": "autopolis-genjutsu-media-worker", "features": [], "status": "comfyui_unavailable"}
+    if readiness["missing_nodes"]:
+        return {"worker": "autopolis-genjutsu-media-worker", "features": [], "status": "missing_custom_nodes",
+                "missing_nodes": readiness["missing_nodes"][:20]}
+    if readiness["missing_models"]:
+        return {"worker": "autopolis-genjutsu-media-worker", "features": [], "status": "missing_models",
+                "missing_models": readiness["missing_models"][:20]}
     return {"worker": "autopolis-genjutsu-media-worker", "features": ["genjutsu"], "status": "online",
             "versions": {"bridge": "0.1.0", "comfyui": "connected"}}
 
@@ -579,6 +633,9 @@ def create_job(body: MediaJobRequest, authorization: str | None = Header(default
     config = worker_config()
     if not config["configured"]:
         raise HTTPException(status_code=503, detail="Genjutsu ComfyUI workflow is not configured")
+    readiness = check_comfy_ready(config)
+    if not readiness["online"] or readiness["missing_nodes"] or readiness["missing_models"]:
+        raise HTTPException(status_code=503, detail="Genjutsu workflow/model readiness failed: " + json.dumps(readiness)[:1000])
     try:
         validate_media_mapping(body.task_id, body.company_id, body.input_paths,
                                [item.model_dump() for item in body.media_inputs], config["supabase_url"])
