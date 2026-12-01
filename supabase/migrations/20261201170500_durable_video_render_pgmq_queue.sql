@@ -35,7 +35,9 @@ BEGIN
      OR p_message->>'job_id' IS DISTINCT FROM p_job_id::text
      OR (p_message->>'task_id')::bigint IS DISTINCT FROM p_task_id
      OR jsonb_typeof(p_message->'job_created_at') IS DISTINCT FROM 'number'
-     OR jsonb_typeof(p_message->'payload') IS DISTINCT FROM 'object' THEN
+     OR jsonb_typeof(p_message->'payload') IS DISTINCT FROM 'object'
+     OR (p_message->'payload'->>'task_id')::bigint IS DISTINCT FROM p_task_id
+     OR NULLIF(p_message->'payload'->>'callback_url', '') IS NULL THEN
     RAISE EXCEPTION 'Invalid video render queue message';
   END IF;
 
