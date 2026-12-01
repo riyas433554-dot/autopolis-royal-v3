@@ -257,7 +257,7 @@ export default async function handler(req, res) {
       }},
       { type: 'function', function: {
         name: 'run_media_tool',
-        description: 'Submit a guarded job to the configured media worker. Only use actions the worker advertises. Job submission is not proof of a completed build/render; inspect the final worker receipt and output artifact.',
+        description: 'Submit a guarded job to the configured media worker. Only use actions the worker advertises. For genjutsu_recast, provide input_paths to a staged driving video and character-reference image. Job submission is not proof of a completed build/render; inspect the final worker receipt and output artifact.',
         parameters: { type: 'object', properties: {
           action: { type: 'string', enum: ['godot_validate','godot_test','godot_export','blender_validate','blender_render','blender_export','ffmpeg_probe','ffmpeg_transcode','vfx_composite','cgi_render','sfx_generate','voice_synthesize','genjutsu_recast'] },
           request: { type: 'string', minLength: 1, maxLength: 8000 },
