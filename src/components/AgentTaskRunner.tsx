@@ -150,8 +150,8 @@ export default function AgentTaskRunner() {
     const videos = selected.filter(file => /^video\/(mp4|quicktime|webm)$/i.test(mediaContentType(file)));
     const images = selected.filter(file => /^image\/(png|jpeg|webp)$/i.test(mediaContentType(file)));
     const invalid = selected.length !== videos.length + images.length;
-    if (invalid || videos.length > 1 || images.length < 1 || images.length > 5) {
-      setError('Choose exactly 1 driving video and 1–5 character reference images (MP4/MOV/WebM + PNG/JPEG/WebP).');
+    if (invalid || videos.length < 1 || videos.length > 10 || images.length > 5 || selected.length < 2 || selected.length > 15) {
+      setError('Choose 2–15 files: 1–10 videos (first/earliest video is driving; others are reference clips) and up to 5 reference images.');
       setMediaFiles(prev => ({ ...prev, [taskId]: [] }));
       return;
     }
@@ -167,7 +167,7 @@ export default function AgentTaskRunner() {
 
   const uploadMedia = async (task: CityTask) => {
     const selected = mediaFiles[task.id] || [];
-    if (!selected.length) { setError('Select a driving video and 1–5 reference images first.'); return; }
+    if (selected.length < 2 || !selected.some(file => /^video\\//i.test(mediaContentType(file)))) { setError('Select at least one driving video and one reference video/image.'); return; }
     setMediaBusy(task.id); setError('');
     setMediaStatus(prev => ({ ...prev, [task.id]: 'Uploading privately…' }));
     try {
@@ -229,7 +229,7 @@ export default function AgentTaskRunner() {
             <div className="flex flex-wrap items-start gap-2"><div className="min-w-0 flex-1"><p className="text-sm font-bold text-white">#{task.id} · {task.title}</p><p className="mt-0.5 text-[10px] text-slate-500">{task.building_slug} · {task.priority}{task.company_id ? ' · company #' + task.company_id : ''} · {task.deliverable_type || 'report'}</p></div><button onClick={() => void runTask(task)} disabled={busy !== null || !agent} className="rounded-full bg-emerald-400 px-3 py-2 text-[10px] font-black text-slate-950 disabled:opacity-50">{busy === task.id ? 'RUNNING…' : 'RUN TASK'}</button></div>
             {task.company_id ? <div className="mt-3 rounded-xl border border-white/10 bg-white/[0.03] p-3">
               <p className="text-[10px] font-bold text-slate-300">PRIVATE REFERENCE MEDIA</p>
-              <p className="mt-1 text-[10px] leading-relaxed text-slate-500">Select 1 driving video (up to 4.8 seconds for the bundled recast workflow) and 1–5 character reference images. The current workflow uses the clearest single image. Files upload to private task storage; only the assigned company agent can use them.</p>
+              <p className="mt-1 text-[10px] leading-relaxed text-slate-500">Select 2–15 files: 1–10 videos and up to 5 images. The earliest uploaded video is the driving clip (up to 4.8 seconds); other videos are reference candidates. The bundled workflow uses one reference image or a midpoint frame extracted from one reference video. Files upload to private task storage; only the assigned company agent can use them.</p>
               <input type="file" multiple accept="video/mp4,video/quicktime,video/webm,image/png,image/jpeg,image/webp" onChange={e => chooseMedia(task.id, e.target.files)} className="mt-2 block w-full text-[10px] text-slate-300 file:mr-2 file:rounded-full file:border-0 file:bg-white/10 file:px-3 file:py-2 file:text-[10px] file:font-bold file:text-white" />
               {mediaFiles[task.id]?.length > 0 && <p className="mt-1 text-[10px] text-slate-400">{mediaFiles[task.id].map(file => file.name).join(' · ')}</p>}
               {mediaStatus[task.id] && <p role="status" className="mt-1 text-[10px] text-emerald-200">{mediaStatus[task.id]}</p>}
