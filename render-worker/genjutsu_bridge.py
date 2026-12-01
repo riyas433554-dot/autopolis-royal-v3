@@ -18,7 +18,7 @@ import time
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
-from urllib.parse import urlparse, urlencode
+from urllib.parse import urlparse, urlencode, unquote
 
 import requests
 from fastapi import FastAPI, Header, HTTPException
@@ -84,8 +84,9 @@ def validate_media_mapping(task_id: int, company_id: int, input_paths: list[str]
         if not isinstance(item, dict) or item.get("path") != path:
             raise ValueError("Media path-to-URL mapping mismatch")
         url = urlparse(str(item.get("signed_url") or ""))
-        if url.scheme != "https" or url.netloc.lower() != expected_host or not url.path.startswith("/storage/v1/object/sign/"):
-            raise ValueError("Signed media URL must be HTTPS from the configured Supabase Storage origin")
+        expected_object_url_path = "/storage/v1/object/sign/autopolis-company-media/" + path
+        if (url.scheme != "https" or url.netloc.lower() != expected_host or unquote(url.path) != expected_object_url_path:
+            raise ValueError("Signed media URL must be HTTPS from Supabase and match the exact private object path")
         result.append({"path": path, "signed_url": item["signed_url"], "extension": extension})
     return result
 
