@@ -71,3 +71,16 @@ The repository's media action schema alone is not installation evidence. Until a
 ## Non-actions
 
 No paid service or GPU is required by this workbench. It does not provision a worker, install binaries, set secrets, apply a database migration, deploy, or change live company status. Those remain separate operations and must be verified before being reported as complete.
+
+
+## Free CPU smoke-test route
+
+The branch now includes `.github/workflows/free-media-smoke.yml` and `scripts/free_media_smoke.py`. On the public repository's standard GitHub-hosted CPU runner, it installs open-source tools and checks:
+
+- Blender procedural CGI frame;
+- Godot 4.4.1 headless project import and tiny runtime scene;
+- original procedural SFX WAV;
+- basic CPU TTS sample via eSpeak NG (only a functional smoke, not premium voice quality);
+- FFmpeg title/composite + audio mux and ffprobe stream validation.
+
+It uploads a short-lived evidence artifact (7-day retention). This is a CI smoke test, not an always-on worker, not a company-agent runtime connection, not a full Godot export, and not a cinematic-quality benchmark. Public-runner availability/quota and repository Actions settings still apply; no paid GPU/API is required by this workflow. The actual run result must be checked before saying the smoke passed.
