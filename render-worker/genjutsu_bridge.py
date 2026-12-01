@@ -100,6 +100,7 @@ def validate_bindings(bindings: dict, workflow: dict, reference_count: int) -> d
                 raise ValueError("Workflow optional " + optional + " binding points to a missing node/input")
     return {"video": video, "reference_images": refs[:reference_count],
             "prompt": bindings.get("prompt"), "seed": bindings.get("seed"),
+            "width": bindings.get("width"), "height": bindings.get("height"), "frames": bindings.get("frames"),
             "output_node_ids": [str(value) for value in output_ids]}
 
 
