@@ -5,6 +5,7 @@ const INTERNAL_TOKEN_ROUTES = new Set([
   'lifecycle',
   'video-render-callback',
   'video-render-publish',
+  'video-render-queue',
   'video-render-retry',
   'video-render-storage',
   'youtube-publish',

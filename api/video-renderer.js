@@ -217,6 +217,7 @@ export async function dispatchVideoRender({
   callbackUrl,
   profile,
   resolution,
+  dispatchStartedAtMs,
   env = process.env,
   fetchImpl = fetch,
 }) {
@@ -240,12 +241,15 @@ export async function dispatchVideoRender({
     profile: profile || env.VIDEO_RENDER_PROFILE,
     resolution: resolution || task?.video_resolution || task?.resolution || env.VIDEO_RENDER_RESOLUTION,
   });
+  if (Number.isSafeInteger(dispatchStartedAtMs) && dispatchStartedAtMs > 0) {
+    payload.dispatch_started_at_ms = dispatchStartedAtMs;
+  }
   const response = await fetchImpl(endpoint.toString(), {
     method: 'POST',
     headers: {
       authorization: 'Bearer ' + token,
       'content-type': 'application/json',
-      'idempotency-key': 'autopolis-task-' + payload.task_id + '-' + createHash('sha256').update(payload.script + '\\0' + payload.resolution).digest('hex').slice(0, 16),
+      'idempotency-key': 'autopolis-task-' + payload.task_id + '-' + createHash('sha256').update(payload.script + '\\0' + payload.resolution + '\\0' + String(dispatchStartedAtMs || '')).digest('hex').slice(0, 16),
     },
     body: JSON.stringify(payload),
     signal: AbortSignal.timeout(30000),

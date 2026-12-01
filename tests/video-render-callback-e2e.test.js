@@ -9,12 +9,14 @@ class Query {
   select(columns='*') { this.columns=columns; return this; }
   update(values) { this.op='update'; this.values=values; return this; }
   eq(key,value) { this.filters.push([key,value]); return this; }
+  is(key,value) { this.filters.push([key,value]); return this; }
+  in(key,values) { this.filters.push([key,values]); return this; }
   limit() { return this; }
   maybeSingle() { return this; }
   single() { return this; }
   execute() {
     const rows=this.db.tables[this.table]||[];
-    const row=rows.find(item=>this.filters.every(([key,value])=>item[key]===value))||null;
+    const row=rows.find(item=>this.filters.every(([key,value])=>Array.isArray(value)?value.includes(item[key]):item[key]===value))||null;
     if(this.op==='update') {
       if(!row) return {data:null,error:null};
       Object.assign(row,this.values);
@@ -75,4 +77,53 @@ test('callback rejects a valid-shaped but drifted artifact hash',async()=>{
   assert.match(res.body.error,/artifact hash mismatch/);
   assert.equal(f.job.status,'queued');
   assert.equal(f.publishCalls,0);
+});
+
+
+test('callback correlates a fast worker completion before renderer_job_id is saved',async()=>{
+  const f=fixture({provider:'external',status:'submitting',marker:false});
+  f.job.renderer_job_id=null;
+  f.job.updated_at='2026-12-01T10:00:00.000Z';
+  const payload=body({job_id:'worker-fast-123',provider:'external',private_test:false,artifact_sha256:undefined,qc_report:report(),job_created_at:Math.floor(Date.parse('2026-12-01T10:00:05.000Z')/1000),dispatch_started_at_ms:Date.parse('2026-12-01T10:00:00.000Z')});
+  const res=await call(f,payload);
+  assert.equal(res.statusCode,200);
+  assert.equal(res.body.status,'ready');
+  assert.equal(f.job.renderer_job_id,'worker-fast-123');
+  assert.equal(f.job.status,'ready');
+});
+
+
+test('callback does not attach an old worker job to a newer submission attempt',async()=>{
+  const f=fixture({provider:'external',status:'submitting',marker:false});
+  f.job.renderer_job_id=null;
+  f.job.updated_at='2026-12-01T10:00:10.000Z';
+  const payload=body({job_id:'worker-old-456',provider:'external',private_test:false,artifact_sha256:undefined,qc_report:report(),job_created_at:Math.floor(Date.parse('2026-12-01T10:00:05.000Z')/1000)});
+  const res=await call(f,payload);
+  assert.equal(res.statusCode,404);
+  assert.equal(f.job.renderer_job_id,null);
+  assert.equal(f.job.status,'submitting');
+});
+
+
+test('exact dispatch marker rejects an old callback created in the same second',async()=>{
+  const f=fixture({provider:'external',status:'submitting',marker:false});
+  f.job.renderer_job_id=null;
+  f.job.updated_at='2026-12-01T10:00:05.950Z';
+  const payload=body({job_id:'worker-old-same-second',provider:'external',private_test:false,artifact_sha256:undefined,qc_report:report(),job_created_at:Math.floor(Date.parse('2026-12-01T10:00:05.000Z')/1000),dispatch_started_at_ms:Date.parse('2026-12-01T10:00:05.900Z')});
+  const res=await call(f,payload);
+  assert.equal(res.statusCode,404);
+  assert.equal(f.job.renderer_job_id,null);
+  assert.equal(f.job.status,'submitting');
+});
+
+
+test('exact dispatch marker accepts a callback after an ambiguous dispatch error marked the row failed',async()=>{
+  const f=fixture({provider:'external',status:'failed',marker:false});
+  f.job.renderer_job_id=null;
+  f.job.updated_at='2026-12-01T10:00:05.950Z';
+  const payload=body({job_id:'worker-late-accepted',provider:'external',private_test:false,artifact_sha256:undefined,qc_report:report(),job_created_at:Math.floor(Date.parse('2026-12-01T10:00:05.000Z')/1000),dispatch_started_at_ms:Date.parse('2026-12-01T10:00:05.950Z')});
+  const res=await call(f,payload);
+  assert.equal(res.statusCode,200);
+  assert.equal(f.job.renderer_job_id,'worker-late-accepted');
+  assert.equal(f.job.status,'ready');
 });

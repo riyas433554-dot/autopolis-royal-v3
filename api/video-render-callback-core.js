@@ -30,10 +30,47 @@ export function createVideoRenderCallbackHandler({ supabaseClient, env = process
   const providerJobId = String(req.body?.job_id || '').trim().slice(0, 160);
   if (!providerJobId) return res.status(400).json({ error: 'job_id is required' });
   try {
-    const { data: job, error: jobError } = await supabaseClient.from('video_render_jobs')
+    let { data: job, error: jobError } = await supabaseClient.from('video_render_jobs')
       .select('*').eq('renderer_job_id', providerJobId).maybeSingle();
     if (jobError) throw jobError;
-    if (!job) return res.status(404).json({ error: 'Render job not found' });
+
+    // The worker may finish before /api/video-render-retry saves renderer_job_id.
+    // Match the exact API dispatch marker for current workers; retain the coarse
+    // worker-created timestamp check only for callbacks from older worker versions.
+    if (!job) {
+      const callbackTaskId = Number(req.body?.task_id);
+      const callbackCreatedAt = Number(req.body?.job_created_at);
+      if (!Number.isSafeInteger(callbackTaskId) || callbackTaskId <= 0 ||
+          !Number.isSafeInteger(callbackCreatedAt) || callbackCreatedAt <= 0) {
+        return res.status(404).json({ error: 'Render job not found' });
+      }
+      const fallback = await supabaseClient.from('video_render_jobs').select('*')
+        .eq('task_id', callbackTaskId).in('status', ['submitting', 'failed'])
+        .is('renderer_job_id', null).maybeSingle();
+      if (fallback.error) throw fallback.error;
+      const candidate = fallback.data;
+      const dispatchStartedAt = Date.parse(candidate?.updated_at || candidate?.created_at || '');
+      const callbackDispatchStartedAtMs = Number(req.body?.dispatch_started_at_ms);
+      const hasExactDispatchMarker = Number.isSafeInteger(callbackDispatchStartedAtMs) &&
+        callbackDispatchStartedAtMs > 0;
+      const staleCallback = hasExactDispatchMarker
+        ? callbackDispatchStartedAtMs !== dispatchStartedAt
+        : callbackCreatedAt < Math.floor(dispatchStartedAt / 1000);
+      if (!candidate || !Number.isFinite(dispatchStartedAt) || staleCallback) {
+        return res.status(404).json({ error: 'Render job not found' });
+      }
+      if (String(req.body?.provider || '').trim() !== String(candidate.provider || 'external')) {
+        return res.status(400).json({ error: 'Callback provider mismatch' });
+      }
+      const claim = await supabaseClient.from('video_render_jobs').update({
+        renderer_job_id: providerJobId,
+        updated_at: new Date().toISOString(),
+      }).eq('id', candidate.id).in('status', ['submitting', 'failed'])
+        .is('renderer_job_id', null).select('id').maybeSingle();
+      if (claim.error) throw claim.error;
+      if (!claim.data) return res.status(202).json({ ok: true, status: 'already_processing' });
+      job = { ...candidate, renderer_job_id: providerJobId };
+    }
 
     const privateJob = String(job.provider || '').trim() === 'private_test';
     const callbackTaskId = Number(req.body?.task_id);

@@ -32,6 +32,7 @@ test('dispatches to configured renderer with bearer auth and stable idempotency 
   const result = await dispatchVideoRender({
     task: { id: 42, title: 'Create product launch reel', deliverable_type: 'reel' },
     result: 'Script',
+    dispatchStartedAtMs: 1796140800123,
     env: { VIDEO_RENDERER_URL: 'https://renderer.example/', VIDEO_RENDERER_TOKEN: 'secret' },
     fetchImpl: async (url, options) => {
       request = { url, options };
@@ -44,6 +45,7 @@ test('dispatches to configured renderer with bearer auth and stable idempotency 
   assert.equal(request.options.headers.authorization, 'Bearer secret');
   assert.match(request.options.headers['idempotency-key'], /^autopolis-task-42-[a-f0-9]{16}$/);
   assert.equal(JSON.parse(request.options.body).task_id, 42);
+  assert.equal(JSON.parse(request.options.body).dispatch_started_at_ms, 1796140800123);
   assert.equal(result.job_id, 'render-123');
 });
 
@@ -330,3 +332,21 @@ test('private callback mode cannot satisfy the public publisher guard', () => {
 
 
 test('private QC requires a valid artifact hash and byte size',()=>{const report={duration_seconds:10,voice_duration_seconds:9,width:1280,height:720,video_codec:'h264',audio_codec:'aac',resolution_profile:'720p',size_bytes:1234,artifact_sha256:'a'.repeat(64)};assert.equal(validateRendererQcReport(report,3,{requireArtifactHash:true}),null);assert.match(validateRendererQcReport({...report,artifact_sha256:'bad'},3,{requireArtifactHash:true}),/invalid artifact_sha256/);assert.match(validateRendererQcReport({...report,artifact_sha256:undefined},3,{requireArtifactHash:true}),/valid artifact_sha256/);assert.match(validateRendererQcReport({...report,size_bytes:0},3,{requireArtifactHash:true}),/positive size_bytes/);});
+
+
+test('render idempotency key changes for a new dispatch attempt even when script is unchanged', async () => {
+  const keys = [];
+  for (const dispatchStartedAtMs of [1796140800123, 1796140800456]) {
+    await dispatchVideoRender({
+      task: { id: 89, title: 'Launch', deliverable_type: 'video' },
+      result: 'Same script',
+      dispatchStartedAtMs,
+      env: { VIDEO_RENDERER_URL: 'https://renderer.example', VIDEO_RENDERER_TOKEN: 'secret' },
+      fetchImpl: async (_url, options) => {
+        keys.push(options.headers['idempotency-key']);
+        return new Response(JSON.stringify({ job_id: 'job-' + keys.length, status: 'queued' }), { status: 202 });
+      },
+    });
+  }
+  assert.notEqual(keys[0], keys[1]);
+});
