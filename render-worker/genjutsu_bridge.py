@@ -85,7 +85,7 @@ def validate_media_mapping(task_id: int, company_id: int, input_paths: list[str]
             raise ValueError("Media path-to-URL mapping mismatch")
         url = urlparse(str(item.get("signed_url") or ""))
         expected_object_url_path = "/storage/v1/object/sign/autopolis-company-media/" + path
-        if (url.scheme != "https" or url.netloc.lower() != expected_host or unquote(url.path) != expected_object_url_path:
+        if (url.scheme != "https" or url.netloc.lower() != expected_host or unquote(url.path) != expected_object_url_path):
             raise ValueError("Signed media URL must be HTTPS from Supabase and match the exact private object path")
         result.append({"path": path, "signed_url": item["signed_url"], "extension": extension})
     return result
