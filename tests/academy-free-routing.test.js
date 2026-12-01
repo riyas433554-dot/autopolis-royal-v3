@@ -18,7 +18,6 @@ function withEnv(values, callback) {
   for (const key of ENV_KEYS) {
     if (values[key] === undefined) delete process.env[key];
     else process.env[key] = values[key];
-    else delete process.env[key];
   }
   try {
     return callback();
