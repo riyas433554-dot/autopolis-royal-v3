@@ -13,8 +13,8 @@ This is a **separate** authenticated ComfyUI bridge, not the existing CPU/web vi
 
 ## Security and execution
 
-- Every input path must be under the exact company/task namespace and map to a short-lived Supabase signed URL on the configured Supabase host.
-- Downloads reject redirects, enforce MIME/extension and byte limits, and are written to a temporary isolated directory.
+- Every input path must be under the exact company/task namespace. At job pickup, the worker asks the owner API for short-lived Supabase signed URLs; those URLs are validated against the configured Supabase host.
+- The SQLite queue stores only object paths, never signed download tokens. Downloads reject redirects, enforce MIME/extension and byte limits, and are written to a temporary isolated directory.
 - ComfyUI receives unique per-job input filenames in a task-specific subfolder. Workflow node bindings are checked before submission. The worker requires shared input/output directories and deletes the job's source inputs and generated Comfy output after it has copied the final MP4 to private storage.
 - The worker polls ComfyUI history, retrieves a real video output, restores the original source audio when present, re-encodes H.264 MP4, runs ffprobe QC and uploads to the private output bucket.
 - Worker status includes task/company IDs, artifact hash, size, ffprobe metadata, workflow hash and Comfy prompt ID. A queued job is never a completed render.
