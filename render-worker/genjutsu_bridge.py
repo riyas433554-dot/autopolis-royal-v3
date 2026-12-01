@@ -33,9 +33,9 @@ IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp"}
 
 
 def safe_relative_path(value: str) -> bool:
-    if not isinstance(value, str) or not value or len(value) > 500 or value.startswith("/") or chr(0) in value:
+    if not isinstance(value, str) or not value or len(value) > 500 or value.startswith("/") or chr(0) in value or chr(92) in value:
         return False
-    parts = value.replace(chr(92), "/").split("/")
+    parts = value.split("/")
     return all(part and part not in {".", ".."} for part in parts)
 
 
