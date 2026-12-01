@@ -4,6 +4,8 @@ import { companyMediaObjectPath, validateCompanyMediaObjectPath, validateCompany
 
 test('validates supported reference media and bounded sizes', () => {
   assert.equal(validateCompanyMediaUpload({task_id:1,company_id:2,filename:'drive.mp4',content_type:'video/mp4',size_bytes:1024}).media_type,'video');
+  assert.equal(validateCompanyMediaUpload({task_id:1,company_id:2,filename:'drive.mp4',content_type:'video/mp4',size_bytes:1024,upload_order:7}).upload_order,7);
+  assert.throws(()=>validateCompanyMediaUpload({task_id:1,company_id:2,filename:'drive.mp4',content_type:'video/mp4',size_bytes:1024,upload_order:100}),/upload_order/);
   assert.equal(validateCompanyMediaUpload({task_id:1,company_id:2,filename:'ref.webp',content_type:'image/webp',size_bytes:1024}).media_type,'image');
   assert.throws(()=>validateCompanyMediaUpload({task_id:1,company_id:2,filename:'drive.mp4',content_type:'video/mp4',size_bytes:50*1024*1024+1}),/50 MB/);
   assert.throws(()=>validateCompanyMediaUpload({task_id:1,company_id:2,filename:'ref.png',content_type:'image/jpeg',size_bytes:100}),/matching content_type/);
