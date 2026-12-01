@@ -21,6 +21,7 @@ Use [AI Video Studio](https://github.com/06pratyush/ai-video-pipeline) v2 as the
 5. Set secrets in the worker host:
    - `VIDEO_RENDERER_TOKEN` — must match Autopolis `VIDEO_RENDERER_TOKEN`; used for renderer requests and the internal queue API
    - `VIDEO_RENDERER_CALLBACK_TOKEN` — must match Autopolis `VIDEO_RENDERER_CALLBACK_TOKEN`
+   - `VIDEO_RENDER_PGMQ_ENABLED=true` only during the coordinated durable-queue rollout; leave unset/false beforehand
    - `AUTOPOLIS_PUBLIC_URL` — main Autopolis HTTPS base URL; the queue API path is derived from this trusted host
    - `AI_VIDEO_STUDIO_URL` (private/local URL; default http://127.0.0.1:7860)
    - `VOICE_STUDIO_URL` (private/local URL; default http://127.0.0.1:3900)
@@ -28,7 +29,7 @@ Use [AI Video Studio](https://github.com/06pratyush/ai-video-pipeline) v2 as the
    - optional `VOICE_STUDIO_API_KEY`, `VOICE_STUDIO_LANGUAGE`, `VOICE_STUDIO_ASR_MODEL`, `VOICE_STUDIO_ASR_MODE=phone` for the VoiceStudio Android Phone Speech API (its ASR accepts base64 WAV chunks up to 30 seconds; worker chunks to 25 seconds and uses approximate sentence timing)
    - optional `SUPABASE_VIDEO_BUCKET` (default `autopolis-media`), `AI_VIDEO_STUDIO_VOICE`, `AI_VIDEO_STUDIO_SKILL_ID`
    - `AI_VIDEO_STUDIO_SOCIAL_SKILL_ID` is required for reel tasks and must point to a verified vertical/reel skill
-6. Configure Autopolis with `VIDEO_RENDERER_TOKEN`, `VIDEO_RENDERER_CALLBACK_TOKEN`, and `AUTOPOLIS_PUBLIC_URL`. Keep `VIDEO_RENDERER_URL` for legacy mode. Set `VIDEO_RENDER_PGMQ_ENABLED=true` only after the PGMQ migration is applied and the worker has `AUTOPOLIS_PUBLIC_URL` plus the matching renderer token; durable mode no longer dispatches directly to `VIDEO_RENDERER_URL`. The worker requests short-lived Supabase signed upload/download URLs from Autopolis; it does not need the Supabase service-role key. The queue API is authenticated with the existing renderer token.
+6. Configure Autopolis with `VIDEO_RENDERER_TOKEN`, `VIDEO_RENDERER_CALLBACK_TOKEN`, and `AUTOPOLIS_PUBLIC_URL`. Keep `VIDEO_RENDERER_URL` for legacy mode. Set `VIDEO_RENDER_PGMQ_ENABLED=true` on both Autopolis and the worker only after the PGMQ migration is applied and the worker has `AUTOPOLIS_PUBLIC_URL` plus the matching renderer token; durable mode no longer dispatches directly to `VIDEO_RENDERER_URL`. The worker requests short-lived Supabase signed upload/download URLs from Autopolis; it does not need the Supabase service-role key. The queue API is authenticated with the existing renderer token.
 
 ## API
 
