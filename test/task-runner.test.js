@@ -83,3 +83,47 @@ test('runner allows configured parallel claims but respects its concurrency cap'
   }
   await Promise.all([first, second]);
 });
+
+
+test('tick resubmits stale submitted video renders through the owner retry endpoint', async () => {
+  const requests = [];
+  const supabaseClient = {
+    from(table) {
+      assert.equal(table, 'video_render_jobs');
+      const query = {
+        select() { return this; },
+        eq(column, value) { assert.equal(column, 'status'); assert.equal(value, 'submitted'); return this; },
+        lt(column, value) { assert.equal(column, 'submitted_at'); assert.ok(value); return this; },
+        limit(count) {
+          assert.equal(count, 5);
+          return Promise.resolve({ data: [{ task_id: 39 }], error: null });
+        },
+      };
+      return query;
+    },
+  };
+  const runner = createTaskRunner({
+    baseUrl: 'http://127.0.0.1:3201',
+    token: 'owner-secret',
+    supabaseClient,
+    now: () => Date.parse('2026-12-01T06:40:00Z'),
+    staleRenderAgeMs: 5 * 60 * 1000,
+    staleRenderRetryIntervalMs: 60 * 1000,
+    fetchImpl: async (url, options) => {
+      requests.push({ url: String(url), options });
+      if (String(url).endsWith('/api/video-render-retry')) {
+        return { ok: true, status: 202, json: async () => ({ ok: true, status: 'submitted' }) };
+      }
+      return { ok: true, status: 200, json: async () => ({ ok: true, no_work: true }) };
+    },
+    logger: { info() {}, warn() {}, error() {} },
+  });
+
+  await runner.tick();
+
+  const retry = requests.find(request => request.url.endsWith('/api/video-render-retry'));
+  assert.ok(retry, 'stale render should be retried');
+  assert.equal(retry.options.method, 'POST');
+  assert.equal(retry.options.headers.authorization, 'Bearer owner-secret');
+  assert.deepEqual(JSON.parse(retry.options.body), { task_id: 39 });
+});
