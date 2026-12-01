@@ -472,6 +472,9 @@ def compute_frame_plan(source_qc: dict) -> dict:
 def extract_reference_frame(source_path: str, temp_dir: str, index: int) -> str:
     info = ffprobe(source_path)
     duration = float(info["duration_seconds"])
+    max_reference_seconds = float(os.getenv("GENJUTSU_MAX_REFERENCE_SECONDS", "15"))
+    if duration <= 0 or duration > max_reference_seconds:
+        raise RuntimeError(f"Reference clip must be between 0 and {max_reference_seconds:g} seconds for midpoint frame extraction")
     timestamp = max(0.0, min(duration * 0.5, max(duration - 0.05, 0.0)))
     target = os.path.join(temp_dir, f"reference-frame-{index:02d}.jpg")
     command = [os.getenv("FFMPEG_BINARY", "ffmpeg"), "-hide_banner", "-loglevel", "error", "-y",
