@@ -20,7 +20,7 @@ This is a **separate** authenticated ComfyUI bridge, not the existing CPU/web vi
 - Worker status includes task/company IDs, artifact hash, size, ffprobe metadata, workflow hash and Comfy prompt ID. A queued job is never a completed render.
 - The worker normalizes driving footage to 16fps and a pose-input canvas, then binds the graph to 1920×1080 landscape or 1080×1920 portrait at up to 77 frames. This is a single-window recast of up to 4.8 seconds; longer clips are rejected rather than silently truncated.
 - The production gate requires native generated resolution with a 1080px short edge and 1440px long edge, at least 90% source duration coverage, original source audio when present, and <=100MB output. Coverage bypass is allowed only when the request begins with the explicit `[PREVIEW-ONLY]` marker; such a render is marked `preview_only` and `production_ready=false.
-- No paid provider keys are used by this bridge. Open-weight models still require substantial GPU VRAM, storage, power and model/license review. This code does not provision GPU hardware or download model weights.
+- No paid provider keys are used by this bridge. Open-weight models still require substantial GPU VRAM, storage, power and model/license review. This code does not provision GPU hardware or download model weights. The output bucket allows 100MB, but Supabase account-level upload limits may be lower (some plans cap at 50MB); the worker will fail rather than lower CRF/quality to squeeze the file under a smaller plan limit.
 
 ## Environment
 
