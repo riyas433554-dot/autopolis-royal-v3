@@ -19,10 +19,11 @@ test('toolchain status clearly reports missing worker configuration', async () =
 test('media action and project paths are allowlisted and traversal-safe', () => {
   assert.equal(validateMediaToolRequest({ action: 'godot_test', request: 'run project tests' }).feature, 'godot');
   assert.equal(validateMediaToolRequest({ action: 'genjutsu_recast', request: 'recast subject', input_paths: ['media/drive.mp4', 'media/character.png'] }).feature, 'genjutsu');
-  assert.throws(() => validateMediaToolRequest({ action: 'genjutsu_recast', request: 'recast subject', input_paths: ['media/drive.mp4'] }), /one driving video and 1–5 character reference images/);
-  assert.throws(() => validateMediaToolRequest({ action: 'genjutsu_recast', request: 'recast subject', input_paths: ['media/ref.png', 'media/drive.mp4'] }), /must start with MP4/);
-  assert.throws(() => validateMediaToolRequest({ action: 'genjutsu_recast', request: 'recast subject', input_paths: ['media/drive.mp4', 'media/ref.svg'] }), /followed by PNG/);
-  assert.throws(() => validateMediaToolRequest({ action: 'genjutsu_recast', request: 'recast subject', input_paths: ['media/drive.mp4', ...Array.from({ length: 6 }, (_, i) => 'media/ref' + i + '.png')] }), /one driving video and 1–5 character reference images/);
+  assert.equal(validateMediaToolRequest({ action: 'genjutsu_recast', request: 'recast subject', input_paths: ['media/drive.mp4', 'media/ref-clip.mp4'] }).input_paths.length, 2);
+  assert.throws(() => validateMediaToolRequest({ action: 'genjutsu_recast', request: 'recast subject', input_paths: ['media/drive.mp4'] }), /at least one reference video\/image/);
+  assert.throws(() => validateMediaToolRequest({ action: 'genjutsu_recast', request: 'recast subject', input_paths: ['media/ref.png', 'media/drive.mp4'] }), /must start with a driving video/);
+  assert.throws(() => validateMediaToolRequest({ action: 'genjutsu_recast', request: 'recast subject', input_paths: ['media/drive.mp4', 'media/ref.svg'] }), /reference videos or PNG/);
+  assert.throws(() => validateMediaToolRequest({ action: 'genjutsu_recast', request: 'recast subject', input_paths: ['media/drive.mp4', ...Array.from({ length: 6 }, (_, i) => 'media/ref' + i + '.png')] }), /at least one reference video\/image/);
   assert.throws(() => validateMediaToolRequest({ action: 'shell', request: 'rm -rf /' }), /Unsupported/);
   assert.throws(() => validateMediaToolRequest({ action: 'blender_render', request: 'render', project_path: '../secret' }), /safe relative/);
   assert.throws(() => validateMediaToolRequest({ action: 'ffmpeg_transcode', request: 'encode', input_paths: ['/etc/passwd'] }), /safe relative/);
