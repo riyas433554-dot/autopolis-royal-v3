@@ -639,6 +639,7 @@ def create_job(body: MediaJobRequest, authorization: str | None = Header(default
     try:
         validate_media_mapping(body.task_id, body.company_id, body.input_paths,
                                [item.model_dump() for item in body.media_inputs], config["supabase_url"])
+        validate_bindings(config["bindings"], config["workflow"], len(body.input_paths) - 1)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     payload = body.model_dump(mode="json")
