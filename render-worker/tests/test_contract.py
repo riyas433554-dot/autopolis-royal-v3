@@ -301,3 +301,27 @@ def test_motion_graphics_produces_real_45_second_mp4_with_ffmpeg(monkeypatch, tm
     assert qc["height"] == 1280
     assert 44.5 <= qc["duration_seconds"] <= 45.5
 
+
+
+def test_voice_studio_sends_bearer_header_when_key_is_empty(monkeypatch, tmp_path):
+    monkeypatch.setenv("VOICE_STUDIO_URL", "http://voice-studio.test")
+    monkeypatch.setenv("VOICE_STUDIO_MODEL", "piper-1.8.0")
+    monkeypatch.delenv("VOICE_STUDIO_API_KEY", raising=False)
+    calls = []
+
+    class FakeResponse:
+        ok = True
+        content = b"fake-wav"
+        headers = {"content-type": "audio/wav"}
+
+    def fake_post(url, **kwargs):
+        calls.append((url, kwargs))
+        return FakeResponse()
+
+    monkeypatch.setattr(main.requests, "post", fake_post)
+    target = str(tmp_path / "voice.wav")
+    main._generate_voice_studio_audio("A short narration.", target)
+
+    assert calls[0][0] == "http://voice-studio.test/v1/audio/speech"
+    assert calls[0][1]["headers"]["authorization"] == "Bearer "
+    assert os.path.isfile(target)
