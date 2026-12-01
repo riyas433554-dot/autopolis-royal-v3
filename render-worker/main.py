@@ -1328,8 +1328,7 @@ def process_next_job():
         try:
             queue_message = queue_client.claim()
         except Exception:
-            logger.exception("Could not claim a durable render queue message")
-            return False
+            logger.exception("Could not claim a durable render queue message; checking legacy local jobs")
 
     if queue_message:
         queue_message_id = int(queue_message["msg_id"])
