@@ -362,7 +362,7 @@ def build_genjutsu_prompt(request: str) -> str:
         "environment and lighting unless the user explicitly asks to change them. Maintain stable face, costume, "
         "silhouette, anatomy and materials across every frame. Keep hands and limbs coherent; avoid flicker, warping, "
         "ghosting, texture swimming, extra limbs, unwanted text, logos and abrupt scene changes. Do not invent new shots "
-        "or alter the edit. Source audio is omitted by default; preserve it only when the explicit owner-authorized [KEEP-SOURCE-AUDIO] marker is present."
+        "or alter the edit. Source audio is omitted by default; preserve it only when an explicit owner-authorized audio flag is present."
     )
     return (user_request + "\n\n" + production_direction).strip()
 
