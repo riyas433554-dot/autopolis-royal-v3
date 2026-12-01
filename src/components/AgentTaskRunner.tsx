@@ -167,7 +167,7 @@ export default function AgentTaskRunner() {
 
   const uploadMedia = async (task: CityTask) => {
     const selected = mediaFiles[task.id] || [];
-    if (selected.length < 2 || !selected.some(file => /^video\\//i.test(mediaContentType(file)))) { setError('Select at least one driving video and one reference video/image.'); return; }
+    if (selected.length < 2 || !selected.some(file => mediaContentType(file).startsWith('video/'))) { setError('Select at least one driving video and one reference video/image.'); return; }
     setMediaBusy(task.id); setError('');
     setMediaStatus(prev => ({ ...prev, [task.id]: 'Uploading privately…' }));
     try {
