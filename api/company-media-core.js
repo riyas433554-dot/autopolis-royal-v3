@@ -12,7 +12,8 @@ export function validateCompanyMediaUpload(input = {}) {
   const companyId = Number(input.company_id);
   const filename = typeof input.filename === 'string' ? input.filename.trim() : '';
   const contentType = typeof input.content_type === 'string' ? input.content_type.trim().toLowerCase() : '';
-  const sizeBytes = Number(input.size_bytes);\n  const uploadOrder = input.upload_order === undefined ? 0 : Number(input.upload_order);
+  const sizeBytes = Number(input.size_bytes);
+  const uploadOrder = input.upload_order === undefined ? 0 : Number(input.upload_order);
   if (!Number.isSafeInteger(taskId) || taskId <= 0 || !Number.isSafeInteger(companyId) || companyId <= 0) {
     throw new Error('task_id and company_id must be positive integers');
   }
@@ -28,7 +29,8 @@ export function validateCompanyMediaUpload(input = {}) {
   if (!expectedType || contentType !== expectedType) {
     throw new Error('Only MP4/MOV/WebM video and PNG/JPEG/WebP image files with matching content_type are allowed');
   }
-  if (!Number.isSafeInteger(sizeBytes) || sizeBytes <= 0) throw new Error('size_bytes must be a positive integer');\n  if (!Number.isSafeInteger(uploadOrder) || uploadOrder < 0 || uploadOrder > 99) throw new Error('upload_order must be an integer from 0 to 99');
+  if (!Number.isSafeInteger(sizeBytes) || sizeBytes <= 0) throw new Error('size_bytes must be a positive integer');
+  if (!Number.isSafeInteger(uploadOrder) || uploadOrder < 0 || uploadOrder > 99) throw new Error('upload_order must be an integer from 0 to 99');
   const isVideo = VIDEO_TYPES.has(extension);
   const limit = isVideo ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES;
   if (sizeBytes > limit) throw new Error((isVideo ? 'Video' : 'Image') + ' exceeds the ' + Math.floor(limit / 1024 / 1024) + ' MB per-file limit');
