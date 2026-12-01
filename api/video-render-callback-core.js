@@ -45,7 +45,7 @@ export function createVideoRenderCallbackHandler({ supabaseClient, env = process
         return res.status(404).json({ error: 'Render job not found' });
       }
       const fallback = await supabaseClient.from('video_render_jobs').select('*')
-        .eq('task_id', callbackTaskId).eq('status', 'submitting')
+        .eq('task_id', callbackTaskId).in('status', ['submitting', 'failed'])
         .is('renderer_job_id', null).maybeSingle();
       if (fallback.error) throw fallback.error;
       const candidate = fallback.data;
@@ -65,7 +65,7 @@ export function createVideoRenderCallbackHandler({ supabaseClient, env = process
       const claim = await supabaseClient.from('video_render_jobs').update({
         renderer_job_id: providerJobId,
         updated_at: new Date().toISOString(),
-      }).eq('id', candidate.id).eq('status', 'submitting')
+      }).eq('id', candidate.id).in('status', ['submitting', 'failed'])
         .is('renderer_job_id', null).select('id').maybeSingle();
       if (claim.error) throw claim.error;
       if (!claim.data) return res.status(202).json({ ok: true, status: 'already_processing' });
