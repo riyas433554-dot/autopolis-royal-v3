@@ -1,6 +1,6 @@
 import supabase from './db-client.js';
 import { normalizeArtifactPath, artifactMimeType, validateArtifactContent } from './artifact-utils.js';
-import { dispatchMediaToolJob, getMediaToolchainStatus, getMediaToolJobStatus, resolveCompanyMediaInputs, listCompanyMediaFiles } from './media-tooling.js';
+import { dispatchMediaToolJob, getMediaToolchainStatus, getMediaToolJobStatus, listCompanyMediaFiles } from './media-tooling.js';
 
 const DELIVERABLE_TYPES = new Set(['app','website','automation','game','ad','video','reel','anime','movie','proposal','report','design','code','other']);
 const PRIORITIES = new Set(['low','medium','high','critical']);
@@ -65,10 +65,7 @@ export async function executeAgentTool(name, args = {}, context) {
     if (!toolchain.supported_actions?.includes(args.action)) throw new Error('Media worker does not support action: ' + String(args.action));
     const { data: files, error: filesError } = await supabase.rpc('read_company_artifact_files_for_media_worker', { p_task_id: task.id });
     if (filesError) throw filesError;
-    const mediaInputs = args.action === 'genjutsu_recast'
-      ? await resolveCompanyMediaInputs({ task, profile, inputPaths: args.input_paths, storageClient: supabase })
-      : [];
-    return dispatchMediaToolJob({ task, profile, args, files: files || [], mediaInputs });
+    return dispatchMediaToolJob({ task, profile, args, files: files || [] });
   }
 
   if (name === 'get_media_tool_job') {
