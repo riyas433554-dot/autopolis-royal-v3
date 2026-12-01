@@ -22,14 +22,14 @@ BEGIN
   IF p_task_id IS NULL OR p_task_id <= 0 OR p_job_id IS NULL THEN
     RAISE EXCEPTION 'A valid task ID and render job ID are required';
   END IF;
-  IF p_provider NOT IN ('external', 'private_test') THEN
+  IF p_provider IS NULL OR p_provider NOT IN ('external', 'private_test') THEN
     RAISE EXCEPTION 'Unsupported render provider';
   END IF;
-  IF jsonb_typeof(p_message) <> 'object'
-     OR p_message->>'job_id' <> p_job_id::text
-     OR (p_message->>'task_id')::bigint <> p_task_id
-     OR (p_message->>'job_created_at') IS NULL
-     OR jsonb_typeof(p_message->'payload') <> 'object' THEN
+  IF jsonb_typeof(p_message) IS DISTINCT FROM 'object'
+     OR p_message->>'job_id' IS DISTINCT FROM p_job_id::text
+     OR (p_message->>'task_id')::bigint IS DISTINCT FROM p_task_id
+     OR jsonb_typeof(p_message->'job_created_at') IS DISTINCT FROM 'number'
+     OR jsonb_typeof(p_message->'payload') IS DISTINCT FROM 'object' THEN
     RAISE EXCEPTION 'Invalid video render queue message';
   END IF;
 
@@ -49,8 +49,8 @@ BEGIN
     RAISE EXCEPTION 'Render row is no longer eligible for queue submission';
   END IF;
 
-  SELECT sent_id INTO v_message_id
-    FROM pgmq.send('autopolis_video_render', p_message) AS sent_id;
+  SELECT * INTO v_message_id
+    FROM pgmq.send('autopolis_video_render', p_message);
 
   IF v_message_id IS NULL THEN
     RAISE EXCEPTION 'PGMQ did not return a queue message ID';
