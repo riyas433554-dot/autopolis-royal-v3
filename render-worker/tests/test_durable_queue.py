@@ -34,6 +34,7 @@ def test_claim_uses_internal_api_token_and_returns_pgmq_message():
         api_url="https://autopolis.example/api/video-render-queue",
         token="internal-token",
         http=http,
+        feature_enabled=True,
     )
 
     assert client.claim() == message
@@ -45,7 +46,7 @@ def test_claim_uses_internal_api_token_and_returns_pgmq_message():
 
 def test_empty_claim_returns_none():
     http = FakeHttp([FakeResponse(body={"ok": True, "message": None})])
-    client = DurableQueueClient("https://autopolis.example/api/video-render-queue", "token", http)
+    client = DurableQueueClient("https://autopolis.example/api/video-render-queue", "token", http, feature_enabled=True)
     assert client.claim() is None
 
 
@@ -54,7 +55,7 @@ def test_heartbeat_and_ack_use_message_id():
         FakeResponse(body={"ok": True, "extended": True}),
         FakeResponse(body={"ok": True, "acknowledged": True}),
     ])
-    client = DurableQueueClient("https://autopolis.example/api/video-render-queue", "token", http)
+    client = DurableQueueClient("https://autopolis.example/api/video-render-queue", "token", http, feature_enabled=True)
 
     assert client.heartbeat(22) is True
     assert client.ack(22) is True
@@ -88,6 +89,7 @@ def test_invalid_queue_message_is_rejected():
 def test_default_api_url_is_derived_from_autopolis_public_url(monkeypatch):
     monkeypatch.setenv("AUTOPOLIS_PUBLIC_URL", "https://autopolis.example/")
     monkeypatch.setenv("VIDEO_RENDERER_TOKEN", "internal-token")
+    monkeypatch.setenv("VIDEO_RENDER_PGMQ_ENABLED", "true")
     client = DurableQueueClient()
     assert client.api_url == "https://autopolis.example/api/video-render-queue"
     assert client.enabled is True
