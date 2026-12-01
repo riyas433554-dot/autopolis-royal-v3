@@ -259,7 +259,7 @@ export async function dispatchMediaToolJob({ task, profile, args, files = [], en
     request: validated.request,
     project_path: validated.project_path,
     input_paths: validated.input_paths,
-    ...(validated.action === 'genjutsu_recast' ? { media_inputs: mediaInputs } : {}),
+
     files: sourceFiles,
   });
   if (!payload.job_id || typeof payload.job_id !== 'string') throw new Error('Media tool worker returned no job_id');
