@@ -11,6 +11,7 @@ const ACTIONS = {
   cgi_render: 'cgi',
   sfx_generate: 'audio',
   voice_synthesize: 'voice',
+  genjutsu_recast: 'genjutsu',
 };
 
 const MAX_REQUEST_CHARS = 8000;
@@ -101,6 +102,9 @@ export function validateMediaToolRequest(args = {}) {
   const paths = args.input_paths === undefined ? [] : args.input_paths;
   if (!Array.isArray(paths) || paths.length > MAX_PATHS || paths.some(path => !isSafeRelativePath(path))) {
     throw new Error('input_paths must contain at most 30 safe relative paths');
+  }
+  if (action === 'genjutsu_recast' && paths.length < 2) {
+    throw new Error('genjutsu_recast requires input_paths for a driving video and at least one character reference image');
   }
   const projectPath = args.project_path === undefined ? '' : String(args.project_path);
   if (projectPath && !isSafeRelativePath(projectPath)) {
