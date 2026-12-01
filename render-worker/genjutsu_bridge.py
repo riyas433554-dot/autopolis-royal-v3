@@ -343,6 +343,21 @@ def upload_to_comfy(comfy_url: str, source_path: str, filename: str, subfolder: 
     return folder + "/" + name
 
 
+def build_genjutsu_prompt(request: str) -> str:
+    user_request = str(request or "").strip()
+    if user_request.lower().startswith("[preview-only]"):
+        user_request = user_request[len("[preview-only]"):].strip()
+    production_direction = (
+        "High-fidelity cinematic motion recast. Use the supplied character reference as the identity/design guide. "
+        "Preserve the driving video's original action, body motion, timing, camera movement, framing, perspective, "
+        "environment and lighting unless the user explicitly asks to change them. Maintain stable face, costume, "
+        "silhouette, anatomy and materials across every frame. Keep hands and limbs coherent; avoid flicker, warping, "
+        "ghosting, texture swimming, extra limbs, unwanted text, logos and abrupt scene changes. Do not invent new shots "
+        "or alter the edit. Original source audio is restored by the finishing stage."
+    )
+    return (user_request + "\\n\\n" + production_direction).strip()
+
+
 def bind_workflow(workflow: dict, bindings: dict, uploaded_paths: list[str], prompt: str, seed: int,
                    width: int | None = None, height: int | None = None, frames: int | None = None) -> dict:
     graph = copy.deepcopy(workflow.get("prompt") if isinstance(workflow.get("prompt"), dict) else workflow)
