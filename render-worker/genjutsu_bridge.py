@@ -344,6 +344,10 @@ def upload_to_comfy(comfy_url: str, source_path: str, filename: str, subfolder: 
     return folder + "/" + name
 
 
+def is_production_ready(visual_recast_ready: bool, audio_completed: bool) -> bool:
+    return bool(visual_recast_ready and audio_completed)
+
+
 def should_keep_source_audio(request: str, source_has_audio: bool) -> bool:
     return bool(source_has_audio and "[keep-source-audio]" in str(request or "").lower())
 
@@ -633,7 +637,7 @@ def execute_genjutsu(job_id: str, payload: dict) -> dict:
                 "coverage_ratio": round(coverage, 3),
                 "visual_recast_ready": visual_recast_ready,
                 "audio_completed": audio_completed,
-                "production_ready": visual_recast_ready and audio_completed,
+                "production_ready": is_production_ready(visual_recast_ready, audio_completed),
                 "preview_only": preview_mode,
             }
             return {"artifact": artifact, "receipt": receipt, "qc_report": qc}
