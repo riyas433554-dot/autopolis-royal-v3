@@ -353,3 +353,20 @@ def test_init_db_requeues_orphaned_running_jobs(monkeypatch, tmp_path):
     main.init_db()
     recovered = main.get_job(job_id)
     assert recovered["status"] == "queued"
+
+
+def test_ffmpeg_concat_list_uses_single_quoted_paths(tmp_path):
+    paths = [str(tmp_path / "voice chunk one.wav"), str(tmp_path / "voice chunk two.wav")]
+    listing = tmp_path / "audio-list.txt"
+
+    main._write_ffmpeg_concat_list(paths, str(listing))
+
+    assert listing.read_text(encoding="utf-8") == "".join(f"file '{path}'\n" for path in paths)
+
+
+def test_hf_kokoro_fallback_is_disabled_by_default(monkeypatch):
+    monkeypatch.delenv("ENABLE_HF_TTS_FALLBACK", raising=False)
+    assert not main._hf_tts_fallback_enabled()
+
+    monkeypatch.setenv("ENABLE_HF_TTS_FALLBACK", "true")
+    assert main._hf_tts_fallback_enabled()
