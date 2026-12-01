@@ -202,7 +202,7 @@ def _generate_kokoro_hf_audio(script: str, target: str):
     space = os.getenv("KOKORO_HF_SPACE", "Nymbo/Kokoro-TTS").strip()
     voice = os.getenv("KOKORO_HF_VOICE", "af_heart").strip()
     speed = float(os.getenv("KOKORO_HF_SPEED", "1.0"))
-    client = Client(space, token=os.getenv("HF_TOKEN", "").strip() or None, verbose=False)
+    client = _create_hf_client(space, os.getenv("HF_TOKEN", "").strip() or None)
     result = client.predict(script, speed, voice, api_name="/generate_speech")
 
     # Gradio Audio may return a path/URL, a path dictionary, or (sample_rate, waveform).
@@ -857,7 +857,7 @@ def _render_with_ltx_zerogpu(script: str, title: str, deliverable_type: str,
     request_width, request_height = (1024, 1536) if deliverable_type == "reel" else (1536, 1024)
     # Initialize the remote client only after local profile validation, so
     # rejected dimensions do not even contact the public Space.
-    client = Client(space, token=token, verbose=False)
+    client = _create_hf_client(space, token)
     max_clip_seconds = float(os.getenv("LTX_ZEROGPU_MAX_CLIP_SECONDS", "10"))
     if not 1 <= max_clip_seconds <= 10:
         raise RuntimeError("LTX_ZEROGPU_MAX_CLIP_SECONDS must be between 1 and 10 seconds")
