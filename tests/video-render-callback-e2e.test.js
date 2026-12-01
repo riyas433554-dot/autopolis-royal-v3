@@ -90,3 +90,15 @@ test('callback correlates a fast worker completion before renderer_job_id is sav
   assert.equal(f.job.renderer_job_id,'worker-fast-123');
   assert.equal(f.job.status,'ready');
 });
+
+
+test('callback does not attach an old worker job to a newer submission attempt',async()=>{
+  const f=fixture({provider:'external',status:'submitting',marker:false});
+  f.job.renderer_job_id=null;
+  f.job.updated_at='2026-12-01T10:00:10.000Z';
+  const payload=body({job_id:'worker-old-456',provider:'external',private_test:false,artifact_sha256:undefined,qc_report:report(),job_created_at:Math.floor(Date.parse('2026-12-01T10:00:05.000Z')/1000)});
+  const res=await call(f,payload);
+  assert.equal(res.statusCode,404);
+  assert.equal(f.job.renderer_job_id,null);
+  assert.equal(f.job.status,'submitting');
+});
