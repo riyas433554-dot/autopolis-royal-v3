@@ -64,7 +64,9 @@ function parseEvaluation(text) {
 }
 
 async function runAiTraining(agentId, track) {
-  const config = getLlmConfig();
+  // Academy practicals must use an explicitly allowlisted quota-limited model.
+  // Fail closed before claiming a training cycle or making any model call.
+  const config = getLlmConfig({ academyFreeOnly: true });
   if (!config.apiKey || !config.model) {
     const error = new Error('Agent runtime is not configured. Add NVIDIA_API_KEY (preferred) or AUTOPOLIS_LLM_API_KEY and a model.');
     error.statusCode = 503;
