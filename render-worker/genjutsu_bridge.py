@@ -229,9 +229,13 @@ def download_media_inputs(job_id: str, task_id: int, company_id: int, input_path
 
 
 def upload_to_comfy(comfy_url: str, source_path: str, filename: str, subfolder: str) -> str:
-    mime = "video/mp4" if Path(filename).suffix.lower() in VIDEO_EXTENSIONS else "image/" + Path(filename).suffix.lower().lstrip(".")
-    if mime == "image/jpg":
-        mime = "image/jpeg"
+    extension = Path(filename).suffix.lower()
+    mime = {
+        ".mp4": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm",
+        ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp",
+    }.get(extension)
+    if not mime:
+        raise RuntimeError("Unsupported media type for ComfyUI upload")
     with open(source_path, "rb") as media:
         response = requests.post(comfy_url + "/upload/image",
             files={"image": (filename, media, mime)},
@@ -383,11 +387,13 @@ def execute_genjutsu(job_id: str, payload: dict) -> dict:
                        "-crf", "18", "-pix_fmt", "yuv420p", "-movflags", "+faststart", final]
         subprocess.run(command, capture_output=True, text=True, timeout=1800, check=True)
         qc = ffprobe(final)
+        if source_audio and not qc["has_audio"]:
+            raise RuntimeError("QC failed: original source audio was present but the final MP4 has no audio stream")
         min_edge = min(qc["width"], qc["height"])
         if min_edge < int(os.getenv("GENJUTSU_MIN_SHORT_EDGE", "720")) or max(qc["width"], qc["height"]) < int(os.getenv("GENJUTSU_MIN_LONG_EDGE", "960")):
             raise RuntimeError(f"QC failed: output resolution {qc['width']}x{qc['height']} is below the configured 720p-quality floor")
         coverage = qc["duration_seconds"] / max(source_qc["duration_seconds"], 0.001)
-        preview_mode = "preview" in str(payload.get("request", "")).lower()
+        preview_mode = str(payload.get("request", "")).strip().lower().startswith("[preview-only]")
         min_coverage = float(os.getenv("GENJUTSU_MIN_COVERAGE_RATIO", "0.9"))
         if coverage < min_coverage and not preview_mode:
             raise RuntimeError(f"QC failed: output covers only {coverage:.0%} of the source clip; request an explicitly labeled preview or use a workflow that renders the full source")
