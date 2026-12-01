@@ -125,7 +125,7 @@ export async function listCompanyMediaFiles({ task, profile, storageClient } = {
       } catch {
         // Ignore unrelated or invalid objects; never surface them to the task agent.
       }
-        }
+    }
   }
   files.sort((a, b) => Date.parse(a.created_at || '') - Date.parse(b.created_at || ''));
   return files.slice(0, 30);
