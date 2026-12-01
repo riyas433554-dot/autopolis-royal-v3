@@ -1,9 +1,11 @@
 import { buildAcademyFreeProviderRegistry, buildProviderRegistry, routeModelForTask } from './provider-router.js';
 
-export function getLlmConfig({ task = {}, agentId, role } = {}) {
-  const registry = buildProviderRegistry(process.env);
+export function getLlmConfig({ task = {}, agentId, role, academyFreeOnly = false } = {}) {
+  const registry = academyFreeOnly
+    ? buildAcademyFreeProviderRegistry(process.env)
+    : buildProviderRegistry(process.env);
   let assignments = {};
-  if (process.env.AUTOPOLIS_AGENT_MODEL_ASSIGNMENTS) {
+  if (!academyFreeOnly && process.env.AUTOPOLIS_AGENT_MODEL_ASSIGNMENTS) {
     try {
       assignments = JSON.parse(process.env.AUTOPOLIS_AGENT_MODEL_ASSIGNMENTS);
       if (!assignments || typeof assignments !== 'object' || Array.isArray(assignments)) throw new Error();
@@ -20,6 +22,7 @@ export function getLlmConfig({ task = {}, agentId, role } = {}) {
     access: routed.access,
     taskType: routed.taskType,
     selection: routed.selection,
+    academyFreeOnly,
     maxTokens: (() => {
       const value = Number(process.env.AUTOPOLIS_LLM_MAX_TOKENS || 8000);
       return Number.isInteger(value) && value >= 1024 && value <= 16000 ? value : 8000;
