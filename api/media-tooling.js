@@ -296,12 +296,19 @@ export async function getMediaToolJobStatus({ task, profile, jobId, env = proces
   if (Number(payload.task_id) !== Number(task.id) || Number(payload.company_id) !== Number(profile.company_id)) {
     throw new Error('Media worker job ownership mismatch');
   }
-  return {
-    ok: true,
-    job_id: id,
-    status: String(payload.status || 'unknown').slice(0, 40),
-    result: payload.result && typeof payload.result === 'object' ? payload.result : null,
-    artifacts: Array.isArray(payload.artifacts) ? payload.artifacts.slice(0, 30) : [],
-    receipt: payload.receipt && typeof payload.receipt === 'object' ? payload.receipt : null,
-  };
+  const status = String(payload.status || 'unknown').slice(0, 40);
+  const result = payload.result && typeof payload.result === 'object' ? payload.result : null;
+  const artifacts = Array.isArray(payload.artifacts) ? payload.artifacts.slice(0, 30) : [];
+  const receipt = payload.receipt && typeof payload.receipt === 'object' ? payload.receipt : null;
+  if (status === 'succeeded' && payload.action === 'genjutsu_recast') {
+    const hash = String(receipt?.sha256 || '');
+    const verifiedArtifact = artifacts.some(artifact =>
+      artifact && typeof artifact.path === 'string' && typeof artifact.url === 'string' &&
+      artifact.url.startsWith('https://') && artifact.sha256 === hash &&
+      Number(artifact.size_bytes) === Number(receipt?.size_bytes));
+    if (receipt?.verified !== true || !/^[a-f0-9]{64}$/.test(hash) || !verifiedArtifact) {
+      throw new Error('Genjutsu worker reported success without a verified private output artifact receipt');
+    }
+  }
+  return { ok: true, job_id: id, status, result, artifacts, receipt };
 }
