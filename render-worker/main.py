@@ -955,7 +955,7 @@ def _render_with_motion_graphics(script: str, title: str, deliverable_type: str,
 
     target = _resolution_dimensions(resolution, deliverable_type)
     if target is None:
-        width, height = (1080, 1920) if deliverable_type == "reel" else (1920, 1080)
+        width, height = (720, 1280) if deliverable_type == "reel" else (1280, 720)
     else:
         width, height = target
     width = max(320, int(width))
