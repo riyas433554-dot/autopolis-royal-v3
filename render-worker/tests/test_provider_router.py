@@ -59,3 +59,8 @@ def test_unknown_provider_and_resolution_fail_before_render():
         resolve("unknown-provider", "source")
     with pytest.raises(ValueError, match="Unsupported resolution"):
         resolve("hf_zerogpu", "4k")
+
+
+def test_motion_graphics_provider_is_available_without_external_credentials():
+    for resolution in ("source", "720p", "1080p", "1440p"):
+        assert resolve("motion_graphics", resolution) == "motion_graphics"
