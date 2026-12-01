@@ -5,17 +5,21 @@ import requests
 
 
 class DurableQueueClient:
-    def __init__(self, api_url=None, token=None, http=requests):
+    def __init__(self, api_url=None, token=None, http=requests, feature_enabled=None):
         if api_url is None:
             base_url = os.getenv("AUTOPOLIS_PUBLIC_URL", "").strip().rstrip("/")
             api_url = base_url + "/api/video-render-queue" if base_url else ""
         self.api_url = str(api_url).strip().rstrip("/")
         self.token = str(token if token is not None else os.getenv("VIDEO_RENDERER_TOKEN", "")).strip()
         self.http = http
+        self.feature_enabled = (
+            str(os.getenv('VIDEO_RENDER_PGMQ_ENABLED', '')).strip().lower() == 'true'
+            if feature_enabled is None else bool(feature_enabled)
+        )
 
     @property
     def enabled(self):
-        if not self.api_url or not self.token:
+        if not self.feature_enabled or not self.api_url or not self.token:
             return False
         try:
             parsed = urlparse(self.api_url)
