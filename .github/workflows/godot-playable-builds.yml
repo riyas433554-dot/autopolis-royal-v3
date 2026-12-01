@@ -1,0 +1,71 @@
+name: Godot Playable Builds
+
+on:
+  pull_request:
+    paths:
+      - "games/**"
+      - ".github/workflows/godot-playable-builds.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Godot 4.4 and export templates
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://github.com/godotengine/godot/releases/download/4.4-stable/Godot_v4.4-stable_linux.x86_64.zip" -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          sudo install -m 0755 /tmp/godot/Godot_v4.4-stable_linux.x86_64 /usr/local/bin/godot
+          curl -fsSL "https://github.com/godotengine/godot/releases/download/4.4-stable/Godot_v4.4-stable_export_templates.tpz" -o /tmp/godot-templates.tpz
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.4.stable"
+          unzip -q /tmp/godot-templates.tpz -d /tmp/godot-templates
+          cp /tmp/godot-templates/templates/* "$HOME/.local/share/godot/export_templates/4.4.stable/"
+          godot --version
+
+      - name: Import Game Studio A
+        run: godot --headless --editor --path games/game-studio-a --quit
+
+      - name: Smoke test Game Studio A
+        run: godot --headless --path games/game-studio-a --script res://scripts/smoke_test.gd
+
+      - name: Export Game Studio A
+        run: |
+          mkdir -p games/game-studio-a/build
+          godot --headless --path games/game-studio-a --export-release "Linux" games/game-studio-a/build/game-studio-a.x86_64
+
+      - name: Import Game Studio B
+        run: godot --headless --editor --path games/game-studio-b --quit
+
+      - name: Smoke test Game Studio B
+        run: godot --headless --path games/game-studio-b --script res://scripts/smoke_test.gd
+
+      - name: Export Game Studio B
+        run: |
+          mkdir -p games/game-studio-b/build
+          godot --headless --path games/game-studio-b --export-release "Linux" games/game-studio-b/build/game-studio-b.x86_64
+
+      - name: Upload playable builds and source
+        uses: actions/upload-artifact@v4
+        with:
+          name: autopolis-godot-playable-builds
+          path: |
+            games/game-studio-a/build/game-studio-a.x86_64
+            games/game-studio-a/project.godot
+            games/game-studio-a/scenes/Main.tscn
+            games/game-studio-a/scripts/**
+            games/game-studio-a/README.md
+            games/game-studio-b/build/game-studio-b.x86_64
+            games/game-studio-b/project.godot
+            games/game-studio-b/scenes/Main.tscn
+            games/game-studio-b/scripts/**
+            games/game-studio-b/README.md
+          if-no-files-found: error
