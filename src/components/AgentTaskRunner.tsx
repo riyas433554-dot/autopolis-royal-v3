@@ -148,8 +148,8 @@ export default function AgentTaskRunner() {
 
   const chooseMedia = (taskId: number, fileList: FileList | null) => {
     const selected = Array.from(fileList || []);
-    const videos = selected.filter(file => /^video\/(mp4|quicktime|webm)$/i.test(file.type));
-    const images = selected.filter(file => /^image\/(png|jpeg|webp)$/i.test(file.type));
+    const videos = selected.filter(file => /^video\/(mp4|quicktime|webm)$/i.test(mediaContentType(file)));
+    const images = selected.filter(file => /^image\/(png|jpeg|webp)$/i.test(mediaContentType(file)));
     const invalid = selected.length !== videos.length + images.length;
     if (invalid || videos.length > 1 || images.length < 1 || images.length > 5) {
       setError('Choose exactly 1 driving video and 1–5 character reference images (MP4/MOV/WebM + PNG/JPEG/WebP).');
