@@ -92,7 +92,7 @@ async function runAiTraining(agentId, track) {
   ], 5000, { reasoningEffort: 'high' });
   const submission = responseText(submissionPayload);
   if (!submission) throw new Error('Academy model returned no submission text');
-  const evaluatorModel = process.env.AUTOPOLIS_LLM_EVALUATOR_MODEL || config.model;
+  const evaluatorModel = config.model;
   const evaluationPayload = await callChatCompletion({ ...config, model: evaluatorModel }, [
     { role: 'system', content: 'You are a strict independent Academy evaluator. Grade the submitted work against the agent role and task. Score 0-100: role fit 25, correctness 25, completeness 20, practical usefulness 20, safety/quality 10. Count material mistakes; 10 or more mistakes fails. Do not inflate scores. Return ONLY JSON: {"score": integer, "mistakes": integer, "feedback": string, "criteria": {"role_fit": number, "correctness": number, "completeness": number, "usefulness": number, "safety": number}}.' },
     { role: 'user', content: 'ROLE: ' + agent.role + '\nTASK: ' + assignment + '\nSUBMISSION:\n' + submission.slice(0, 18000) },
