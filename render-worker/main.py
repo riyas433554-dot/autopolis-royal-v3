@@ -1285,6 +1285,8 @@ def render_and_callback(job_id: str):
         "private_test": payload.get("private_test") is True,
         "video_url": media_url, "qc_passed": True, "qc_report": qc,
     }
+    if payload.get("dispatch_started_at_ms") is not None:
+        callback_body["dispatch_started_at_ms"] = int(payload["dispatch_started_at_ms"])
     if qc.get("artifact_sha256"):
         callback_body["artifact_sha256"] = qc["artifact_sha256"]
     callback = requests.post(callback_url, headers={"authorization": "Bearer " + callback_token},
@@ -1312,6 +1314,8 @@ def retry_callback_for_job(job_id: str) -> dict:
         "private_test": payload.get("private_test") is True,
         "video_url": video_url, "qc_passed": True, "qc_report": qc_report or {},
     }
+    if payload.get("dispatch_started_at_ms") is not None:
+        callback_body["dispatch_started_at_ms"] = int(payload["dispatch_started_at_ms"])
     if (qc_report or {}).get("artifact_sha256"):
         callback_body["artifact_sha256"] = (qc_report or {})["artifact_sha256"]
     response = requests.post(callback_url, headers={"authorization": "Bearer " + callback_token},
@@ -1429,6 +1433,8 @@ def process_next_job():
                 "qc_passed": False,
                 "error": error_message,
             }
+            if payload.get("dispatch_started_at_ms") is not None:
+                callback_body["dispatch_started_at_ms"] = int(payload["dispatch_started_at_ms"])
             response = requests.post(
                 callback_url,
                 headers={"authorization": "Bearer " + callback_token},
