@@ -91,6 +91,42 @@ async function workerRequest(url, token, fetchImpl, method = 'GET', body) {
   return payload;
 }
 
+export async function listCompanyMediaFiles({ task, profile, storageClient } = {}) {
+  if (profile?.lifecycle_status !== 'company' || !Number.isInteger(Number(profile.company_id)) ||
+      Number(task?.company_id) !== Number(profile.company_id)) {
+    throw new Error('Media listing is restricted to the assigned company task');
+  }
+  if (!storageClient || typeof storageClient.storage?.from !== 'function') {
+    throw new Error('Private company media storage client is unavailable');
+  }
+  const storage = storageClient.storage.from(COMPANY_MEDIA_BUCKET);
+  const root = 'company/' + Number(profile.company_id) + '/tasks/' + Number(task.id);
+  const { data: folders, error: folderError } = await storage.list(root, { limit: 100 });
+  if (folderError) throw new Error('Could not list task media folders: ' + String(folderError.message || folderError).slice(0, 200));
+  const files = [];
+  for (const folder of (folders || []).filter(item => !item.id && /^[0-9a-f-]{36}$/i.test(item.name))) {
+    const folderPath = root + '/' + folder.name;
+    const { data: objects, error } = await storage.list(folderPath, { limit: 100 });
+    if (error) throw new Error('Could not list staged media files: ' + String(error.message || error).slice(0, 200));
+    for (const object of (objects || []).filter(item => item.id)) {
+      const path = folderPath + '/' + object.name;
+      try {
+        validateCompanyMediaObjectPath(path, Number(profile.company_id), Number(task.id));
+        files.push({
+          path,
+          filename: object.name,
+          size_bytes: Number(object.metadata?.size || 0),
+          content_type: String(object.metadata?.mimetype || ''),
+        });
+      } catch {
+        // Ignore unrelated or invalid objects; never surface them to the task agent.
+      }
+      if (files.length >= 30) return files;
+    }
+  }
+  return files;
+}
+
 export async function resolveCompanyMediaInputs({ task, profile, inputPaths = [], storageClient, env = process.env } = {}) {
   if (profile?.lifecycle_status !== 'company' || !Number.isInteger(Number(profile.company_id)) ||
       Number(task?.company_id) !== Number(profile.company_id)) {
