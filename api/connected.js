@@ -4,10 +4,16 @@ import supabase from './db-client.js';
 const PUBLIC_URL = (process.env.AUTOPOLIS_PUBLIC_URL || 'https://autopolis-royal-v3.onrender.com').replace(/\/$/, '');
 const PROVIDERS = [
   {
-    id: 'meta',
-    name: 'Facebook + Instagram (Meta)',
+    id: 'facebook',
+    name: 'Facebook',
     env: ['META_APP_ID', 'META_APP_SECRET', 'AUTOPOLIS_TOKEN_ENCRYPTION_KEY'],
-    note: 'Instagram needs a Business/Creator account linked to a Facebook Page. Meta Dev mode only allows app owner/tester accounts until App Review passes.',
+    note: 'Connects Facebook Pages available to this Meta login. Meta Development mode only permits app-role accounts until App Review and Live mode are complete.',
+  },
+  {
+    id: 'instagram',
+    name: 'Instagram',
+    env: ['META_APP_ID', 'META_APP_SECRET', 'AUTOPOLIS_TOKEN_ENCRYPTION_KEY'],
+    note: 'Requires an Instagram Business/Creator account linked to a Facebook Page, with Instagram permissions approved in the Meta app.',
   },
   {
     id: 'youtube',
@@ -80,7 +86,11 @@ export default async function handler(req, res) {
       const providers = PROVIDERS.map(p => {
         const envPresent = Object.fromEntries(p.env.map(key => [key, key === 'AUTOPOLIS_TOKEN_ENCRYPTION_KEY' ? encryptionKeyIsValid(process.env[key]) : !!process.env[key]]));
         const ready = Object.values(envPresent).every(Boolean);
-        const providerAccounts = accounts.filter(account => account.provider === p.id);
+        const providerAccounts = accounts.filter(account => {
+          if (p.id === 'facebook') return account.provider === 'facebook' || (account.provider === 'meta' && !String(account.account_id || '').startsWith('ig:'));
+          if (p.id === 'instagram') return account.provider === 'instagram' || (account.provider === 'meta' && String(account.account_id || '').startsWith('ig:'));
+          return account.provider === p.id;
+        }).map(account => ({ ...account, provider: p.id }));
         return {
           id: p.id,
           name: p.name,
@@ -106,7 +116,7 @@ export default async function handler(req, res) {
       if (!isOwner(req)) return res.status(401).json({ error: 'Owner lifecycle token required to connect an account.' });
       const provider = typeof req.body?.provider === 'string' ? req.body.provider : '';
       const config = providerConfig(provider);
-      if (!config) return res.status(400).json({ error: 'Unsupported provider. Use meta or youtube.' });
+      if (!config) return res.status(400).json({ error: 'Unsupported provider. Use facebook, instagram or youtube.' });
       const missing = config.env.filter(key => key === 'AUTOPOLIS_TOKEN_ENCRYPTION_KEY' ? !encryptionKeyIsValid(process.env[key]) : !process.env[key]);
       if (missing.length) return res.status(503).json({ error: 'Missing or invalid server environment variables: ' + missing.join(', ') });
       const state = randomBytes(32).toString('hex');
