@@ -92,3 +92,18 @@ def test_completed_local_cache_retries_callback_then_archives_redelivered_messag
     assert main.process_next_job() is True
     assert retried == [job_id]
     assert queue.acks == [41]
+
+
+def test_durable_cached_job_waits_for_pgmq_redelivery_after_worker_restart(tmp_path, monkeypatch):
+    monkeypatch.setattr(main, "DB_PATH", str(tmp_path / "worker.sqlite"))
+    main.init_db()
+    job_id, _ = main.cache_claimed_job(make_message())
+    with sqlite3.connect(main.DB_PATH) as db:
+        db.execute("update jobs set status='queued' where job_id=?", (job_id,))
+    queue = FakeQueueClient(None)
+    monkeypatch.setattr(main, "DurableQueueClient", lambda: queue)
+    rendered = []
+    monkeypatch.setattr(main, "render_and_callback", lambda value: rendered.append(value) or {})
+
+    assert main.process_next_job() is False
+    assert rendered == []
