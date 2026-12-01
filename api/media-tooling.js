@@ -187,18 +187,18 @@ export function validateMediaToolRequest(args = {}) {
   }
   if (action === 'genjutsu_recast') {
     if (paths.length < 2 || paths.length > 6) {
-      throw new Error('genjutsu_recast requires one driving video and 1–5 character reference images');
+      throw new Error('genjutsu_recast requires one driving video and at least one reference video/image');
     }
     const videoExtensions = new Set(['.mp4', '.mov', '.webm']);
     const imageExtensions = new Set(['.png', '.jpg', '.jpeg', '.webp']);
     const extension = path => {
-      const name = path.split(/[\\\\/]/).pop().toLowerCase();
+      const name = path.split(/[\\/]/).pop().toLowerCase();
       const dot = name.lastIndexOf('.');
       return dot >= 0 ? name.slice(dot) : '';
     };
     if (!videoExtensions.has(extension(paths[0])) ||
-        paths.slice(1).some(path => !imageExtensions.has(extension(path)))) {
-      throw new Error('genjutsu_recast input_paths must start with MP4/MOV/WebM video followed by PNG/JPEG/WebP reference images');
+        paths.slice(1).some(path => !imageExtensions.has(extension(path)) && !videoExtensions.has(extension(path)))) {
+      throw new Error('genjutsu_recast input_paths must start with a driving video followed by reference videos or PNG/JPEG/WebP images');
     }
   }
   const projectPath = args.project_path === undefined ? '' : String(args.project_path);
