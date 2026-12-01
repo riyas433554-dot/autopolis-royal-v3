@@ -11,6 +11,7 @@ import json
 import os
 import re
 import sqlite3
+import shutil
 import subprocess
 import tempfile
 import time
@@ -113,8 +114,10 @@ def worker_config() -> dict:
     bindings_raw = os.getenv("GENJUTSU_BINDINGS_JSON", "").strip()
     supabase_url = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
     autopolis_url = os.getenv("AUTOPOLIS_PUBLIC_URL", "").strip().rstrip("/")
+    comfy_input_dir = os.getenv("GENJUTSU_COMFYUI_INPUT_DIR", "").strip()
+    comfy_output_dir = os.getenv("GENJUTSU_COMFYUI_OUTPUT_DIR", "").strip()
     token = os.getenv("MEDIA_TOOL_WORKER_TOKEN", "").strip()
-    if not all((comfy_url, workflow_path, bindings_raw, supabase_url, autopolis_url, token)):
+    if not all((comfy_url, workflow_path, bindings_raw, supabase_url, autopolis_url, comfy_input_dir, comfy_output_dir, token)) or not Path(comfy_input_dir).is_dir() or not Path(comfy_output_dir).is_dir():
         return {"configured": False}
     parsed = urlparse(comfy_url)
     if parsed.scheme not in {"http", "https"} or not parsed.netloc or parsed.username or parsed.password:
@@ -127,7 +130,7 @@ def worker_config() -> dict:
         return {"configured": False}
     return {"configured": True, "comfy_url": comfy_url, "workflow_path": workflow_path,
             "bindings": bindings, "workflow": workflow, "supabase_url": supabase_url,
-            "autopolis_url": autopolis_url, "token": token}
+            "autopolis_url": autopolis_url, "comfy_input_dir": comfy_input_dir, "comfy_output_dir": comfy_output_dir, "token": token}
 
 
 class MediaInput(BaseModel):
@@ -307,110 +310,146 @@ def upload_output_to_autopolis(path: str, task_id: int, company_id: int, job_id:
     return complete.json()
 
 
+def resolve_comfy_output_path(output_dir: str, item: dict) -> Path:
+    filename = str(item.get("filename") or "")
+    subfolder = str(item.get("subfolder") or "")
+    output_type = str(item.get("type") or "output")
+    if output_type != "output" or not filename or Path(filename).name != filename or "\\\\" in filename or ".." in filename:
+        raise RuntimeError("ComfyUI output metadata is unsafe or not in the output directory")
+    if subfolder and not safe_relative_path(subfolder):
+        raise RuntimeError("ComfyUI output subfolder is unsafe")
+    root = Path(output_dir).resolve()
+    target = (root / subfolder / filename).resolve()
+    if not target.is_relative_to(root):
+        raise RuntimeError("ComfyUI output path escapes the configured output directory")
+    return target
+
+
+def cleanup_comfy_job_files(config: dict, subfolder: str, output_item: dict | None) -> None:
+    input_root = Path(config["comfy_input_dir"]).resolve()
+    input_target = (input_root / subfolder).resolve()
+    if input_target.is_relative_to(input_root) and input_target.exists() and input_target.is_dir():
+        shutil.rmtree(input_target, ignore_errors=True)
+    if output_item:
+        try:
+            output_path = resolve_comfy_output_path(config["comfy_output_dir"], output_item)
+            if output_path.is_file() and output_path.is_relative_to(Path(config["comfy_output_dir"]).resolve()):
+                output_path.unlink()
+        except Exception:
+            pass
+
+
 def execute_genjutsu(job_id: str, payload: dict) -> dict:
     config = worker_config()
     if not config["configured"]:
-        raise RuntimeError("Genjutsu worker is not configured with ComfyUI, workflow and bindings")
+        raise RuntimeError("Genjutsu worker is not configured with private ComfyUI, workflow, bindings and shared media directories")
     task_id, company_id = int(payload["task_id"]), int(payload["company_id"])
     inputs = [item if isinstance(item, dict) else item.model_dump() for item in payload["media_inputs"]]
-    with tempfile.TemporaryDirectory(prefix="autopolis-genjutsu-") as temp:
-        sources = download_media_inputs(job_id, task_id, company_id, payload["input_paths"], inputs,
-                                       config["supabase_url"], temp)
-        source_qc = ffprobe(sources[0])
-        max_source_seconds = float(os.getenv("GENJUTSU_MAX_SOURCE_SECONDS", "15"))
-        if source_qc["duration_seconds"] > max_source_seconds:
-            raise RuntimeError(f"Driving clip exceeds the {max_source_seconds:g}-second Genjutsu source limit")
-        subfolder = f"autopolis/{company_id}/{task_id}/{job_id}"
-        uploaded = []
-        for index, source in enumerate(sources):
-            uploaded.append(upload_to_comfy(config["comfy_url"], source, f"{job_id}-{index}{Path(source).suffix}", subfolder))
-        graph = bind_workflow(config["workflow"], config["bindings"], uploaded, payload["request"], int(uuid.uuid4().int % (2**31)))
-        prompt_response = requests.post(config["comfy_url"] + "/prompt",
-            json={"prompt": graph, "client_id": job_id}, timeout=60)
-        if not prompt_response.ok:
-            raise RuntimeError(f"ComfyUI prompt submission failed with HTTP {prompt_response.status_code}: {prompt_response.text[:300]}")
-        prompt_id = str(prompt_response.json().get("prompt_id") or "")
-        if not prompt_id:
-            raise RuntimeError("ComfyUI returned no prompt_id")
-        deadline = time.time() + int(os.getenv("GENJUTSU_JOB_TIMEOUT_SECONDS", "7200"))
-        history_entry = None
-        while time.time() < deadline:
-            history_response = requests.get(config["comfy_url"] + "/history/" + prompt_id, timeout=30)
-            history_response.raise_for_status()
-            history = history_response.json()
-            history_entry = history.get(prompt_id)
-            if history_entry and history_entry.get("outputs"):
-                break
-            status = (history_entry or {}).get("status", {})
-            if status.get("status_str") == "error" or status.get("completed") is True and not (history_entry or {}).get("outputs"):
-                raise RuntimeError("ComfyUI workflow failed: " + json.dumps(status.get("messages", []))[:500])
-            time.sleep(3)
-        else:
-            raise RuntimeError("Genjutsu ComfyUI job exceeded its configured timeout")
-        outputs = history_entry.get("outputs", {})
-        output_ids = [str(value) for value in config["bindings"].get("output_node_ids", [])]
-        candidates = []
-        for node_id in output_ids:
-            node_output = outputs.get(node_id, {})
-            for key in ("videos", "gifs"):
-                for item in node_output.get(key, []) if isinstance(node_output.get(key), list) else []:
-                    if Path(str(item.get("filename") or "")).suffix.lower() in {".mp4", ".mov", ".webm", ".gif"}:
-                        candidates.append(item)
-        if not candidates:
-            raise RuntimeError("Configured output nodes did not return a video artifact")
-        item = candidates[0]
-        params = urlencode({"filename": item["filename"], "subfolder": item.get("subfolder", ""), "type": item.get("type", "output")})
-        view = requests.get(config["comfy_url"] + "/view?" + params, stream=True, timeout=(20, 300), allow_redirects=False)
-        if not view.ok:
-            raise RuntimeError(f"Could not retrieve ComfyUI output (HTTP {view.status_code})")
-        generated = os.path.join(temp, "generated-source" + Path(item["filename"]).suffix.lower())
-        size = 0
-        with open(generated, "wb") as target:
-            for chunk in view.iter_content(1024 * 1024):
-                if chunk:
-                    size += len(chunk)
-                    if size > MAX_OUTPUT_BYTES:
-                        raise RuntimeError("Generated preview exceeded the 50 MB output cap")
-                    target.write(chunk)
-        if size <= 0:
-            raise RuntimeError("ComfyUI output file is empty")
-        final = os.path.join(temp, "final.mp4")
-        source_audio = ffprobe(sources[0])["has_audio"]
-        if source_audio:
-            command = [os.getenv("FFMPEG_BINARY", "ffmpeg"), "-hide_banner", "-loglevel", "error", "-y",
-                       "-i", generated, "-i", sources[0], "-map", "0:v:0", "-map", "1:a:0?",
-                       "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p",
-                       "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", final]
-        else:
-            command = [os.getenv("FFMPEG_BINARY", "ffmpeg"), "-hide_banner", "-loglevel", "error", "-y",
-                       "-i", generated, "-map", "0:v:0", "-c:v", "libx264", "-preset", "medium",
-                       "-crf", "18", "-pix_fmt", "yuv420p", "-movflags", "+faststart", final]
-        subprocess.run(command, capture_output=True, text=True, timeout=1800, check=True)
-        qc = ffprobe(final)
-        if source_audio and not qc["has_audio"]:
-            raise RuntimeError("QC failed: original source audio was present but the final MP4 has no audio stream")
-        min_edge = min(qc["width"], qc["height"])
-        if min_edge < int(os.getenv("GENJUTSU_MIN_SHORT_EDGE", "1080")) or max(qc["width"], qc["height"]) < int(os.getenv("GENJUTSU_MIN_LONG_EDGE", "1440")):
-            raise RuntimeError(f"QC failed: output resolution {qc['width']}x{qc['height']} is below the configured 1080p-quality floor")
-        coverage = qc["duration_seconds"] / max(source_qc["duration_seconds"], 0.001)
-        preview_mode = str(payload.get("request", "")).strip().lower().startswith("[preview-only]")
-        min_coverage = float(os.getenv("GENJUTSU_MIN_COVERAGE_RATIO", "0.9"))
-        if coverage < min_coverage and not preview_mode:
-            raise RuntimeError(f"QC failed: output covers only {coverage:.0%} of the source clip; request an explicitly labeled preview or use a workflow that renders the full source")
-        final_size = os.path.getsize(final)
-        digest = hashlib.sha256(Path(final).read_bytes()).hexdigest()
-        artifact = upload_output_to_autopolis(final, task_id, company_id, job_id)
-        receipt = {
-            "verified": True, "sha256": digest, "size_bytes": final_size, "ffprobe": qc,
-            "workflow_sha256": hashlib.sha256(Path(config["workflow_path"]).read_bytes()).hexdigest(),
-            "comfy_prompt_id": prompt_id, "tool_version": "autopolis-genjutsu-bridge/0.1",
-            "audio_policy": "original source audio restored when present",
-            "source_duration_seconds": source_qc["duration_seconds"],
-            "coverage_ratio": round(coverage, 3),
-            "production_ready": coverage >= min_coverage and min_edge >= 1080 and max(qc["width"], qc["height"]) >= 1440,
-            "preview_only": preview_mode,
-        }
-        return {"artifact": artifact, "receipt": receipt, "qc_report": qc}
+    subfolder = f"autopolis/{company_id}/{task_id}/{job_id}"
+    output_item = None
+    try:
+        with tempfile.TemporaryDirectory(prefix="autopolis-genjutsu-") as temp:
+            sources = download_media_inputs(job_id, task_id, company_id, payload["input_paths"], inputs,
+                                           config["supabase_url"], temp)
+            source_qc = ffprobe(sources[0])
+            max_source_seconds = float(os.getenv("GENJUTSU_MAX_SOURCE_SECONDS", "15"))
+            if source_qc["duration_seconds"] > max_source_seconds:
+                raise RuntimeError(f"Driving clip exceeds the {max_source_seconds:g}-second Genjutsu source limit")
+            uploaded = []
+            for index, source in enumerate(sources):
+                uploaded.append(upload_to_comfy(config["comfy_url"], source, f"{job_id}-{index}{Path(source).suffix}", subfolder))
+            graph = bind_workflow(config["workflow"], config["bindings"], uploaded, payload["request"], int(uuid.uuid4().int % (2**31)))
+            prompt_response = requests.post(config["comfy_url"] + "/prompt",
+                json={"prompt": graph, "client_id": job_id}, timeout=60)
+            if not prompt_response.ok:
+                raise RuntimeError(f"ComfyUI prompt submission failed with HTTP {prompt_response.status_code}: {prompt_response.text[:300]}")
+            prompt_id = str(prompt_response.json().get("prompt_id") or "")
+            if not prompt_id:
+                raise RuntimeError("ComfyUI returned no prompt_id")
+            deadline = time.time() + int(os.getenv("GENJUTSU_JOB_TIMEOUT_SECONDS", "7200"))
+            history_entry = None
+            while time.time() < deadline:
+                history_response = requests.get(config["comfy_url"] + "/history/" + prompt_id, timeout=30)
+                history_response.raise_for_status()
+                history = history_response.json()
+                history_entry = history.get(prompt_id)
+                if history_entry and history_entry.get("outputs"):
+                    break
+                status = (history_entry or {}).get("status", {})
+                if status.get("status_str") == "error" or status.get("completed") is True and not (history_entry or {}).get("outputs"):
+                    raise RuntimeError("ComfyUI workflow failed: " + json.dumps(status.get("messages", []))[:500])
+                time.sleep(3)
+            else:
+                raise RuntimeError("Genjutsu ComfyUI job exceeded its configured timeout")
+            outputs = history_entry.get("outputs", {})
+            output_ids = [str(value) for value in config["bindings"].get("output_node_ids", [])]
+            candidates = []
+            for node_id in output_ids:
+                node_output = outputs.get(node_id, {})
+                for key in ("videos", "gifs"):
+                    for candidate in node_output.get(key, []) if isinstance(node_output.get(key), list) else []:
+                        if Path(str(candidate.get("filename") or "")).suffix.lower() in {".mp4", ".mov", ".webm", ".gif"}:
+                            candidates.append(candidate)
+            if not candidates:
+                raise RuntimeError("Configured output nodes did not return a video artifact")
+            output_item = candidates[0]
+            local_output = resolve_comfy_output_path(config["comfy_output_dir"], output_item)
+            if not local_output.is_file():
+                raise RuntimeError("ComfyUI output directory must be shared with the bridge for secure post-job cleanup")
+            params = urlencode({"filename": output_item["filename"], "subfolder": output_item.get("subfolder", ""), "type": "output"})
+            view = requests.get(config["comfy_url"] + "/view?" + params, stream=True, timeout=(20, 300), allow_redirects=False)
+            if not view.ok:
+                raise RuntimeError(f"Could not retrieve ComfyUI output (HTTP {view.status_code})")
+            generated = os.path.join(temp, "generated-source" + Path(output_item["filename"]).suffix.lower())
+            size = 0
+            with open(generated, "wb") as target:
+                for chunk in view.iter_content(1024 * 1024):
+                    if chunk:
+                        size += len(chunk)
+                        if size > MAX_OUTPUT_BYTES:
+                            raise RuntimeError("Generated output exceeded the 100 MB cap")
+                        target.write(chunk)
+            if size <= 0:
+                raise RuntimeError("ComfyUI output file is empty")
+            final = os.path.join(temp, "final.mp4")
+            source_audio = source_qc["has_audio"]
+            if source_audio:
+                command = [os.getenv("FFMPEG_BINARY", "ffmpeg"), "-hide_banner", "-loglevel", "error", "-y",
+                           "-i", generated, "-i", sources[0], "-map", "0:v:0", "-map", "1:a:0?",
+                           "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p",
+                           "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", final]
+            else:
+                command = [os.getenv("FFMPEG_BINARY", "ffmpeg"), "-hide_banner", "-loglevel", "error", "-y",
+                           "-i", generated, "-map", "0:v:0", "-c:v", "libx264", "-preset", "medium",
+                           "-crf", "18", "-pix_fmt", "yuv420p", "-movflags", "+faststart", final]
+            subprocess.run(command, capture_output=True, text=True, timeout=1800, check=True)
+            qc = ffprobe(final)
+            if source_audio and not qc["has_audio"]:
+                raise RuntimeError("QC failed: original source audio was present but the final MP4 has no audio stream")
+            min_edge = min(qc["width"], qc["height"])
+            if min_edge < int(os.getenv("GENJUTSU_MIN_SHORT_EDGE", "1080")) or max(qc["width"], qc["height"]) < int(os.getenv("GENJUTSU_MIN_LONG_EDGE", "1440")):
+                raise RuntimeError(f"QC failed: output resolution {qc['width']}x{qc['height']} is below the configured 1080p-quality floor")
+            coverage = qc["duration_seconds"] / max(source_qc["duration_seconds"], 0.001)
+            preview_mode = str(payload.get("request", "")).strip().lower().startswith("[preview-only]")
+            min_coverage = float(os.getenv("GENJUTSU_MIN_COVERAGE_RATIO", "0.9"))
+            if coverage < min_coverage and not preview_mode:
+                raise RuntimeError(f"QC failed: output covers only {coverage:.0%} of the source clip; request an explicitly labeled preview or use a workflow that renders the full source")
+            final_size = os.path.getsize(final)
+            digest = hashlib.sha256(Path(final).read_bytes()).hexdigest()
+            artifact = upload_output_to_autopolis(final, task_id, company_id, job_id)
+            receipt = {
+                "verified": True, "sha256": digest, "size_bytes": final_size, "ffprobe": qc,
+                "workflow_sha256": hashlib.sha256(Path(config["workflow_path"]).read_bytes()).hexdigest(),
+                "comfy_prompt_id": prompt_id, "tool_version": "autopolis-genjutsu-bridge/0.1",
+                "audio_policy": "original source audio restored when present",
+                "source_duration_seconds": source_qc["duration_seconds"],
+                "coverage_ratio": round(coverage, 3),
+                "production_ready": coverage >= min_coverage and min_edge >= 1080 and max(qc["width"], qc["height"]) >= 1440,
+                "preview_only": preview_mode,
+            }
+            return {"artifact": artifact, "receipt": receipt, "qc_report": qc}
+    finally:
+        cleanup_comfy_job_files(config, subfolder, output_item)
 
 
 def process_next_job() -> bool:
