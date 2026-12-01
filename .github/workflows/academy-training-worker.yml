@@ -49,7 +49,7 @@ jobs:
             if echo "$response" | jq -e '.hiring.ok == true' >/dev/null; then
               echo "Candidate passed free-quota practical evaluation and was hired into a ready company."
             elif echo "$response" | jq -e '.promotion.ok == true' >/dev/null; then
-              echo "Candidate passed free-quota practical evaluation and advanced; no eligible company seat."
+              echo "Candidate passed free-quota practical evaluation and advanced to the next Academy level; no eligible company seat."
             else
               echo "::error::Candidate passed but neither hiring nor evidence-backed promotion completed"
               exit 1
