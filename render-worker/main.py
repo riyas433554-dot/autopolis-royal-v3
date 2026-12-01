@@ -731,7 +731,7 @@ def _render_with_agnes_video(script: str, title: str, deliverable_type: str, tem
     concat_path = os.path.join(temp, "agnes-clips.txt")
     with open(concat_path, "w", encoding="utf-8") as listing:
         for path in normalized:
-            listing.write("file " + json.dumps(path) + "\n")
+            listing.write("file '" + path + "'\n")
     source = os.path.join(temp, "agnes-visuals.mp4")
     subprocess.run([
         "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
