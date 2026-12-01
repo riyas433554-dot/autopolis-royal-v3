@@ -79,7 +79,9 @@ export function createTaskRunner({
     if (stopped) return { status: 'stopped' };
     if (activeTicks >= workerCount) return { status: 'busy' };
     activeTicks += 1;
-    await retryStaleVideoRenders();
+    if (supabaseClient || (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY)) {
+      await retryStaleVideoRenders();
+    }
     const controller = new AbortController();
     controllers.add(controller);
     try {
