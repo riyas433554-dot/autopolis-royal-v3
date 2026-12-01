@@ -1,5 +1,5 @@
 import pytest
-from genjutsu_bridge import bind_workflow, check_workflow_object_info, cleanup_comfy_job_files, compute_frame_plan, resolve_comfy_output_path, safe_relative_path, validate_bindings, validate_media_mapping
+from genjutsu_bridge import bind_workflow, check_workflow_object_info, cleanup_comfy_job_files, compute_frame_plan, resolve_comfy_output_path, safe_relative_path, validate_bindings, validate_media_mapping, validate_media_paths
 
 SUPABASE = "https://project.supabase.co"
 VIDEO = "company/8/tasks/17/123e4567-e89b-12d3-a456-426614174000/drive.mp4"
@@ -100,3 +100,24 @@ def test_frame_plan_preserves_orientation_and_limits_single_window():
     assert portrait['output_width'] == 1080 and portrait['output_height'] == 1920
     with pytest.raises(RuntimeError, match='single-window recast limit'):
         compute_frame_plan({'duration_seconds': 6.0, 'width': 1920, 'height': 1080})
+
+def test_worker_job_payload_stores_only_scoped_object_paths(tmp_path, monkeypatch):
+    import json
+    import genjutsu_bridge as bridge
+    monkeypatch.setattr(bridge, "DB_PATH", str(tmp_path / "jobs.sqlite"))
+    bridge.init_db()
+    body = {
+        "task_id": 17, "company_id": 8, "action": "genjutsu_recast",
+        "input_paths": [VIDEO, IMAGE], "request": "recast",
+    }
+    job_id, status = bridge.enqueue_job(body)
+    row = bridge.get_job(job_id)
+    stored = json.loads(row["payload"])
+    assert status == "queued"
+    assert stored["input_paths"] == [VIDEO, IMAGE]
+    assert "media_inputs" not in stored and "signed_url" not in row["payload"]
+
+def test_media_paths_are_validated_without_persisting_download_tokens():
+    assert validate_media_paths(17, 8, [VIDEO, IMAGE]) == [VIDEO, IMAGE]
+    with pytest.raises(ValueError, match="task/company scope"):
+        validate_media_paths(17, 8, [VIDEO.replace("company/8/", "company/9/"), IMAGE])
