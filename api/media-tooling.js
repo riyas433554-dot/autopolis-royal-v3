@@ -120,14 +120,15 @@ export async function listCompanyMediaFiles({ task, profile, storageClient } = {
           filename: object.name,
           size_bytes: Number(object.metadata?.size || 0),
           content_type: String(object.metadata?.mimetype || ''),
+          created_at: object.created_at || null,
         });
       } catch {
         // Ignore unrelated or invalid objects; never surface them to the task agent.
       }
-      if (files.length >= 30) return files;
-    }
+        }
   }
-  return files;
+  files.sort((a, b) => Date.parse(a.created_at || '') - Date.parse(b.created_at || ''));
+  return files.slice(0, 30);
 }
 
 export async function resolveCompanyMediaInputs({ task, profile, inputPaths = [], storageClient, env = process.env } = {}) {
