@@ -714,8 +714,17 @@ def capabilities(authorization: str | None = Header(default=None)):
     if readiness["missing_models"]:
         return {"worker": "autopolis-genjutsu-media-worker", "features": [], "status": "missing_models",
                 "missing_models": readiness["missing_models"][:20]}
-    return {"worker": "autopolis-genjutsu-media-worker", "features": ["genjutsu"], "status": "online",
-            "versions": {"bridge": "0.1.0", "comfyui": "connected"}}
+    return {
+        "worker": "autopolis-genjutsu-media-worker", "features": ["genjutsu"], "status": "online",
+        "versions": {"bridge": "0.1.0", "comfyui": "connected"},
+        "media_contract": {
+            "max_reference_inputs": len(config["bindings"].get("reference_images", [])),
+            "max_source_seconds": float(os.getenv("GENJUTSU_MAX_SOURCE_SECONDS", "4.8")),
+            "max_reference_seconds": float(os.getenv("GENJUTSU_MAX_REFERENCE_SECONDS", "15")),
+            "max_frames": 77, "native_1080p_required": True,
+            "source_audio_default": "omit",
+        },
+    }
 
 
 @app.post("/v1/jobs", status_code=202)
