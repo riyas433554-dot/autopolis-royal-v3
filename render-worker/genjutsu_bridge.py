@@ -26,7 +26,7 @@ from pydantic import BaseModel, Field, field_validator
 DB_PATH = os.getenv("MEDIA_TOOL_WORKER_DB", "/data/media-tool-worker.sqlite")
 MAX_VIDEO_BYTES = 50 * 1024 * 1024
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
-MAX_OUTPUT_BYTES = 50 * 1024 * 1024
+MAX_OUTPUT_BYTES = 100 * 1024 * 1024
 VIDEO_EXTENSIONS = {".mp4", ".mov", ".webm"}
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp"}
 
@@ -287,7 +287,7 @@ def upload_output_to_autopolis(path: str, task_id: int, company_id: int, job_id:
         raise RuntimeError("Autopolis output storage API is not configured")
     size = os.path.getsize(path)
     if size <= 0 or size > MAX_OUTPUT_BYTES:
-        raise RuntimeError("Final MP4 must be non-empty and no larger than 50 MB")
+        raise RuntimeError("Final MP4 must be non-empty and no larger than 100 MB")
     digest = hashlib.sha256(Path(path).read_bytes()).hexdigest()
     body = {"task_id": task_id, "company_id": company_id, "job_id": job_id, "size_bytes": size, "sha256": digest}
     endpoint = base + "/api/company-media-output"
@@ -390,8 +390,8 @@ def execute_genjutsu(job_id: str, payload: dict) -> dict:
         if source_audio and not qc["has_audio"]:
             raise RuntimeError("QC failed: original source audio was present but the final MP4 has no audio stream")
         min_edge = min(qc["width"], qc["height"])
-        if min_edge < int(os.getenv("GENJUTSU_MIN_SHORT_EDGE", "720")) or max(qc["width"], qc["height"]) < int(os.getenv("GENJUTSU_MIN_LONG_EDGE", "960")):
-            raise RuntimeError(f"QC failed: output resolution {qc['width']}x{qc['height']} is below the configured 720p-quality floor")
+        if min_edge < int(os.getenv("GENJUTSU_MIN_SHORT_EDGE", "1080")) or max(qc["width"], qc["height"]) < int(os.getenv("GENJUTSU_MIN_LONG_EDGE", "1440")):
+            raise RuntimeError(f"QC failed: output resolution {qc['width']}x{qc['height']} is below the configured 1080p-quality floor")
         coverage = qc["duration_seconds"] / max(source_qc["duration_seconds"], 0.001)
         preview_mode = str(payload.get("request", "")).strip().lower().startswith("[preview-only]")
         min_coverage = float(os.getenv("GENJUTSU_MIN_COVERAGE_RATIO", "0.9"))
@@ -407,7 +407,7 @@ def execute_genjutsu(job_id: str, payload: dict) -> dict:
             "audio_policy": "original source audio restored when present",
             "source_duration_seconds": source_qc["duration_seconds"],
             "coverage_ratio": round(coverage, 3),
-            "production_ready": coverage >= min_coverage and min_edge >= 720 and max(qc["width"], qc["height"]) >= 960,
+            "production_ready": coverage >= min_coverage and min_edge >= 1080 and max(qc["width"], qc["height"]) >= 1440,
             "preview_only": preview_mode,
         }
         return {"artifact": artifact, "receipt": receipt, "qc_report": qc}
