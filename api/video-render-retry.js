@@ -53,7 +53,7 @@ export default async function handler(req, res) {
       renderRowId = row.id;
       const { error: resetError } = await supabase.from('video_render_jobs').update({
         status: 'submitting', error: null, updated_at: new Date().toISOString(),
-      }).eq('id', row.id);
+      }).eq('id', row.id).eq('status', 'submitting').is('renderer_job_id', null);
       if (resetError) throw resetError;
     }
 
@@ -84,7 +84,7 @@ export default async function handler(req, res) {
     if (renderRowId) {
       await supabase.from('video_render_jobs').update({
         status: 'failed', error: message, updated_at: new Date().toISOString(),
-      }).eq('id', renderRowId);
+      }).eq('id', renderRowId).eq('status', 'submitting');
     }
     console.error('Video render retry failed:', message);
     return res.status(500).json({ error: 'Could not retry video render job' });
