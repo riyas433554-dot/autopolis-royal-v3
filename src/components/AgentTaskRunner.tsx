@@ -18,6 +18,15 @@ type LifecycleProfile = {
   assigned_building_slug?: string | null;
   agent?: CityAgent | null;
 };
+function mediaContentType(file: File): string {
+  const extension = file.name.split('.').pop()?.toLowerCase() || '';
+  const byExtension: Record<string, string> = {
+    mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm',
+    png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp',
+  };
+  return byExtension[extension] || file.type.toLowerCase();
+}
+
 type CityTask = {
   id: number;
   title: string;
@@ -168,11 +177,11 @@ export default function AgentTaskRunner() {
           method: 'POST',
           body: JSON.stringify({
             task_id: task.id, company_id: task.company_id,
-            filename: file.name, content_type: file.type, size_bytes: file.size,
+            filename: file.name, content_type: mediaContentType(file), size_bytes: file.size,
           }),
         });
         const { error: uploadError } = await supabase.storage.from(grant.bucket)
-          .uploadToSignedUrl(grant.path, grant.token, file, { contentType: file.type, upsert: false });
+          .uploadToSignedUrl(grant.path, grant.token, file, { contentType: mediaContentType(file), upsert: false });
         if (uploadError) throw uploadError;
       }
       setMediaStatus(prev => ({ ...prev, [task.id]: 'Private upload complete. Agent can discover the media for this task.' }));
@@ -214,14 +223,14 @@ export default function AgentTaskRunner() {
           const agent = assignedAgent(task);
           return <article key={task.id} className="rounded-2xl border border-white/10 bg-black/20 p-3">
             <div className="flex flex-wrap items-start gap-2"><div className="min-w-0 flex-1"><p className="text-sm font-bold text-white">#{task.id} · {task.title}</p><p className="mt-0.5 text-[10px] text-slate-500">{task.building_slug} · {task.priority}{task.company_id ? ' · company #' + task.company_id : ''} · {task.deliverable_type || 'report'}</p></div><button onClick={() => void runTask(task)} disabled={busy !== null || !agent} className="rounded-full bg-emerald-400 px-3 py-2 text-[10px] font-black text-slate-950 disabled:opacity-50">{busy === task.id ? 'RUNNING…' : 'RUN TASK'}</button></div>
-            <div className="mt-3 rounded-xl border border-white/10 bg-white/[0.03] p-3">
+            {task.company_id ? <div className="mt-3 rounded-xl border border-white/10 bg-white/[0.03] p-3">
               <p className="text-[10px] font-bold text-slate-300">PRIVATE REFERENCE MEDIA</p>
               <p className="mt-1 text-[10px] leading-relaxed text-slate-500">Select 1 driving video and 1–5 character reference images. Files are uploaded to private task storage; only the assigned company agent can use them.</p>
               <input type="file" multiple accept="video/mp4,video/quicktime,video/webm,image/png,image/jpeg,image/webp" onChange={e => chooseMedia(task.id, e.target.files)} className="mt-2 block w-full text-[10px] text-slate-300 file:mr-2 file:rounded-full file:border-0 file:bg-white/10 file:px-3 file:py-2 file:text-[10px] file:font-bold file:text-white" />
               {mediaFiles[task.id]?.length > 0 && <p className="mt-1 text-[10px] text-slate-400">{mediaFiles[task.id].map(file => file.name).join(' · ')}</p>}
               {mediaStatus[task.id] && <p role="status" className="mt-1 text-[10px] text-emerald-200">{mediaStatus[task.id]}</p>}
               <button onClick={() => void uploadMedia(task)} disabled={mediaBusy !== null || !mediaFiles[task.id]?.length} className="mt-2 rounded-full border border-cyan-300/20 px-3 py-1.5 text-[10px] font-bold text-cyan-200 disabled:opacity-40">{mediaBusy === task.id ? 'UPLOADING…' : 'UPLOAD PRIVATE MEDIA'}</button>
-            </div>
+            </div> : null}
             <select value={String(agent?.id || '')} onChange={e => setChoice(prev => ({ ...prev, [task.id]: e.target.value }))} className="mt-2 w-full rounded-xl border border-white/10 bg-[#151228] px-3 py-2 text-xs text-white">
               <option value="">Choose ECC agent…</option>
               {(task.company_id ? eligible.filter(option => option.lifecycle_status === 'company' && Number(option.company_id) === Number(task.company_id)) : eligible).map(option => <option key={option.id} value={option.id}>{option.name} — {option.role} · {option.building_slug}</option>)}
