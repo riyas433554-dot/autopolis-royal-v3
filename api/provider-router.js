@@ -19,14 +19,14 @@ function normalizeTasks(value) {
   return Array.isArray(value) && value.length ? value.map(String) : ['general'];
 }
 
-export function buildProviderRegistry(env = process.env) {
+export function buildProviderRegistry(env = process.env, { includeQuotaLimited = false } = {}) {
   const registry = [];
   const customKey = env.AUTOPOLIS_LLM_API_KEY || '';
   const nvidiaKey = env.NVIDIA_API_KEY || '';
   const configuredModel = env.AUTOPOLIS_LLM_MODEL || '';
 
   const customAccess = env.AUTOPOLIS_LLM_ACCESS || 'configured';
-  if (customKey && configuredModel && !isQuotaLimited(customAccess)) {
+  if (customKey && configuredModel && (!isQuotaLimited(customAccess) || includeQuotaLimited)) {
     registry.push({
       provider: 'custom',
       apiKey: customKey,
@@ -39,7 +39,7 @@ export function buildProviderRegistry(env = process.env) {
     });
   }
   const nvidiaAccess = env.AUTOPOLIS_NVIDIA_ACCESS || 'configured';
-  if (nvidiaKey && !isQuotaLimited(nvidiaAccess)) {
+  if (nvidiaKey && (!isQuotaLimited(nvidiaAccess) || includeQuotaLimited)) {
     registry.push({
       provider: 'nvidia',
       apiKey: nvidiaKey,
@@ -58,7 +58,7 @@ export function buildProviderRegistry(env = process.env) {
     if (!item || typeof item.provider !== 'string' || typeof item.model !== 'string' || !item.provider.trim() || !item.model.trim()) continue;
     const modelType = String(item.modelType || item.model_type || '').trim().toLowerCase();
     const access = String(item.access || '').trim().toLowerCase();
-    if (modelType !== 'open-weight' || isQuotaLimited(access)) continue;
+    if (modelType !== 'open-weight' || (isQuotaLimited(access) && !includeQuotaLimited)) continue;
     const providerName = item.provider.trim().toLowerCase();
     const providerEnv = providerName.toUpperCase().replace(/[^A-Z0-9]/g, '_');
     const providerKey = env['AUTOPOLIS_PROVIDER_' + providerEnv + '_API_KEY'] || compatibleKey;
@@ -82,6 +82,30 @@ export function buildProviderRegistry(env = process.env) {
     throw new Error('No LLM provider configured. Set NVIDIA_API_KEY, AUTOPOLIS_LLM_API_KEY, or OpenAI-compatible provider credentials.');
   }
   return unique;
+}
+
+
+export function buildAcademyFreeProviderRegistry(env = process.env) {
+  let allowlist;
+  try {
+    allowlist = JSON.parse(env.AUTOPOLIS_ACADEMY_FREE_MODELS || '[]');
+  } catch {
+    throw new Error('AUTOPOLIS_ACADEMY_FREE_MODELS must be a JSON array of exact provider:model entries');
+  }
+  if (!Array.isArray(allowlist) || allowlist.some(value => typeof value !== 'string' || !value.trim() || !value.includes(':'))) {
+    throw new Error('Academy free-only training requires an explicit free-model allowlist');
+  }
+  const allowed = new Set(allowlist.map(value => value.trim()));
+  if (!allowed.size) {
+    throw new Error('Academy free-only training requires an explicit free-model allowlist');
+  }
+  const candidates = buildProviderRegistry(env, { includeQuotaLimited: true });
+  const registry = candidates.filter(item =>
+    isQuotaLimited(item.access) && allowed.has(item.provider + ':' + item.model));
+  if (!registry.length) {
+    throw new Error('No allowlisted quota-limited Academy model is configured; training stopped before model calls');
+  }
+  return registry;
 }
 
 export function inferTaskType(task = {}) {
