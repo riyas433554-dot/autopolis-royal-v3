@@ -1,4 +1,4 @@
-const MAX_OUTPUT_BYTES = 50 * 1024 * 1024;
+const MAX_OUTPUT_BYTES = 100 * 1024 * 1024;
 
 export function validateCompanyMediaOutput(input = {}) {
   const taskId = Number(input.task_id);
@@ -11,7 +11,7 @@ export function validateCompanyMediaOutput(input = {}) {
   }
   if (!/^[A-Za-z0-9_-]{1,160}$/.test(jobId)) throw new Error('Invalid media worker job_id');
   if (!Number.isSafeInteger(sizeBytes) || sizeBytes <= 0 || sizeBytes > MAX_OUTPUT_BYTES) {
-    throw new Error('Rendered MP4 must be between 1 byte and 50 MB');
+    throw new Error('Rendered MP4 must be between 1 byte and 100 MB');
   }
   if (!/^[a-f0-9]{64}$/.test(sha256)) throw new Error('sha256 must be a 64-character hex digest');
   return { task_id: taskId, company_id: companyId, job_id: jobId, size_bytes: sizeBytes, sha256 };
