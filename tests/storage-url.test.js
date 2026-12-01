@@ -11,6 +11,8 @@ test('normalizes Supabase Storage relative and absolute signed URLs',()=>{
     base+'/storage/v1/object/sign/bucket/path?token=abc');
   assert.equal(normalizeSupabaseStorageUrl(base+'/storage/v1/object/sign/bucket/path?token=abc',base),
     base+'/storage/v1/object/sign/bucket/path?token=abc');
+  assert.equal(normalizeSupabaseStorageUrl(base+'/object/upload/sign/bucket/path?token=abc',base),
+    base+'/storage/v1/object/upload/sign/bucket/path?token=abc');
 });
 
 test('rejects non-HTTPS and foreign signed URLs',()=>{
