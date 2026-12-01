@@ -52,8 +52,8 @@ export default async function handler(req, res) {
     } else {
       renderRowId = row.id;
       const { error: resetError } = await supabase.from('video_render_jobs').update({
-        status: 'submitting', error: null, updated_at: new Date().toISOString(),
-      }).eq('id', row.id).eq('status', 'submitting').is('renderer_job_id', null);
+        status: 'submitting', renderer_job_id: null, error: null, updated_at: new Date().toISOString(),
+      }).eq('id', row.id);
       if (resetError) throw resetError;
     }
 
@@ -68,7 +68,8 @@ export default async function handler(req, res) {
       update.status = 'submitted';
       update.submitted_at = new Date().toISOString();
     }
-    const { error: updateError } = await supabase.from('video_render_jobs').update(update).eq('id', row.id);
+    const { error: updateError } = await supabase.from('video_render_jobs').update(update)
+      .eq('id', row.id).eq('status', 'submitting').is('renderer_job_id', null);
     if (updateError) throw updateError;
     const { data: latest, error: latestError } = await supabase.from('video_render_jobs')
       .select('status,provider_url').eq('id', row.id).maybeSingle();
@@ -84,7 +85,7 @@ export default async function handler(req, res) {
     if (renderRowId) {
       await supabase.from('video_render_jobs').update({
         status: 'failed', error: message, updated_at: new Date().toISOString(),
-      }).eq('id', renderRowId).eq('status', 'submitting');
+      }).eq('id', renderRowId).eq('status', 'submitting').is('renderer_job_id', null);
     }
     console.error('Video render retry failed:', message);
     return res.status(500).json({ error: 'Could not retry video render job' });
