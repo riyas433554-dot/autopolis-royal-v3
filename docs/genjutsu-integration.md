@@ -23,9 +23,20 @@ The paths must already be staged in the isolated worker workspace. This PR does 
 - Enforce per-task/company ownership, idempotency, timeouts, cancellation, and cleanup of temporary media.
 - Do not automatically send user footage or likeness references to third-party providers without the user’s explicit consent for that job.
 
+## Private task media staging (new branch-only implementation)
+
+- Storage bucket: `autopolis-company-media`, private, no anon/authenticated bucket policies.
+- Owner-authenticated `POST /api/company-media-upload` validates task/company ownership, basename, extension, MIME and declared size before issuing a signed upload URL.
+- Per-file limit: 50 MB driving video; 10 MB image. Allowed source formats: MP4/MOV/WebM and PNG/JPEG/WebP.
+- Object keys are namespaced as `company/{companyId}/tasks/{taskId}/{uploadUUID}/{filename}`.
+- Company agent dispatch verifies each object exists inside the exact task/company prefix and generates 30-minute signed download URLs. The worker receives `media_inputs` with path-to-URL mappings; signed URLs must never be logged or exposed in task output.
+- Migration `20261201000100_private_company_media_storage.sql` is branch-only and must not be applied to production without the normal review/deploy step.
+
+Upload flow: owner calls the API with task_id, company_id, filename, content_type and size_bytes; use the returned Supabase signed-upload token with the Supabase client `storage.from(bucket).uploadToSignedUrl(path, token, file)`. Then pass the returned object `path` values as `input_paths` to the Genjutsu action. Do not put raw media bytes or signed URLs into prompts or text artifacts.
+
 ## Current status / limits
 
-This PR adds the Autopolis action allowlist, company-agent tool schema, request validation, dispatch and tests. It does **not** deploy a Genjutsu worker, download model weights, configure paid API keys, stage binary media, or prove a real GPU render. The feature remains unavailable until a worker advertises `genjutsu` and returns verified artifacts.
+This PR adds the Autopolis action allowlist, company-agent tool schema, request validation, dispatch, private signed media staging and tests. It does **not** deploy a Genjutsu GPU worker, download model weights, configure paid API keys, or prove a real GPU render. The feature remains unavailable until a worker advertises `genjutsu` and returns verified artifacts.
 
 ## Candidate upstreams
 
@@ -46,4 +57,4 @@ The input paths must refer to real files in a task-scoped media workspace. Curre
 
 ## Current integration state
 
-The PR has Autopolis-side validation, capability-gated dispatch, tests, and the worker contract. The existing `render-worker/main.py` is a separate video-render API and does not yet implement the `MEDIA_TOOL_WORKER_URL` capability/job contract. Do not point `MEDIA_TOOL_WORKER_URL` at the render worker until that adapter exists. The Genjutsu action will fail closed when the capability is absent.
+The PR has Autopolis-side validation, capability-gated dispatch, private task media upload/download URL resolution, tests, and the worker contract. The existing `render-worker/main.py` is a separate video-render API and does not yet implement the `MEDIA_TOOL_WORKER_URL` capability/job contract. Do not point `MEDIA_TOOL_WORKER_URL` at the render worker until that adapter exists. The Genjutsu action will fail closed when the capability is absent.
