@@ -217,6 +217,7 @@ export async function dispatchVideoRender({
   callbackUrl,
   profile,
   resolution,
+  dispatchStartedAtMs,
   env = process.env,
   fetchImpl = fetch,
 }) {
@@ -240,6 +241,9 @@ export async function dispatchVideoRender({
     profile: profile || env.VIDEO_RENDER_PROFILE,
     resolution: resolution || task?.video_resolution || task?.resolution || env.VIDEO_RENDER_RESOLUTION,
   });
+  if (Number.isSafeInteger(dispatchStartedAtMs) && dispatchStartedAtMs > 0) {
+    payload.dispatch_started_at_ms = dispatchStartedAtMs;
+  }
   const response = await fetchImpl(endpoint.toString(), {
     method: 'POST',
     headers: {
