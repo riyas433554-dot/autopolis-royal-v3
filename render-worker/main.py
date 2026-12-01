@@ -1336,26 +1336,26 @@ def process_next_job():
         try:
             job_id, cache_status = cache_claimed_job(queue_message)
         except Exception:
-            logger.exception("Invalid durable render queue message_id=%s; archiving poison message", queue_message_id)
+            logger.exception("Invalid durable render queue message_id=%s; discarding poison message", queue_message_id)
             try:
                 queue_client.ack(queue_message_id)
             except Exception:
-                logger.exception("Could not archive invalid durable render message_id=%s", queue_message_id)
+                logger.exception("Could not acknowledge invalid durable render message_id=%s", queue_message_id)
             return True
         if cache_status == "done":
             try:
                 retry_callback_for_job(job_id)
                 if not queue_client.ack(queue_message_id):
-                    logger.warning("Completed render queue message was not archived message_id=%s", queue_message_id)
+                    logger.warning("Completed render queue message was not acknowledged message_id=%s", queue_message_id)
             except Exception:
-                logger.exception("Could not retry callback/archive completed render message_id=%s", queue_message_id)
+                logger.exception("Could not retry callback/ack completed render message_id=%s", queue_message_id)
             return True
         if cache_status == "failed_callback_accepted":
             try:
                 if not queue_client.ack(queue_message_id):
-                    logger.warning("Failed render queue message was not archived message_id=%s", queue_message_id)
+                    logger.warning("Failed render queue message was not acknowledged message_id=%s", queue_message_id)
             except Exception:
-                logger.exception("Could not archive previously failed render message_id=%s", queue_message_id)
+                logger.exception("Could not acknowledge previously failed render message_id=%s", queue_message_id)
             return True
     else:
         now = int(time.time())
@@ -1401,7 +1401,7 @@ def process_next_job():
                 if not queue_client.ack(queue_message_id):
                     logger.warning("Completed render message remains queued for redelivery message_id=%s", queue_message_id)
             except Exception:
-                logger.exception("Could not archive completed render message_id=%s", queue_message_id)
+                logger.exception("Could not acknowledge completed render message_id=%s", queue_message_id)
         logger.info("Render job completed job_id=%s task_id=%s", job_id, task_id)
     except Exception as exc:
         error_message = str(exc)[:1000]
@@ -1455,7 +1455,7 @@ def process_next_job():
                 if not queue_client.ack(queue_message_id):
                     logger.warning("Failed render message remains queued for redelivery message_id=%s", queue_message_id)
             except Exception:
-                logger.exception("Could not archive failed render message_id=%s", queue_message_id)
+                logger.exception("Could not acknowledge failed render message_id=%s", queue_message_id)
     finally:
         if heartbeat_thread:
             heartbeat_stop.set()
