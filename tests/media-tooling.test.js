@@ -183,25 +183,31 @@ test('Genjutsu dispatch rejects missing, mismatched or foreign signed media URLs
   ] }), /configured Supabase HTTPS origin/);
 });
 
-test('company media listing returns only validated task-scoped files', async () => {
+test('company media listing returns only validated task files in upload order', async () => {
   const task = { id: 17, company_id: 8 };
   const profile = { lifecycle_status: 'company', company_id: 8 };
+  const first = '123e4567-e89b-12d3-a456-426614174000';
+  const second = '123e4567-e89b-12d3-a456-426614174001';
   const storageClient = { storage: { from: bucket => ({
     list: async folder => {
       if (folder === 'company/8/tasks/17') return { data: [
-        { name: '123e4567-e89b-12d3-a456-426614174000', id: null },
-        { name: 'not-a-uuid', id: null },
+        { name: second, id: null }, { name: first, id: null }, { name: 'not-a-uuid', id: null },
+      ], error: null };
+      if (folder.endsWith('/' + first)) return { data: [
+        { name: 'source.mp4', id: 'object-1', created_at: '2026-01-01T00:00:00Z', metadata: { size: 1234, mimetype: 'video/mp4' } },
+        { name: '.env', id: 'object-2', created_at: '2026-01-01T00:00:00Z', metadata: { size: 1, mimetype: 'text/plain' } },
       ], error: null };
       return { data: [
-        { name: 'source.mp4', id: 'object-1', metadata: { size: 1234, mimetype: 'video/mp4' } },
-        { name: '.env', id: 'object-2', metadata: { size: 1, mimetype: 'text/plain' } },
+        { name: 'reference.mp4', id: 'object-3', created_at: '2026-01-02T00:00:00Z', metadata: { size: 2345, mimetype: 'video/mp4' } },
       ], error: null };
     },
   }) } };
   const result = await listCompanyMediaFiles({ task, profile, storageClient });
-  assert.equal(result.length, 1);
+  assert.equal(result.length, 2);
   assert.equal(result[0].filename, 'source.mp4');
   assert.equal(result[0].size_bytes, 1234);
+  assert.equal(result[1].filename, 'reference.mp4');
+  assert.equal(result[0].created_at, '2026-01-01T00:00:00Z');
 });
 
 test('Genjutsu success is rejected without a verified matching private artifact receipt', async () => {
