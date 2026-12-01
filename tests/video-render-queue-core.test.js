@@ -64,7 +64,7 @@ test('heartbeat and archive validate message ids and call only the matching RPC'
   assert.deepEqual(archive.body, { ok: true, acknowledged: true });
   assert.deepEqual(f.calls, [
     { name: 'autopolis_heartbeat_video_render', args: { p_message_id: 17, p_visibility_timeout_seconds: 900 } },
-    { name: 'autopolis_archive_video_render', args: { p_message_id: 17 } },
+    { name: 'autopolis_ack_video_render', args: { p_message_id: 17 } },
   ]);
   const invalid = await call(f, { action: 'ack', message_id: 0 });
   assert.equal(invalid.statusCode, 400);
