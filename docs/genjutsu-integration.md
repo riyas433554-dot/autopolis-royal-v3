@@ -1,60 +1,63 @@
-# Optional Open Genjutsu recast integration
+# OpenJutsu / Genjutsu recast integration
 
-This integration adds a guarded `genjutsu_recast` action to the existing company media-tool dispatch. It does not replace Blender, Godot, VFX/CGI, FFmpeg, or the current video renderer.
+This is an optional motion-recast stage alongside the existing Blender, Godot, VFX/CGI, FFmpeg, voice and SFX routes. It does not replace those systems.
 
-## Routing contract
+## Implemented in this draft branch
 
-The media worker must advertise the `genjutsu` feature at `GET /v1/capabilities` before Autopolis exposes this action. It must accept `genjutsu_recast` at `POST /v1/jobs`, and return a task/company-scoped job ID. Polling must return the same task/company IDs and a terminal status.
+- Guarded `genjutsu_recast` company media-tool action and worker capability/job contract.
+- Owner task-runner UI for private reference media upload.
+- Private Supabase input and output buckets; owner upload grants and worker-only output/input signing endpoints.
+- Task/company path validation and actual stored MIME/size validation.
+- Worker queue stores only private object paths. Signed source URLs are requested just-in-time when the GPU worker starts a job; URLs are not persisted in the worker job payload.
+- Separate `Dockerfile.genjutsu` and `render-worker/genjutsu_bridge.py` ComfyUI bridge.
+- Bundled OpenJutsu Wan Animate 14B workflow with Apache-2.0 attribution/license.
+- Readiness checks for ComfyUI, required node classes and model choices; feature stays disabled if prerequisites are missing.
+- Source normalization, native 1080p output binding, original audio restoration, ffprobe QC, output hash and strict artifact receipt.
+- Output signed URLs are refreshed on status polling and are not persisted in the worker SQLite result.
 
-A request requires at least two safe relative `input_paths`:
-- driving video (MP4/MOV supported by the installed runtime)
-- one character reference image (PNG/JPEG/WebP)
+## Reference upload
 
-The paths must already be staged in the isolated worker workspace. This PR does not add binary upload or asset-library staging; the existing private task bundle carries text source files only. Do not pretend a path exists unless the worker confirms it.
+In City Operations → Tasks, choose a company task. The task runner accepts one driving video (MP4/MOV/WebM, maximum 50 MB) and 1–5 reference images (PNG/JPEG/WebP, maximum 10 MB each). Uploads go directly through a short-lived signed URL into the private `autopolis-company-media` bucket.
 
-## Worker implementation requirements
+The bundled OpenJutsu workflow currently binds one character reference image; the agent must choose the clearest one from the task media manifest. It must call `list_company_media` and use exact returned paths—never invent paths.
 
-- Install/configure Open Genjutsu or its audited ComfyUI workflow on a separate GPU-capable worker, never on the Autopolis web dyno.
-- Keep the local Genjutsu/ComfyUI service bound to loopback/private networking; expose only the authenticated Autopolis worker bridge over HTTPS.
-- Use a short preview by default. Require explicit user confirmation before any billable provider generation or HD/upscale stage.
-- Keep provider API keys in worker environment/secret storage; never accept keys in task prompts, source bundles, or job payloads.
-- Preserve original audio only when the selected workflow actually supports it; otherwise report that audio restoration is not available and let the existing FFmpeg pipeline mux the original track.
-- Validate non-empty playable output with ffprobe, verify output hash/size, and return an artifact receipt. Queued/running is not success.
-- Enforce per-task/company ownership, idempotency, timeouts, cancellation, and cleanup of temporary media.
-- Do not automatically send user footage or likeness references to third-party providers without the user’s explicit consent for that job.
+## Current worker contract
 
-## Private task media staging (new branch-only implementation)
+- Autopolis dispatch sends task/company IDs, action, prompt, and private object paths only.
+- The GPU bridge calls `POST /api/company-media-input` with its worker token at job pickup. That endpoint verifies task/company ownership and issues 30-minute signed URLs from the private bucket.
+- Worker downloads reject redirects, validate the configured Supabase HTTPS origin, enforce MIME/size/path limits and use a temporary isolated workspace.
+- ComfyUI must share its input/output folders with the bridge so job-specific source files and generated intermediates can be deleted after the final MP4 is stored.
+- The worker uploads final MP4 to private `autopolis-company-media-output` via a signed upload grant. The API checks stored size and returns a private signed download URL.
+- Successful Genjutsu status is accepted only with a verified artifact receipt whose SHA-256 and size match the returned artifact.
 
-- Storage bucket: `autopolis-company-media`, private, no anon/authenticated bucket policies.
-- Owner-authenticated `POST /api/company-media-upload` validates task/company ownership, basename, extension, MIME and declared size before issuing a signed upload URL.
-- Per-file limit: 50 MB driving video; 10 MB image. Allowed source formats: MP4/MOV/WebM and PNG/JPEG/WebP.
-- Object keys are namespaced as `company/{companyId}/tasks/{taskId}/{uploadUUID}/{filename}`.
-- Company agent dispatch verifies each object exists inside the exact task/company prefix and generates 30-minute signed download URLs. The worker receives `media_inputs` with path-to-URL mappings; signed URLs must never be logged or exposed in task output.
-- Migration `20261201000100_private_company_media_storage.sql` is branch-only and must not be applied to production without the normal review/deploy step.
+## Bundled workflow and quality gates
 
-Upload flow: owner calls the API with task_id, company_id, filename, content_type and size_bytes; use the returned Supabase signed-upload token with the Supabase client `storage.from(bucket).uploadToSignedUrl(path, token, file)`. Then pass the returned object `path` values as `input_paths` to the Genjutsu action. Do not put raw media bytes or signed URLs into prompts or text artifacts.
+Workflow source: [SydFloyd/openjutsu](https://github.com/SydFloyd/openjutsu), `workflows/recast_wan22_animate.json`. The workflow and its Apache-2.0 license are included under `render-worker/workflows/`. Model weights, custom nodes and training data have separate terms; review them before commercial use.
 
-## Current status / limits
+The bundled Wan Animate 14B workflow is a **single 77-frame window**:
+- source clip: 1–4.8 seconds; longer clips are rejected, not silently trimmed
+- normalized pose input: 16fps
+- output orientation: 1920×1080 landscape or 1080×1920 portrait, using 16-aligned native model dimensions and a small final crop
+- one reference image
+- original source audio restored when present
+- final MP4 <=100 MB
 
-This PR adds the Autopolis action allowlist, company-agent tool schema, request validation, dispatch, private signed media staging and tests. It does **not** deploy a Genjutsu GPU worker, download model weights, configure paid API keys, or prove a real GPU render. The feature remains unavailable until a worker advertises `genjutsu` and returns verified artifacts.
+Production-ready requires native generated resolution (no fake upscaling), at least 1080px short edge / 1440px long edge, >=90% source duration coverage, valid video/audio streams when expected, and a verified private artifact. Only a request beginning with `[PREVIEW-ONLY]` may bypass full coverage; that receipt is marked `production_ready=false`.
 
-## Candidate upstreams
+The 14B model at native 1080p can require substantial VRAM and may OOM. No render has been benchmarked on the owner's GPU yet. The output bucket allows 100 MB, but Supabase account-level upload limits may be lower; the worker fails rather than reducing quality to fit.
 
-- [abdullayevziyodulla/open-genjutsu](https://github.com/abdullayevziyodulla/open-genjutsu): local studio; hosted model providers require the owner's own provider accounts/credits.
-- [StoicEnso/open-genjutsu](https://github.com/StoicEnso/open-genjutsu): ComfyUI local-first app; documented preview is small/short and production human recasting/long clips remain unverified.
+## Dedicated GPU worker setup
 
-Keep upstream code and model weights separate; review their licenses and each model's commercial terms before deployment.
+1. Install ComfyUI on a GPU-capable host with the bundled workflow's required custom nodes and exact model files.
+2. Share ComfyUI `input/` and `output/` directories with the bridge container.
+3. Build from repository root: `docker build -f Dockerfile.genjutsu -t autopolis-genjutsu-worker .`.
+4. Configure `render-worker/genjutsu-worker.env.example`; set a private ComfyUI network address, persistent `/data`, shared input/output paths, Supabase URL, Autopolis API URL, and the same high-entropy `MEDIA_TOOL_WORKER_TOKEN` on both services.
+5. Set Autopolis `MEDIA_TOOL_WORKER_URL` to the bridge's HTTPS endpoint only after ComfyUI readiness checks pass.
 
+No GPU host has been provisioned, no production secrets or Render settings have been changed, no private-media migration has been applied, and no real render has been claimed.
 
-## Strict media input contract
+## Scope protection
 
-The company tool accepts 1 driving clip followed by 1–5 character-reference images:
-- Driving clip: MP4, MOV, or WebM
-- Reference images: PNG, JPEG, or WebP
-- Source clip should be a short preview (the local-first upstream currently processes up to 49 frames / about 2 seconds in its bounded preview path).
-
-The input paths must refer to real files in a task-scoped media workspace. Current company task artifact storage is text-only and the tool does not upload binary media. Therefore, a deployment must add a private media-staging channel and resolve each path under a task/company-owned workspace before it advertises the `genjutsu` feature. Never let the worker read arbitrary host paths.
-
-## Current integration state
-
-The PR has a separate `Dockerfile.genjutsu`/`render-worker/genjutsu_bridge.py` worker implementing the media-tool capability/job contract. It is not the existing `render-worker/main.py` service. Configure `MEDIA_TOOL_WORKER_URL` only to a deployed bridge with private ComfyUI, shared input/output volumes, the exact 14B model/custom nodes, `SUPABASE_URL`, `AUTOPOLIS_PUBLIC_URL` and the shared `MEDIA_TOOL_WORKER_TOKEN`. It fails closed until node/model readiness passes.
+- PR #55 remains Draft and targets the media-tooling feature branch, not `main`.
+- R2 and PayPal remain paused and untouched.
+- No merge, production deployment, paid provider key, model purchase or external publication is performed by this code change.
