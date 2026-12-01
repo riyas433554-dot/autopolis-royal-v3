@@ -929,13 +929,13 @@ def _motion_graphics_wrap(text: str, width: int, max_lines: int = 6) -> str:
     if len(lines) > max_lines:
         lines = lines[:max_lines]
         lines[-1] = lines[-1].rstrip(" .") + "…"
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 
 def _render_with_motion_graphics(script: str, title: str, deliverable_type: str,
                                  resolution: str, temp: str) -> str:
     """Render a fully local, animated motion-graphics video with FFmpeg; no cloud GPU."""
-    normalized_script = re.sub(r"\\*\\*|__|\\[[0-9:–— -]+\\]", "", str(script or ""))
+    normalized_script = re.sub(r"\*\*|__|\[[0-9:–— -]+\]", "", str(script or ""))
     prompts = _scene_prompts(normalized_script, limit=int(os.getenv("MOTION_GRAPHICS_SCENE_WORDS", "30")))
     if not prompts:
         raise RuntimeError("No script scenes available for local motion graphics")
@@ -1025,7 +1025,7 @@ def _render_with_motion_graphics(script: str, title: str, deliverable_type: str,
     concat_path = os.path.join(temp, "motion-graphics-clips.txt")
     with open(concat_path, "w", encoding="utf-8") as listing:
         for path in clip_paths:
-            listing.write("file " + json.dumps(path) + "\\n")
+            listing.write("file " + json.dumps(path) + "\n")
     source = os.path.join(temp, "motion-graphics-visuals.mp4")
     subprocess.run([
         "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
