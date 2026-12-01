@@ -49,3 +49,13 @@ test('fleet SQL migration has balanced named DO-block delimiters and a transacti
   assert.match(fleetMigration, /^begin;/m);
   assert.match(fleetMigration, /commit;\s*$/);
 });
+
+test('Academy scheduler is bounded and cannot run unless free-only is confirmed', () => {
+  assert.match(workflow, /cron: "\*\/30 \* \* \* \*"/);
+  assert.match(workflow, /inputs\.free_only == true/);
+  assert.match(workflow, /vars\.AUTOPOLIS_ACADEMY_FREE_ONLY == 'true'/);
+  assert.match(workflow, /Run one free-only Academy practical/);
+  assert.doesNotMatch(workflow, /for slot in 1 2 3 4/);
+  assert.match(lifecycle, /getLlmConfig\(\{ academyFreeOnly: true \}\)/);
+  assert.match(lifecycle, /const evaluatorModel = config\.model/);
+});
