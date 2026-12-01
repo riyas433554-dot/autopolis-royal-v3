@@ -141,7 +141,7 @@ export async function resolveCompanyMediaInputs({ task, profile, inputPaths = []
     action: 'genjutsu_recast', request: 'Resolve private staged media inputs', input_paths: inputPaths,
   });
   const storage = storageClient.storage.from(COMPANY_MEDIA_BUCKET);
-  const baseUrl = String(env.NEXT_PUBLIC_SUPABASE_URL || '').trim();
+  const baseUrl = String(env.NEXT_PUBLIC_SUPABASE_URL || env.SUPABASE_URL || '').trim();
   let storageOrigin;
   try { storageOrigin = new URL(baseUrl).origin; } catch { throw new Error('Supabase storage base URL is not configured'); }
   const mediaInputs = [];
