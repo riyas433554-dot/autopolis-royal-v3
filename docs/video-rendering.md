@@ -19,7 +19,7 @@ Use [VoiceStudio](https://github.com/debpalash/VoiceStudio) as a separate local/
 Autopolis sends an authenticated JSON `POST {VIDEO_RENDERER_URL}/v1/jobs`:
 - `Authorization: Bearer VIDEO_RENDERER_TOKEN`
 - `Idempotency-Key: autopolis-task-{task_id}`
-- `{ task_id, title, description, deliverable_type, script, profile, callback_url }`
+- `{ task_id, title, description, deliverable_type, script, profile, resolution, callback_url }`; `resolution` is `source|720p|1080p|1440p` and is included in the idempotency key.
 
 The renderer must return HTTP 202 with `{ job_id, status: "queued" }`. `job_id` must be stable for the idempotency key.
 
@@ -28,6 +28,8 @@ When the MP4 is finished, the renderer requests short-lived Supabase signed uplo
 - `{ job_id, video_url, qc_passed: true, qc_report }`
 
 Do not call the callback until QC verifies a non-empty playable MP4, video and audio streams, duration, and the final file size. The current YouTube publisher limit is 100 MB. The media URL must be HTTPS and its hostname must be Supabase or be listed in `AUTOPOLIS_MEDIA_HOSTS`.
+
+For a named resolution profile, the worker must report actual final width/height and pass dimension + aspect-ratio QC. Do not claim native generation when a model-upscale/post-process stage was used. `source` preserves the provider output; a named profile must fail if the renderer cannot meet it.
 
 ## Autopolis environment
 
@@ -38,7 +40,7 @@ Set only after a renderer worker is actually deployed:
 - `AUTOPOLIS_PUBLIC_URL` — `https://autopolis-royal-v3.onrender.com`
 - `AUTOPOLIS_MEDIA_HOSTS` — optional extra HTTPS media hostnames, comma-separated
 
-The callback automatically publishes to the connected YouTube account only after `qc_passed=true`. It uses the existing encrypted OAuth tokens; it does not ask the agent to publish directly.
+The callback stores a QC-passed render as `ready` for owner review and never publishes automatically. After the owner watches the exact artifact, the owner-gated `POST /api/video-render-publish` requires `review_confirmed=true` and the matching artifact SHA-256 before uploading publicly. It uses the existing encrypted OAuth tokens; private QC/test renders are rejected.
 
 If a render or upload fails, an owner can retry the saved video task through `POST /api/video-render-retry` with `{ "task_id": <id> }` and the lifecycle admin bearer token. A completed render retries the YouTube callback without rerendering; a failed render is requeued by the worker's idempotency key.
 

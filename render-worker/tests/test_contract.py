@@ -139,12 +139,16 @@ def test_zero_gpu_provider_calls_public_space_and_makes_portrait_clips(monkeypat
     calls = []
     clip = tmp_path / "remote-clip.mp4"
     clip.write_bytes(b"test-video")
-    class FakeClient:
-        def __init__(self, space, token=None, verbose=False):
-            calls.append({"space": space, "token": token})
-        def predict(self, image, prompt, ratio, duration, api_name):
-            calls.append({"image": image, "prompt": prompt, "ratio": ratio, "duration": duration, "api_name": api_name})
+    class FakeJob:
+        def result(self, timeout=None):
+            calls.append({"timeout": timeout})
             return (str(clip), 123)
+    class FakeClient:
+        def __init__(self, space, hf_token=None, verbose=False):
+            calls.append({"space": space, "token": hf_token})
+        def submit(self, image, prompt, ratio, duration, api_name):
+            calls.append({"image": image, "prompt": prompt, "ratio": ratio, "duration": duration, "api_name": api_name})
+            return FakeJob()
     def fake_run(args, **kwargs):
         if args[-1].endswith(".mp4"):
             open(args[-1], "wb").write(b"fake-output")
@@ -153,12 +157,14 @@ def test_zero_gpu_provider_calls_public_space_and_makes_portrait_clips(monkeypat
     monkeypatch.setattr(main.subprocess, "run", fake_run)
     monkeypatch.setenv("HF_ZEROGPU_SPACE", "test/space")
     monkeypatch.setenv("HF_ZEROGPU_CLIP_SECONDS", "3")
+    monkeypatch.setenv("HF_ZEROGPU_TIMEOUT_SECONDS", "30")
     output = main._render_with_hf_zerogpu("A hero walks. A city glows.", "Test", "reel", str(tmp_path))
     assert output.endswith("zerogpu-visuals.mp4")
     assert calls[0]["space"] == "test/space"
     assert calls[1]["ratio"] == "480x832"
     assert calls[1]["duration"] == 3
     assert calls[1]["api_name"] == "/generate_video"
+    assert calls[2]["timeout"] == 30
 
 
 def test_autopolis_signed_upload_flow_avoids_worker_supabase_service_key(monkeypatch, tmp_path):
@@ -243,3 +249,124 @@ def test_kokoro_hf_fallback_downloads_audio_and_normalizes(monkeypatch, tmp_path
     assert calls[0] == ("client", "test/Kokoro", None)
     assert calls[1] == ("predict", "Hello fallback", 1.0, "af_heart", "/generate_speech")
     assert open(target, "rb").read() == b"normalized-wav"
+
+
+def test_render_request_preserves_private_test_flag():
+    request = main.RenderJobRequest(
+        task_id=12, title="Private QC", deliverable_type="video",
+        script="Private test narration", private_test=True,
+        callback_url="https://autopolis.example/callback",
+    )
+    assert request.private_test is True
+
+
+def test_motion_graphics_renders_local_animated_scene_clips(monkeypatch, tmp_path):
+    from pathlib import Path
+
+    calls = []
+
+    def fake_run(args, **kwargs):
+        calls.append(args)
+        output = Path(args[-1])
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_bytes(b"fake-mp4")
+        return type("Result", (), {"stdout": "", "stderr": ""})()
+
+    monkeypatch.setattr(main.subprocess, "run", fake_run)
+    script = " ".join(["Autopolis creates vivid interactive worlds with moving lights and dynamic scenes."] * 12)
+    source = main._render_with_motion_graphics(script, "Autopolis test", "reel", "720p", str(tmp_path))
+
+    assert Path(source).is_file()
+    assert len(calls) >= 2  # scene render(s) plus concat
+    render_commands = [args for args in calls if "drawtext" in " ".join(args)]
+    assert render_commands
+    filter_text = " ".join(render_commands[0])
+    assert "drawbox" in filter_text
+    assert "s=720x1280" in filter_text
+    assert "d=9.000" in filter_text
+
+
+def test_motion_graphics_produces_real_45_second_mp4_with_ffmpeg(monkeypatch, tmp_path):
+    import shutil
+
+    if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+        pytest.skip("FFmpeg/ffprobe are required for the real local render test")
+    monkeypatch.setenv("MOTION_GRAPHICS_SCENE_WORDS", "100")
+    script = " ".join(["Autopolis is a futuristic creative city with luminous streets, evolving game worlds, and teams turning ideas into interactive experiences."] * 3)
+    source = main._render_with_motion_graphics(script, "Autopolis real render test", "reel", "source", str(tmp_path))
+    qc = main._probe(source, require_audio=False)
+
+    assert os.path.isfile(source)
+    assert qc["width"] == 720
+    assert qc["height"] == 1280
+    assert 44.5 <= qc["duration_seconds"] <= 45.5
+
+
+
+def test_voice_studio_sends_bearer_header_when_key_is_empty(monkeypatch, tmp_path):
+    monkeypatch.setenv("VOICE_STUDIO_URL", "http://voice-studio.test")
+    monkeypatch.setenv("VOICE_STUDIO_MODEL", "piper-1.8.0")
+    monkeypatch.delenv("VOICE_STUDIO_API_KEY", raising=False)
+    calls = []
+
+    class FakeResponse:
+        ok = True
+        content = b"fake-wav"
+        headers = {"content-type": "audio/wav"}
+
+    def fake_post(url, **kwargs):
+        calls.append((url, kwargs))
+        return FakeResponse()
+
+    monkeypatch.setattr(main.requests, "post", fake_post)
+    target = str(tmp_path / "voice.wav")
+    main._generate_voice_studio_audio("A short narration.", target)
+
+    assert calls[0][0] == "http://voice-studio.test/v1/audio/speech"
+    assert calls[0][1]["headers"]["authorization"] == "Bearer "
+    assert os.path.isfile(target)
+
+
+def test_script_caption_fallback_covers_full_narration_duration():
+    script = "Welcome to Autopolis.\\nGame worlds come alive.\\nRender every frame."
+    srt = main._script_to_srt(script, 6.0)
+
+    assert "Welcome to Autopolis." in srt
+    assert "Game worlds come alive." in srt
+    assert "Render every frame." in srt
+    assert "00:00:00,000 -->" in srt
+    assert "00:00:06,000" in srt
+
+
+def test_init_db_requeues_orphaned_running_jobs(monkeypatch, tmp_path):
+    import sqlite3
+
+    monkeypatch.setattr(main, "DB_PATH", str(tmp_path / "worker.sqlite"))
+    main.init_db()
+    payload = {"task_id": 29, "title": "Recovery test", "script": "Narration"}
+    job_id, status = main.enqueue_job("autopolis-task-29", payload)
+    assert status == "queued"
+
+    with sqlite3.connect(main.DB_PATH) as db:
+        db.execute("update jobs set status='running' where job_id=?", (job_id,))
+
+    main.init_db()
+    recovered = main.get_job(job_id)
+    assert recovered["status"] == "queued"
+
+
+def test_ffmpeg_concat_list_uses_single_quoted_paths(tmp_path):
+    paths = [str(tmp_path / "voice chunk one.wav"), str(tmp_path / "voice chunk two.wav")]
+    listing = tmp_path / "audio-list.txt"
+
+    main._write_ffmpeg_concat_list(paths, str(listing))
+
+    assert listing.read_text(encoding="utf-8") == "".join(f"file '{path}'\n" for path in paths)
+
+
+def test_hf_kokoro_fallback_is_disabled_by_default(monkeypatch):
+    monkeypatch.delenv("ENABLE_HF_TTS_FALLBACK", raising=False)
+    assert not main._hf_tts_fallback_enabled()
+
+    monkeypatch.setenv("ENABLE_HF_TTS_FALLBACK", "true")
+    assert main._hf_tts_fallback_enabled()

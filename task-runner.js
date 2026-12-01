@@ -8,7 +8,8 @@ export function createTaskRunner({
 }) {
   if (!baseUrl) throw new Error('Task runner baseUrl is required');
   if (!token) throw new Error('Task runner owner token is required');
-  const workerCount = Math.max(1, Math.min(4, Math.floor(Number(concurrency) || 1)));
+  // Keep concurrency bounded: agent count is a roster size, not a provider quota.
+  const workerCount = Math.max(1, Math.min(8, Math.floor(Number(concurrency) || 1)));
 
   let stopped = false;
   let activeTicks = 0;
@@ -23,16 +24,24 @@ export function createTaskRunner({
     const controller = new AbortController();
     controllers.add(controller);
     try {
-      const response = await fetchImpl(new URL('/api/agent-run', baseUrl), {
-        method: 'POST',
-        headers: {
-          authorization: 'Bearer ' + token,
-          'content-type': 'application/json',
-        },
-        body: JSON.stringify({ action: 'run_next' }),
-        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15 * 60 * 1000)]),
-      });
-      const body = await response.json().catch(() => ({}));
+      let response;
+      let body = {};
+      // Parallel run_next workers can race for the same first idle agent/task.
+      // A claim conflict is expected contention, so immediately ask for another
+      // candidate instead of sleeping the full polling interval.
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        response = await fetchImpl(new URL('/api/agent-run', baseUrl), {
+          method: 'POST',
+          headers: {
+            authorization: 'Bearer ' + token,
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify({ action: 'run_next' }),
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15 * 60 * 1000)]),
+        });
+        body = await response.json().catch(() => ({}));
+        if (response.status !== 409 || attempt === 2) break;
+      }
       if (!response.ok) {
         const detail = body?.error || body?.message;
         throw new Error('Agent runner returned HTTP ' + response.status + (detail ? ': ' + detail : ''));

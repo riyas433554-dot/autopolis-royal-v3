@@ -4,7 +4,7 @@ import supabase from './db-client.js';
 import { buildCompanyOutput } from './company-output.js';
 import { getLlmConfig, callChatCompletion, responseText } from './llm-runtime.js';
 import { executeAgentTool } from './agent-tools.js';
-import { dispatchVideoRender } from './video-renderer.js';
+import { dispatchVideoRender, isPrivateVideoTestTask } from './video-renderer.js';
 
 const ECC_REPO = 'affaan-m/ECC';
 const MAX_OUTPUT_CHARS = 50000;
@@ -16,7 +16,7 @@ function positiveInteger(value) {
 
 function isOwner(req) {
   const token = process.env.AUTOPOLIS_LIFECYCLE_ADMIN_TOKEN;
-  return Boolean(token && req.headers?.authorization === 'Bearer ' + token);
+  return Boolean(req.ownerAuthenticated || (token && req.headers?.authorization === 'Bearer ' + token));
 }
 
 function gitBlobSha(content) {
@@ -50,8 +50,13 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   if (!isOwner(req)) return res.status(401).json({ error: 'Unauthorized' });
 
-  const llmConfig = getLlmConfig();
-  const { apiKey, model, endpoint, maxTokens } = llmConfig;
+  let llmConfig;
+  try {
+    llmConfig = getLlmConfig();
+  } catch {
+    return res.status(503).json({ error: 'Agent runtime is not configured. Set NVIDIA_API_KEY or compatible provider credentials and model configuration.' });
+  }
+  let { apiKey, model, endpoint, maxTokens } = llmConfig;
   if (!apiKey || !model) {
     return res.status(503).json({
       error: 'Agent runtime is not configured. Set NVIDIA_API_KEY (Nemotron default) or AUTOPOLIS_LLM_API_KEY plus AUTOPOLIS_LLM_MODEL on the server.'
@@ -59,16 +64,6 @@ export default async function handler(req, res) {
   }
 
   let endpointUrl;
-  try {
-    endpointUrl = new URL(endpoint);
-    const localHttp = endpointUrl.protocol === 'http:' &&
-      ['localhost', '127.0.0.1', '::1'].includes(endpointUrl.hostname);
-    if (endpointUrl.protocol !== 'https:' && !localHttp) {
-      return res.status(400).json({ error: 'LLM endpoint must use HTTPS (HTTP is allowed only for localhost)' });
-    }
-  } catch {
-    return res.status(400).json({ error: 'AUTOPOLIS_LLM_BASE_URL is not a valid URL' });
-  }
 
   const { error: recoveryError } = await supabase.rpc('recover_stale_agent_tasks', { p_now: new Date().toISOString() });
   if (recoveryError) return res.status(500).json({ error: 'Could not recover stale task leases' });
@@ -76,20 +71,27 @@ export default async function handler(req, res) {
   let taskId = positiveInteger(req.body?.task_id);
   let agentId = positiveInteger(req.body?.agent_id);
   if (req.body?.action === 'run_next') {
-    const [{ data: queuedTasks, error: queueError }, { data: profiles, error: profilesError }, { data: memberships, error: membershipsError }] = await Promise.all([
+    const [{ data: queuedTasks, error: queueError }, { data: profiles, error: profilesError }, { data: memberships, error: membershipsError }, { data: fleetRows, error: fleetError }] = await Promise.all([
       supabase.from('tasks').select('*').eq('status', 'queued').order('created_at', { ascending: true }).limit(100),
       supabase.from('agent_lifecycle_profiles').select('*,agent:agents(*)').in('lifecycle_status', ['city_staff', 'company']).limit(200),
       supabase.from('company_members').select('agent_id,company_id').eq('is_active', true),
+      supabase.from('agent_fleet_memberships').select('agent_id,pool_status').eq('pool_status', 'active'),
     ]);
     if (queueError) throw queueError;
     if (profilesError) throw profilesError;
     if (membershipsError) throw membershipsError;
+    const fleetEnabled = !fleetError;
+    if (fleetError && !/agent_fleet_memberships|does not exist|schema cache/i.test(String(fleetError.message || fleetError))) {
+      throw fleetError;
+    }
+    const activeFleetIds = new Set((fleetRows || []).map(row => Number(row.agent_id)));
     const priorityRank = { critical: 0, high: 1, medium: 2, low: 3 };
     const orderedTasks = (queuedTasks || []).slice().sort((a, b) =>
       (priorityRank[a.priority] ?? 2) - (priorityRank[b.priority] ?? 2) ||
       String(a.created_at || '').localeCompare(String(b.created_at || '')));
     const activeProfiles = (profiles || []).filter(profile => profile.agent &&
-      !['busy', 'working'].includes(String(profile.agent.status).toLowerCase()));
+      !['busy', 'working', 'error'].includes(String(profile.agent.status).toLowerCase()) &&
+      (!fleetEnabled || activeFleetIds.has(Number(profile.agent_id))));
     for (const queuedTask of orderedTasks) {
       let candidates = activeProfiles.filter(profile => {
         if (queuedTask.assigned_agent_id && Number(profile.agent_id) !== Number(queuedTask.assigned_agent_id)) return false;
@@ -117,6 +119,7 @@ export default async function handler(req, res) {
   if (!taskId || !agentId) return res.status(400).json({ error: 'Valid task_id and agent_id are required, or action=run_next' });
 
   let claimedTask = null;
+  let taskAttemptCount = 0;
   let runId = null;
   let agent = null;
   let leaseToken = '';
@@ -132,6 +135,20 @@ export default async function handler(req, res) {
     if (!task) return res.status(404).json({ error: 'Task not found' });
     if (!agentRow) return res.status(404).json({ error: 'Agent not found' });
     if (task.status !== 'queued') return res.status(409).json({ error: 'Task must be queued before it can run' });
+    llmConfig = getLlmConfig({ task, agentId, role: agentRow.role });
+    ({ apiKey, model, endpoint, maxTokens } = llmConfig);
+    if (!apiKey || !model) return res.status(503).json({ error: 'Selected task model is not configured' });
+    try {
+      endpointUrl = new URL(endpoint);
+      const selectedLocalHttp = endpointUrl.protocol === 'http:' &&
+        ['localhost', '127.0.0.1', '::1'].includes(endpointUrl.hostname);
+      if (endpointUrl.protocol !== 'https:' && !selectedLocalHttp) {
+        return res.status(400).json({ error: 'Selected LLM endpoint must use HTTPS (HTTP is allowed only for localhost)' });
+      }
+    } catch {
+      return res.status(400).json({ error: 'Selected LLM endpoint is not a valid URL' });
+    }
+    taskAttemptCount = Number(task.attempts || 0);
     if (['busy', 'working'].includes(String(agentRow.status).toLowerCase())) {
       return res.status(409).json({ error: 'Agent is already busy' });
     }
@@ -160,8 +177,20 @@ export default async function handler(req, res) {
     }
 
     let instructions;
-    if (profile.source_repo === ECC_REPO && profile.source_agent_key) {
-      instructions = await getEccInstructions(profile.source_agent_key);
+    let roleSource = profile;
+    if (profile.role_template_id) {
+      const { data: template, error: templateError } = await supabase
+        .from('agent_role_templates')
+        .select('source_repo,source_agent_key')
+        .eq('id', profile.role_template_id)
+        .maybeSingle();
+      if (templateError && !/agent_role_templates|does not exist|schema cache/i.test(String(templateError.message || templateError))) {
+        throw templateError;
+      }
+      if (template) roleSource = template;
+    }
+    if (roleSource.source_repo === ECC_REPO && roleSource.source_agent_key) {
+      instructions = await getEccInstructions(roleSource.source_agent_key);
     } else {
       instructions = 'You are ' + agentRow.name + ', a scratch city agent. Your role is ' + agentRow.role +
         '. Department: ' + (agentRow.department || 'General') + '. Follow the task and provide a useful written deliverable.';
@@ -186,7 +215,7 @@ export default async function handler(req, res) {
       task_id: taskId,
       agent_id: agentId,
       lifecycle_profile_id: profile.id,
-      provider: endpointUrl.hostname,
+      provider: llmConfig.provider,
       model,
       status: 'running',
       input_text: task.title,
@@ -340,6 +369,7 @@ export default async function handler(req, res) {
 
     let videoRender = null;
     if (['video', 'reel', 'anime', 'movie'].includes(String(task.deliverable_type || '').toLowerCase())) {
+      const privateVideoTest = isPrivateVideoTestTask(task);
       const publicBase = String(process.env.AUTOPOLIS_PUBLIC_URL || '').trim();
       if (!process.env.VIDEO_RENDERER_URL || !process.env.VIDEO_RENDERER_TOKEN || !publicBase) {
         videoRender = { status: 'not_configured', message: 'External render host requires VIDEO_RENDERER_URL, VIDEO_RENDERER_TOKEN, and AUTOPOLIS_PUBLIC_URL.' };
@@ -354,7 +384,7 @@ export default async function handler(req, res) {
           try {
             if (existingRender) {
               const { data: resetRender, error: resetRenderError } = await supabase.from('video_render_jobs').update({
-                provider: 'external',
+                provider: privateVideoTest ? 'private_test' : 'external',
                 status: 'submitting',
                 renderer_job_id: null,
                 video_url: null,
@@ -372,7 +402,7 @@ export default async function handler(req, res) {
               renderRow = resetRender;
             } else {
               const { data: insertedRender, error: insertRenderError } = await supabase.from('video_render_jobs')
-                .insert({ task_id: taskId, provider: 'external', status: 'submitting' })
+                .insert({ task_id: taskId, provider: privateVideoTest ? 'private_test' : 'external', status: 'submitting' })
                 .select('id').single();
               if (insertRenderError) throw insertRenderError;
               renderRow = insertedRender;
@@ -381,7 +411,7 @@ export default async function handler(req, res) {
             const dispatched = await dispatchVideoRender({ task, result, callbackUrl });
             const { error: renderUpdateError } = await supabase.from('video_render_jobs').update({
               renderer_job_id: dispatched.job_id,
-              provider: dispatched.provider,
+              provider: privateVideoTest ? 'private_test' : dispatched.provider,
               status: 'submitted',
               submitted_at: new Date().toISOString(),
               updated_at: new Date().toISOString(),
@@ -401,7 +431,7 @@ export default async function handler(req, res) {
       }
     }
 
-    return res.status(200).json({ ok: true, task_id: taskId, agent_id: agentId, agent_name: agentRow.name, model, result, output_id: outputRecord?.id || null, video_render: videoRender });
+    return res.status(200).json({ ok: true, task_id: taskId, agent_id: agentId, agent_name: agentRow.name, provider: llmConfig.provider, model, model_selection: llmConfig.selection, task_type: llmConfig.taskType, result, output_id: outputRecord?.id || null, video_render: videoRender });
   } catch (error) {
     const rawMessage = String(error?.message || error).slice(0, 1000);
     const message = apiKey ? rawMessage.replaceAll(apiKey, '[redacted]') : rawMessage;
@@ -430,7 +460,31 @@ export default async function handler(req, res) {
         current_task: 'Task #' + taskId + ' failed: ' + message.slice(0, 180),
       }).eq('id', agent.id).eq('status', 'busy').eq('current_task', busyMarker);
     }
+    let replacement = null;
+    const buildingSlug = claimedTask?.building_slug || agent?.building_slug;
+    if (claimedTask && agent?.id && buildingSlug && taskAttemptCount < 1) {
+      const { data: replacementResult, error: replacementError } = await supabase.rpc('promote_agent_reserve', {
+        p_building_slug: buildingSlug,
+        p_replacing_agent_id: agent.id,
+        p_company_id: claimedTask.company_id || null,
+      });
+      if (!replacementError && replacementResult?.ok) {
+        replacement = replacementResult;
+        await supabase.from('tasks').update({
+          status: 'queued', progress: 0, error: null, completed_at: null,
+          claimed_agent_id: null, lease_expires_at: null, lease_token: null,
+        }).eq('id', taskId).eq('status', 'error');
+      } else if (replacementError) {
+        console.error('Automatic reserve replacement failed:', String(replacementError.message || replacementError).slice(0, 300));
+      }
+    }
     console.error('Autopolis agent run failed:', message);
+    if (replacement) {
+      return res.status(200).json({
+        ok: true, task_id: taskId, requeued_for_replacement: true,
+        replacement_agent_id: replacement.replacement_agent_id,
+      });
+    }
     return res.status(502).json({ error: 'Agent run failed; inspect the task error after refresh', task_id: taskId });
   }
 }

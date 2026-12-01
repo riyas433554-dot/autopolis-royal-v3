@@ -1,0 +1,219 @@
+{
+  "schema_version": "1.0",
+  "studio_key": "game_publisher",
+  "title": "Game + Publisher Studio",
+  "building_slugs": [
+    "innovation-garage",
+    "game-studio-b",
+    "game-center",
+    "social-nexus"
+  ],
+  "purpose": "Original Godot games, game-feel iteration, QA, store listing preparation and release readiness.",
+  "workflow": [
+    "concept_and_rights_gate",
+    "game_design",
+    "prototype",
+    "game_feel_test",
+    "qa_and_accessibility",
+    "store_assets_and_listing",
+    "release_checklist"
+  ],
+  "roles": [
+    {
+      "role_key": "game_director",
+      "building_slug": "innovation-garage",
+      "tool_tier": 1,
+      "inputs": [
+        "concept",
+        "target platform",
+        "scope"
+      ],
+      "outputs": [
+        "game brief",
+        "milestone plan"
+      ],
+      "acceptance_criteria": [
+        "scope fits budget/time",
+        "original IP and asset provenance"
+      ],
+      "score_weights": {
+        "vision": 30,
+        "scope": 25,
+        "originality": 25,
+        "compliance": 20
+      }
+    },
+    {
+      "role_key": "gameplay_designer",
+      "building_slug": "innovation-garage",
+      "tool_tier": 1,
+      "inputs": [
+        "game brief",
+        "player goals"
+      ],
+      "outputs": [
+        "mechanics spec",
+        "level loop"
+      ],
+      "acceptance_criteria": [
+        "core loop testable",
+        "controls and feedback specified"
+      ],
+      "score_weights": {
+        "fun_loop": 35,
+        "clarity": 25,
+        "novelty": 20,
+        "feasibility": 20
+      }
+    },
+    {
+      "role_key": "vibe_code_prototyper",
+      "building_slug": "innovation-garage",
+      "tool_tier": 2,
+      "inputs": [
+        "approved game brief",
+        "mechanics spec",
+        "existing branch context",
+        "acceptance tests"
+      ],
+      "outputs": [
+        "isolated prototype branch",
+        "small implementation diff",
+        "test and change log"
+      ],
+      "acceptance_criteria": [
+        "prototype stays on isolated feature branch",
+        "no main/production writes or secret access",
+        "diff is reviewable and scoped",
+        "tests and known limitations are recorded"
+      ],
+      "score_weights": {
+        "iteration_speed": 25,
+        "correctness": 30,
+        "scope_control": 20,
+        "proof_quality": 25
+      }
+    },
+    {
+      "role_key": "godot_engineer",
+      "building_slug": "game-studio-b",
+      "tool_tier": 2,
+      "inputs": [
+        "mechanics spec",
+        "approved assets"
+      ],
+      "outputs": [
+        "Godot project changes",
+        "build/test log"
+      ],
+      "acceptance_criteria": [
+        "gdtoolkit tier-1 checks",
+        "project imports/tests pass when approved",
+        "no hidden network/tool execution"
+      ],
+      "score_weights": {
+        "correctness": 35,
+        "maintainability": 25,
+        "performance": 20,
+        "proof_quality": 20
+      }
+    },
+    {
+      "role_key": "game_feel_tester",
+      "building_slug": "game-center",
+      "tool_tier": 2,
+      "inputs": [
+        "playable build",
+        "test script"
+      ],
+      "outputs": [
+        "game-feel report",
+        "repro steps"
+      ],
+      "acceptance_criteria": [
+        "input latency and feedback measured",
+        "bugs reproducible",
+        "no copied game-specific signature"
+      ],
+      "score_weights": {
+        "responsiveness": 30,
+        "feedback": 30,
+        "accessibility": 20,
+        "report_quality": 20
+      }
+    },
+    {
+      "role_key": "qa_release_engineer",
+      "building_slug": "game-studio-b",
+      "tool_tier": 2,
+      "inputs": [
+        "candidate build",
+        "test matrix"
+      ],
+      "outputs": [
+        "QA report",
+        "release candidate"
+      ],
+      "acceptance_criteria": [
+        "critical bugs zero",
+        "platform checks recorded",
+        "artifact hash captured"
+      ],
+      "score_weights": {
+        "coverage": 35,
+        "defect_detection": 30,
+        "stability": 20,
+        "evidence": 15
+      }
+    },
+    {
+      "role_key": "store_listing_editor",
+      "building_slug": "social-nexus",
+      "tool_tier": 1,
+      "inputs": [
+        "feature list",
+        "screenshots",
+        "AI disclosure"
+      ],
+      "outputs": [
+        "store copy",
+        "asset manifest",
+        "release checklist"
+      ],
+      "acceptance_criteria": [
+        "claims match build",
+        "required AI disclosure",
+        "unsubscribe/contact/privacy links where applicable"
+      ],
+      "score_weights": {
+        "accuracy": 35,
+        "clarity": 25,
+        "conversion": 20,
+        "compliance": 20
+      }
+    },
+    {
+      "role_key": "publishing_compliance_reviewer",
+      "building_slug": "operations-tower",
+      "tool_tier": 1,
+      "inputs": [
+        "store package",
+        "privacy/data map",
+        "license manifest"
+      ],
+      "outputs": [
+        "release gate pass_or_block"
+      ],
+      "acceptance_criteria": [
+        "privacy and consent review complete",
+        "licenses and attribution complete",
+        "human approval for release"
+      ],
+      "score_weights": {
+        "risk_detection": 45,
+        "evidence_quality": 35,
+        "remediation_clarity": 20
+      }
+    }
+  ]
+}

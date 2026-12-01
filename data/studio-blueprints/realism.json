@@ -1,0 +1,165 @@
+{
+  "schema_version": "1.0",
+  "studio_key": "realism",
+  "title": "Realism Studio",
+  "building_slugs": [
+    "media-studio",
+    "creator-hub",
+    "vfx-editing-co"
+  ],
+  "purpose": "Original live-action-style video and content production for broadcast, podcast, client work, Shorts/Reels and YouTube.",
+  "workflow": [
+    "brief_and_rights_gate",
+    "script_and_storyboard",
+    "shot_plan",
+    "production_or_generation",
+    "edit_and_sound",
+    "qc_and_disclosure"
+  ],
+  "roles": [
+    {
+      "role_key": "realism_director",
+      "building_slug": "media-studio",
+      "tool_tier": 1,
+      "inputs": [
+        "approved brief",
+        "rights status",
+        "target platform"
+      ],
+      "outputs": [
+        "creative brief",
+        "shot plan"
+      ],
+      "acceptance_criteria": [
+        "brief goals mapped to shots",
+        "no unlicensed likeness or branded character"
+      ],
+      "score_weights": {
+        "brief_fit": 35,
+        "story_clarity": 25,
+        "originality": 20,
+        "compliance": 20
+      }
+    },
+    {
+      "role_key": "realism_scriptwriter",
+      "building_slug": "media-studio",
+      "tool_tier": 1,
+      "inputs": [
+        "brief",
+        "duration",
+        "audience"
+      ],
+      "outputs": [
+        "original script",
+        "scene breakdown"
+      ],
+      "acceptance_criteria": [
+        "original wording",
+        "timing fits target duration",
+        "claims sourced or removed"
+      ],
+      "score_weights": {
+        "clarity": 30,
+        "structure": 25,
+        "originality": 25,
+        "accuracy": 20
+      }
+    },
+    {
+      "role_key": "cinematography_planner",
+      "building_slug": "media-studio",
+      "tool_tier": 2,
+      "inputs": [
+        "scene breakdown",
+        "aspect ratio"
+      ],
+      "outputs": [
+        "camera and lighting plan",
+        "shot list"
+      ],
+      "acceptance_criteria": [
+        "shot list covers all scenes",
+        "camera choices consistent with brief"
+      ],
+      "score_weights": {
+        "coverage": 35,
+        "visual_coherence": 35,
+        "feasibility": 30
+      }
+    },
+    {
+      "role_key": "shortform_editor",
+      "building_slug": "creator-hub",
+      "tool_tier": 2,
+      "inputs": [
+        "approved footage",
+        "script",
+        "platform spec"
+      ],
+      "outputs": [
+        "edit decision list",
+        "caption timing",
+        "export spec"
+      ],
+      "acceptance_criteria": [
+        "hook appears early",
+        "captions readable",
+        "no unsupported edits"
+      ],
+      "score_weights": {
+        "retention_structure": 30,
+        "readability": 25,
+        "pacing": 25,
+        "technical_qc": 20
+      }
+    },
+    {
+      "role_key": "sound_designer",
+      "building_slug": "vfx-editing-co",
+      "tool_tier": 2,
+      "inputs": [
+        "approved footage",
+        "licensed audio"
+      ],
+      "outputs": [
+        "sound plan",
+        "mix notes"
+      ],
+      "acceptance_criteria": [
+        "audio rights recorded",
+        "dialogue intelligible",
+        "peak and loudness within project spec"
+      ],
+      "score_weights": {
+        "clarity": 35,
+        "continuity": 25,
+        "rights": 25,
+        "technical_qc": 15
+      }
+    },
+    {
+      "role_key": "compliance_reviewer",
+      "building_slug": "operations-tower",
+      "tool_tier": 1,
+      "inputs": [
+        "draft",
+        "asset manifest",
+        "disclosure"
+      ],
+      "outputs": [
+        "pass_or_block report",
+        "required remediation"
+      ],
+      "acceptance_criteria": [
+        "all rights/consent checks evidenced",
+        "AI disclosure present where required"
+      ],
+      "score_weights": {
+        "risk_detection": 50,
+        "evidence_quality": 30,
+        "remediation_clarity": 20
+      }
+    }
+  ]
+}

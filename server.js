@@ -3,6 +3,7 @@ import { URL } from 'url';
 import { readFile } from 'fs/promises';
 import { join } from 'path';
 import { createTaskRunner } from './task-runner.js';
+import { authorizeOwnerRequest, isRequestAuthExempt } from './api/owner-auth.js';
 
 const PORT = process.env.PORT || 3201;
 const DIST_DIR = join(import.meta.dirname, 'dist');
@@ -14,6 +15,9 @@ if (!process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.VITE_SUPABASE_URL) {
 if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
   console.warn('SUPABASE_SERVICE_ROLE_KEY is not set; API handlers will fail at runtime.');
 }
+
+// Load after URL environment normalization above, matching the API handlers.
+const { default: supabase } = await import('./api/db-client.js');
 
 async function parseJsonBody(req) {
   return new Promise((resolve, reject) => {
@@ -31,8 +35,8 @@ const handlers = {};
 const handlerFiles = [
   'activity', 'agents', 'agent-run', 'awards', 'bookmarks', 'bootstrap', 'buildings',
   'clients', 'comments', 'companies', 'connected', 'deliverable-files', 'download-deliverable', 'dispatch', 'eccimport', 'lifecycle', 'members',
-  'messages', 'notifications', 'outputs', 'oauth', 'posts', 'profiles', 'resources',
-  'reviews', 'scheduled', 'tasks', 'treasury', 'youtube-publish', 'video-render-callback', 'video-render-retry', 'video-render-storage', 'execution-report',
+  'messages', 'model-leaderboard', 'notifications', 'outputs', 'oauth', 'posts', 'profiles', 'resources',
+  'reviews', 'scheduled', 'tasks', 'treasury', 'youtube-publish', 'video-render-callback', 'video-render-publish', 'video-render-retry', 'video-render-storage', 'execution-report',
 ];
 
 for (const name of handlerFiles) {
@@ -106,7 +110,22 @@ const server = createServer(async (req, res) => {
         headers: req.headers,
         query: Object.fromEntries(url.searchParams),
         body,
+        ownerAuthenticated: false,
       };
+      const authExempt = isRequestAuthExempt(pathname, handlerName);
+      const bearer = String(req.headers?.authorization || '').match(/^Bearer\\s+(.+)$/i)?.[1]?.trim() || '';
+      const tryOwnerAuth = !oauthCallback && (!authExempt || bearer.split('.').length === 3);
+      if (tryOwnerAuth) {
+        const ownerAuth = await authorizeOwnerRequest(mockReq, supabase);
+        if (ownerAuth.ok) {
+          mockReq.ownerAuthenticated = true;
+        } else if (!authExempt) {
+          res.statusCode = ownerAuth.status;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ error: ownerAuth.error }));
+          return;
+        }
+      }
       const mockRes = {
         headersSent: false,
         setHeader(name, value) { res.setHeader(name, value); },
@@ -158,9 +177,11 @@ const server = createServer(async (req, res) => {
 });
 
 const taskRunnerToken = process.env.AUTOPOLIS_LIFECYCLE_ADMIN_TOKEN || '';
+const configuredTaskConcurrency = Number.parseInt(process.env.AUTOPOLIS_TASK_CONCURRENCY || '2', 10);
 const taskRunner = taskRunnerToken ? createTaskRunner({
   baseUrl: 'http://127.0.0.1:' + PORT,
   token: taskRunnerToken,
+  concurrency: Number.isFinite(configuredTaskConcurrency) ? configuredTaskConcurrency : 2,
 }) : null;
 
 server.listen(PORT, '0.0.0.0', () => {

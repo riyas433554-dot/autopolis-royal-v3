@@ -12,15 +12,32 @@ function gitBlobSha(content) {
 }
 
 async function getTrainingInstructions(profile, agent) {
-  if (profile.source_repo !== ECC_REPO || !profile.source_agent_key) {
+  // Prefer the reusable role-template record. The profile snapshot remains a
+  // compatibility fallback for deployments where the fleet migration has not
+  // yet been applied, and for older profile rows without a template link.
+  let source = profile;
+  if (profile.role_template_id) {
+    const { data: template, error } = await supabase
+      .from('agent_role_templates')
+      .select('source_repo,source_agent_key,source_blob_sha,source_path,source_description')
+      .eq('id', profile.role_template_id)
+      .maybeSingle();
+    if (error && !/agent_role_templates|does not exist|schema cache/i.test(String(error.message || error))) {
+      throw error;
+    }
+    if (template) source = template;
+  }
+
+  if (source.source_repo !== ECC_REPO || !source.source_agent_key) {
     return 'You are ' + agent.name + '. Your role is ' + agent.role + '. Department: ' + (agent.department || 'General') + '.';
   }
   const manifest = JSON.parse(await readFile(new URL('../data/ecc-agent-manifest.json', import.meta.url), 'utf8'));
   if (manifest.source_repository !== ECC_REPO || manifest.source_ref !== ECC_REF) {
     throw new Error('Pinned ECC manifest validation failed');
   }
-  const entry = manifest.agents.find(item => item.key === profile.source_agent_key);
-  if (!entry || entry.blob_sha !== profile.source_blob_sha) throw new Error('ECC lifecycle source metadata mismatch');
+  const entry = manifest.agents.find(item => item.key === source.source_agent_key);
+  if (!entry || entry.blob_sha !== source.source_blob_sha) throw new Error('ECC lifecycle source metadata mismatch');
+  if (source.source_path && source.source_path !== entry.path) throw new Error('ECC lifecycle source path mismatch');
   const response = await fetch('https://raw.githubusercontent.com/' + ECC_REPO + '/' + ECC_REF + '/' + entry.path, {
     signal: AbortSignal.timeout(20000),
   });
@@ -120,7 +137,7 @@ function mistakeValue(value) {
 
 function isOwner(req) {
   const token = process.env.AUTOPOLIS_LIFECYCLE_ADMIN_TOKEN;
-  return Boolean(token && req.headers?.authorization === `Bearer ${token}`);
+  return Boolean(req.ownerAuthenticated || (token && req.headers?.authorization === `Bearer ${token}`));
 }
 
 export default async function handler(req, res) {
@@ -145,21 +162,18 @@ export default async function handler(req, res) {
 
     const body = req.body || {};
     let agentId = positiveInteger(body.agent_id);
+    let nextHireCompanyId = null;
     if (body.action === 'train_next') {
-      const { data: nextProfile, error: nextProfileError } = await supabase.from('agent_lifecycle_profiles')
-        .select('agent_id,completed_training_cycles,last_evaluated_at')
-        .eq('lifecycle_status', 'academy')
-        .order('completed_training_cycles', { ascending: true })
-        .order('last_evaluated_at', { ascending: true, nullsFirst: true })
-        .order('agent_id', { ascending: true })
-        .limit(1)
-        .maybeSingle();
-      if (nextProfileError) throw nextProfileError;
-      if (!nextProfile) return res.status(200).json({ ok: true, no_agents: true, message: 'No Academy agents remain queued for training.' });
-      agentId = Number(nextProfile.agent_id);
+      const { data: claim, error: claimError } = await supabase.rpc('claim_next_academy_agent');
+      if (claimError) throw claimError;
+      if (!claim || claim.no_agents) {
+        return res.status(200).json({ ok: true, no_agents: true, message: 'No Academy agents remain queued for training.' });
+      }
+      agentId = Number(claim.agent_id);
+      nextHireCompanyId = positiveInteger(claim.company_id);
     }
     if (!agentId) return res.status(400).json({ error: 'Valid agent_id required, or action=train_next' });
-    const hireCompanyId = positiveInteger(body.company_id);
+    const hireCompanyId = positiveInteger(body.company_id) || nextHireCompanyId;
     if (body.action === 'train_next' && body.company_id !== undefined && !hireCompanyId) {
       return res.status(400).json({ error: 'company_id must be a valid company id' });
     }
@@ -178,9 +192,24 @@ export default async function handler(req, res) {
       } catch (trainingError) {
         const statusCode = Number(trainingError?.statusCode) || 502;
         const message = String(trainingError?.message || trainingError).slice(0, 500);
-        const { data: currentProfile } = await supabase.from('agent_lifecycle_profiles').select('lifecycle_status').eq('agent_id', agentId).maybeSingle();
+        const { data: currentProfile } = await supabase.from('agent_lifecycle_profiles')
+          .select('id,lifecycle_status,training_level').eq('agent_id', agentId).maybeSingle();
         if (currentProfile?.lifecycle_status === 'training') {
-          await supabase.from('agents').update({ status: 'idle', current_task: 'AI Academy run failed; retry training' }).eq('id', agentId);
+          const now = new Date().toISOString();
+          await supabase.from('agent_training_cycles').update({
+            status: 'failed', feedback: ('Training runtime error: ' + message).slice(0, 3500), completed_at: now,
+          }).eq('agent_id', agentId).eq('status', 'in_progress');
+          await supabase.from('agent_lifecycle_profiles').update({
+            lifecycle_status: 'academy', training_track: 'foundation-practical', updated_at: now,
+          }).eq('agent_id', agentId).eq('lifecycle_status', 'training');
+          await supabase.from('agent_lifecycle_events').insert({
+            agent_id: agentId, profile_id: currentProfile.id, event_type: 'training_runtime_failed',
+            from_status: 'training', to_status: 'academy', training_level: currentProfile.training_level,
+            details: { message },
+          });
+          await supabase.from('agents').update({
+            status: 'idle', current_task: 'AI Academy run failed; candidate returned to training queue',
+          }).eq('id', agentId);
         }
         console.error('AI Academy training failed:', message);
         return res.status(statusCode).json({ error: message });

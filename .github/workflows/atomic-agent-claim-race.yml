@@ -1,0 +1,43 @@
+name: Atomic Agent Claim Race Proof
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "supabase/migrations/*atomic_agent_claims*"
+      - "supabase/migrations/*fix_atomic_claim*"
+      - "scripts/test-atomic-agent-claim-race.sh"
+      - ".github/workflows/atomic-agent-claim-race.yml"
+  push:
+    branches: [feat/autopolis-studio-implementation-order]
+    paths:
+      - "supabase/migrations/*atomic_agent_claims*"
+      - "supabase/migrations/*fix_atomic_claim*"
+      - "scripts/test-atomic-agent-claim-race.sh"
+      - ".github/workflows/atomic-agent-claim-race.yml"
+  workflow_dispatch:
+jobs:
+  race-proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: atomic_claim_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d atomic_claim_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/atomic_claim_test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify PostgreSQL client
+        run: psql --version
+      - name: Run real concurrent claim race
+        run: bash scripts/test-atomic-agent-claim-race.sh

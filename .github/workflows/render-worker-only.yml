@@ -1,0 +1,21 @@
+name: Render worker isolated tests
+
+on:
+  pull_request:
+    paths:
+      - "render-worker/**"
+      - ".github/workflows/render-worker-only.yml"
+
+jobs:
+  render-worker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - run: pip install -r render-worker/requirements-dev.txt
+      - run: pytest -q render-worker/tests
+        env:
+          PYTHONPATH: render-worker

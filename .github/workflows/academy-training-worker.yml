@@ -1,0 +1,67 @@
+name: Academy practical training and hiring
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: autopolis-academy-training
+  cancel-in-progress: false
+
+jobs:
+  train-and-hire:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Run up to 4 parallel Academy practicals
+        env:
+          ADMIN_TOKEN: ${{ secrets.AUTOPOLIS_LIFECYCLE_ADMIN_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$ADMIN_TOKEN" || { echo "::error::Set AUTOPOLIS_LIFECYCLE_ADMIN_TOKEN in repository Actions secrets"; exit 1; }
+          endpoint="https://autopolis-royal-v3.onrender.com/api/lifecycle"
+          tmp="$(mktemp -d)"
+          pids=()
+          for slot in 1 2 3 4; do
+            (
+              set +e
+              response="$(curl --fail-with-body --silent --show-error --max-time 840 \
+                -X POST "$endpoint" \
+                -H "Authorization: Bearer $ADMIN_TOKEN" \
+                -H "Content-Type: application/json" \
+                --data '{"action":"train_next"}' 2>&1)"
+              curl_status=$?
+              if [ "$curl_status" -ne 0 ]; then
+                echo "$response"
+                exit "$curl_status"
+              fi
+              echo "$response" | jq .
+              if echo "$response" | jq -e '.no_agents == true' >/dev/null; then
+                echo "Academy queue empty."
+                exit 0
+              fi
+              echo "$response" | jq -e '.ok == true' >/dev/null
+              if echo "$response" | jq -e '.completion.passed == true' >/dev/null; then
+                echo "$response" | jq -e '.hiring.ok == true' >/dev/null || {
+                  echo "::error::Candidate passed training but company hire did not confirm"
+                  exit 1
+                }
+                echo "Candidate passed independent evaluation and was hired."
+              else
+                echo "Candidate did not pass; remains in Academy for retraining."
+              fi
+            ) > "$tmp/worker-$slot.log" 2>&1 &
+            pids+=("$!")
+          done
+
+          status=0
+          for slot in 1 2 3 4; do
+            if ! wait "${pids[$((slot-1))]}"; then status=1; fi
+            cat "$tmp/worker-$slot.log"
+          done
+          exit "$status"

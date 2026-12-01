@@ -1,0 +1,254 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://autopolis.local/schemas/recipe-card.schema.json",
+  "title": "Autopolis Studio Recipe Card",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "recipe_id",
+    "source",
+    "rights",
+    "media_metadata",
+    "analysis",
+    "abstract_recipe",
+    "created_at"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "recipe_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_ref",
+        "sha256",
+        "filename"
+      ],
+      "properties": {
+        "source_ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-fA-F0-9]{64}$"
+        },
+        "filename": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "rights": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "owner_verified",
+        "license_url",
+        "license_checked_at",
+        "attribution"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "owner_created",
+            "cc0",
+            "licensed",
+            "public_domain",
+            "unknown"
+          ]
+        },
+        "owner_verified": {
+          "type": "boolean",
+          "default": false
+        },
+        "license_url": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uri"
+        },
+        "license_checked_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "attribution": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "media_metadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "duration_seconds",
+        "width",
+        "height",
+        "video_codec",
+        "frame_rate",
+        "audio_present"
+      ],
+      "properties": {
+        "duration_seconds": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "video_codec": {
+          "type": "string"
+        },
+        "audio_codec": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "frame_rate": {
+          "type": "string"
+        },
+        "audio_present": {
+          "type": "boolean"
+        },
+        "container": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "analysis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contact_sheet_ref",
+        "scene_cuts_seconds",
+        "command_ledger_ref",
+        "tool_versions"
+      ],
+      "properties": {
+        "contact_sheet_ref": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "scene_cuts_seconds": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "command_ledger_ref": {
+          "type": "string"
+        },
+        "tool_versions": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "abstract_recipe": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "shot_count",
+        "average_shot_seconds",
+        "pacing",
+        "transition_pattern",
+        "creative_notes"
+      ],
+      "properties": {
+        "shot_count": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "average_shot_seconds": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "pacing": {
+          "enum": [
+            "slow",
+            "measured",
+            "brisk",
+            "rapid",
+            "unknown"
+          ]
+        },
+        "transition_pattern": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "creative_notes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Abstract technique notes only; do not reproduce protected expression, exact shot sequence, dialogue, music, logos, characters or likeness."
+        }
+      }
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "human_review": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "review_status",
+        "reviewer",
+        "reviewed_at"
+      ],
+      "properties": {
+        "review_status": {
+          "enum": [
+            "pending",
+            "approved",
+            "rejected"
+          ]
+        },
+        "reviewer": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reviewed_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        }
+      }
+    }
+  }
+}

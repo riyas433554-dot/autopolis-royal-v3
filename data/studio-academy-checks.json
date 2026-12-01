@@ -1,0 +1,69 @@
+{
+  "schema_version": "1.0",
+  "mode": "deterministic_gate_specification",
+  "checks": [
+    {
+      "id": "studio-blueprint-shape",
+      "tier": 0,
+      "execution_status": "ci_verified",
+      "assertion": "Each studio blueprint has workflow and roles; each role has I/O, tier 1-3, acceptance criteria and score weights totaling 100.",
+      "failure": "Block studio task creation."
+    },
+    {
+      "id": "role-building-map",
+      "tier": 0,
+      "execution_status": "ci_verified",
+      "assertion": "Every role maps to an existing stable building slug; no geometry, label or BUILDING_GEO/META edits.",
+      "failure": "Block role assignment."
+    },
+    {
+      "id": "registry-inert-seed",
+      "tier": 0,
+      "execution_status": "ci_verified",
+      "assertion": "Seed candidates owner_verified=false, pinned_ref=TBD, license_checked_at=null, enabled=false; RLS enabled.",
+      "failure": "Block candidate activation."
+    },
+    {
+      "id": "recipe-card-contract",
+      "tier": 0,
+      "execution_status": "ci_verified",
+      "assertion": "Recipe Card includes source SHA-256, rights status, ffprobe metadata, analysis refs, abstract recipe and human review.",
+      "failure": "Reject malformed Recipe Card."
+    },
+    {
+      "id": "command-safety",
+      "tier": 0,
+      "execution_status": "ci_verified",
+      "assertion": "Only ffprobe/ffmpeg allowlisted; argv array; shell=false; timeout 1-900 seconds; append JSONL ledger for success/failure/timeout/missing binary.",
+      "failure": "Block tool execution."
+    },
+    {
+      "id": "rights-and-disclosure",
+      "tier": 0,
+      "execution_status": "policy_defined_not_runtime_enforced",
+      "assertion": "Compliance controls and human-review requirements are documented; this scope does not implement an automated public-release enforcement gate.",
+      "failure": "Keep release on human-review checklist; do not claim automated enforcement."
+    },
+    {
+      "id": "gdtoolkit-tier1-fixture",
+      "tier": 1,
+      "execution_status": "not_run",
+      "assertion": "Run gdlint on fixtures/gdtoolkit/recipe_probe.gd and preserve exact version, command, exit code and output.",
+      "failure": "No Tier-1 proof claim until actual log exists."
+    },
+    {
+      "id": "recipe-extractor-tier2-13refs",
+      "tier": 2,
+      "execution_status": "blocked_reference_set",
+      "assertion": "For each of 13 rights-cleared local videos: ffprobe JSON, ffmpeg contact sheet, scene-cut timestamps, Recipe Card JSON, command ledger and SHA-256.",
+      "failure": "Do not mark Tier-2 complete; do not invent or copy source expression."
+    },
+    {
+      "id": "academy-reference-scoring",
+      "tier": 2,
+      "execution_status": "blocked_reference_set",
+      "assertion": "Score only from deterministic Recipe Card evidence and rubric; preserve inputs, score breakdown, reviewer and output hashes.",
+      "failure": "No reference-based score until Tier-2 evidence is complete."
+    }
+  ]
+}

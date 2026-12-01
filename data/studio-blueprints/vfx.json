@@ -1,0 +1,185 @@
+{
+  "schema_version": "1.0",
+  "studio_key": "vfx",
+  "title": "VFX / CGI / Edit Studio",
+  "building_slugs": [
+    "vfx-editing-co",
+    "media-studio",
+    "creator-hub"
+  ],
+  "purpose": "Original compositing, CGI, portal/match-cut effects, AR overlays, tracking and editorial finishing.",
+  "workflow": [
+    "plate_and_rights_check",
+    "matchmove",
+    "roto_or_key",
+    "cg_or_motion_design",
+    "composite",
+    "track_and_edge_qc",
+    "final_grade"
+  ],
+  "roles": [
+    {
+      "role_key": "vfx_supervisor",
+      "building_slug": "vfx-editing-co",
+      "tool_tier": 1,
+      "inputs": [
+        "approved plates",
+        "brief",
+        "rights manifest"
+      ],
+      "outputs": [
+        "VFX breakdown",
+        "shot approvals"
+      ],
+      "acceptance_criteria": [
+        "shot-level scope and risks documented",
+        "plate rights confirmed"
+      ],
+      "score_weights": {
+        "brief_fit": 30,
+        "visual_quality": 30,
+        "technical_feasibility": 20,
+        "compliance": 20
+      }
+    },
+    {
+      "role_key": "matchmove_artist",
+      "building_slug": "vfx-editing-co",
+      "tool_tier": 2,
+      "inputs": [
+        "plate",
+        "camera metadata"
+      ],
+      "outputs": [
+        "camera solve",
+        "tracking data"
+      ],
+      "acceptance_criteria": [
+        "solve error within shot threshold",
+        "track holds across occlusion"
+      ],
+      "score_weights": {
+        "solve_accuracy": 40,
+        "stability": 30,
+        "coverage": 20,
+        "documentation": 10
+      }
+    },
+    {
+      "role_key": "roto_artist",
+      "building_slug": "vfx-editing-co",
+      "tool_tier": 2,
+      "inputs": [
+        "plate",
+        "approved matte spec"
+      ],
+      "outputs": [
+        "roto mattes",
+        "edge QC"
+      ],
+      "acceptance_criteria": [
+        "matte covers required frames",
+        "edge chatter within threshold"
+      ],
+      "score_weights": {
+        "edge_quality": 40,
+        "temporal_stability": 30,
+        "coverage": 20,
+        "technical": 10
+      }
+    },
+    {
+      "role_key": "compositor",
+      "building_slug": "vfx-editing-co",
+      "tool_tier": 2,
+      "inputs": [
+        "plates",
+        "mattes",
+        "CG layers"
+      ],
+      "outputs": [
+        "composite",
+        "node graph or recipe"
+      ],
+      "acceptance_criteria": [
+        "light/color integration coherent",
+        "no visible seams",
+        "all assets licensed"
+      ],
+      "score_weights": {
+        "integration": 35,
+        "realism": 30,
+        "cleanliness": 20,
+        "rights": 15
+      }
+    },
+    {
+      "role_key": "portal_matchcut_artist",
+      "building_slug": "media-studio",
+      "tool_tier": 2,
+      "inputs": [
+        "original plates",
+        "transition brief"
+      ],
+      "outputs": [
+        "portal/match-cut sequence",
+        "transition QC"
+      ],
+      "acceptance_criteria": [
+        "transition is original",
+        "continuity and motion direction hold"
+      ],
+      "score_weights": {
+        "transition_quality": 35,
+        "continuity": 30,
+        "originality": 25,
+        "technical": 10
+      }
+    },
+    {
+      "role_key": "ar_tracking_artist",
+      "building_slug": "creator-hub",
+      "tool_tier": 3,
+      "inputs": [
+        "approved camera feed",
+        "AR target"
+      ],
+      "outputs": [
+        "tracking plan",
+        "overlay placement"
+      ],
+      "acceptance_criteria": [
+        "tracking stable",
+        "consent/privacy checks pass",
+        "no face identification"
+      ],
+      "score_weights": {
+        "stability": 35,
+        "registration": 30,
+        "privacy": 25,
+        "performance": 10
+      }
+    },
+    {
+      "role_key": "compliance_reviewer",
+      "building_slug": "operations-tower",
+      "tool_tier": 1,
+      "inputs": [
+        "shot manifest",
+        "asset license manifest"
+      ],
+      "outputs": [
+        "pass_or_block report"
+      ],
+      "acceptance_criteria": [
+        "no non-consensual likeness/deepfake",
+        "all asset provenance recorded"
+      ],
+      "score_weights": {
+        "risk_detection": 50,
+        "evidence_quality": 30,
+        "remediation_clarity": 20
+      }
+    }
+  ]
+}
