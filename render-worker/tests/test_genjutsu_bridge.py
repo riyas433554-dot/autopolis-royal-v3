@@ -37,7 +37,7 @@ def test_workflow_bindings_are_checked_and_replaced_before_submission():
         "video": {"node_id": "1", "input": "file"},
         "reference_images": [{"node_id": "2", "input": "image"}],
         "prompt": {"node_id": "3", "input": "text"},
-        "seed": {"node_id": "5", "input": "length"},
+        "seed": {"node_id": "6", "input": "seed"},
         "width": {"node_id": "5", "input": "width"},
         "height": {"node_id": "5", "input": "height"},
         "frames": {"node_id": "5", "input": "length"},
