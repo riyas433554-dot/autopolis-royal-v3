@@ -50,8 +50,13 @@ export function createVideoRenderCallbackHandler({ supabaseClient, env = process
       if (fallback.error) throw fallback.error;
       const candidate = fallback.data;
       const dispatchStartedAt = Date.parse(candidate?.updated_at || candidate?.created_at || '');
-      if (!candidate || !Number.isFinite(dispatchStartedAt) ||
-          callbackCreatedAt < Math.floor(dispatchStartedAt / 1000)) {
+      const callbackDispatchStartedAtMs = Number(req.body?.dispatch_started_at_ms);
+      const hasExactDispatchMarker = Number.isSafeInteger(callbackDispatchStartedAtMs) &&
+        callbackDispatchStartedAtMs > 0;
+      const staleCallback = hasExactDispatchMarker
+        ? callbackDispatchStartedAtMs !== dispatchStartedAt
+        : callbackCreatedAt < Math.floor(dispatchStartedAt / 1000);
+      if (!candidate || !Number.isFinite(dispatchStartedAt) || staleCallback) {
         return res.status(404).json({ error: 'Render job not found' });
       }
       if (String(req.body?.provider || '').trim() !== String(candidate.provider || 'external')) {
