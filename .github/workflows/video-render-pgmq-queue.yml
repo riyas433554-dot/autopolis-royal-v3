@@ -28,6 +28,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm test
       - run: node --test tests/video-render-queue-core.test.js tests/video-renderer.test.js tests/video-render-callback-e2e.test.js
       - run: npx eslint api/video-render-queue.js api/video-render-queue-core.js api/video-render-retry.js api/owner-auth.js server.js
       - run: npm run build
@@ -39,3 +40,5 @@ jobs:
       - run: pytest -q render-worker/tests
         env:
           PYTHONPATH: render-worker
+      - run: docker build -t autopolis-video-worker-ci -f Dockerfile .
+      - run: docker build -t autopolis-video-worker-alt-ci -f render-worker/Dockerfile render-worker
