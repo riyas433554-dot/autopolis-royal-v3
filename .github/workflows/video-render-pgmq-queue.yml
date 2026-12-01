@@ -4,12 +4,22 @@ on:
   pull_request:
     branches:
       - fix/video-render-callback-race-durability
+    paths:
+      - ".github/workflows/video-render-pgmq-queue.yml"
+      - "api/video-render-queue.js"
+      - "api/video-render-queue-core.js"
+      - "api/video-render-retry.js"
+      - "api/owner-auth.js"
+      - "server.js"
+      - "tests/video-render-queue-core.test.js"
+      - "render-worker/**"
+      - "supabase/migrations/*pgmq*"
 
 permissions:
   contents: read
 
 jobs:
-  node-queue-tests:
+  verify:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -18,4 +28,14 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: node --test tests/video-render-queue-core.test.js
+      - run: node --test tests/video-render-queue-core.test.js tests/video-renderer.test.js tests/video-render-callback-e2e.test.js
+      - run: npx eslint api/video-render-queue.js api/video-render-queue-core.js api/video-render-retry.js api/owner-auth.js server.js
+      - run: npm run build
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r render-worker/requirements-dev.txt
+      - run: python -m py_compile render-worker/main.py render-worker/durable_queue.py
+      - run: pytest -q render-worker/tests
+        env:
+          PYTHONPATH: render-worker
