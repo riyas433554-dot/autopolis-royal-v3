@@ -29,7 +29,7 @@ const MAX_BUNDLE_FILES = 100;
 const MAX_BUNDLE_BYTES = 5 * 1024 * 1024;
 const MAX_BUNDLE_FILE_BYTES = 100000;
 const COMPANY_MEDIA_BUCKET = 'autopolis-company-media';
-const SIGNED_MEDIA_URL_TTL_SECONDS = 300;
+const SIGNED_MEDIA_URL_TTL_SECONDS = 1800;
 
 export function sanitizeMediaArtifactBundle(files = []) {
   if (!Array.isArray(files) || files.length > MAX_BUNDLE_FILES) {
