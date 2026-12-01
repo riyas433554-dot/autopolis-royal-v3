@@ -60,4 +60,4 @@ class DurableQueueClient:
 
     def ack(self, message_id):
         body = self._request("ack", message_id=int(message_id))
-        return body.get("archived") is True
+        return body.get("acknowledged") is True
