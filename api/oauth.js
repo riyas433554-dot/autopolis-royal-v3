@@ -63,24 +63,14 @@ async function saveAccount({ provider, accountId, accountName, avatarUrl, access
   if (error) throw error;
 }
 
-async function metaAccounts(code) {
+async function metaAccounts(code, provider) {
   const version = process.env.META_API_VERSION || 'v24.0';
-  const redirectUri = callbackUri('meta');
+  const redirectUri = callbackUri(provider);
   const shortUrl = new URL('https://graph.facebook.com/' + version + '/oauth/access_token');
-  shortUrl.search = new URLSearchParams({
-    client_id: process.env.META_APP_ID,
-    client_secret: process.env.META_APP_SECRET,
-    redirect_uri: redirectUri,
-    code,
-  }).toString();
+  shortUrl.search = new URLSearchParams({ client_id: process.env.META_APP_ID, client_secret: process.env.META_APP_SECRET, redirect_uri: redirectUri, code }).toString();
   const shortToken = await fetchJson(shortUrl);
   const longUrl = new URL('https://graph.facebook.com/' + version + '/oauth/access_token');
-  longUrl.search = new URLSearchParams({
-    grant_type: 'fb_exchange_token',
-    client_id: process.env.META_APP_ID,
-    client_secret: process.env.META_APP_SECRET,
-    fb_exchange_token: shortToken.access_token,
-  }).toString();
+  longUrl.search = new URLSearchParams({ grant_type: 'fb_exchange_token', client_id: process.env.META_APP_ID, client_secret: process.env.META_APP_SECRET, fb_exchange_token: shortToken.access_token }).toString();
   const longToken = await fetchJson(longUrl);
   const accessToken = longToken.access_token || shortToken.access_token;
   if (!accessToken) throw new Error('Meta did not return an access token');
@@ -89,45 +79,33 @@ async function metaAccounts(code) {
   meUrl.search = new URLSearchParams({ fields: 'id,name', access_token: accessToken }).toString();
   const me = await fetchJson(meUrl);
   const pagesUrl = new URL('https://graph.facebook.com/' + version + '/me/accounts');
-  pagesUrl.search = new URLSearchParams({
-    fields: 'id,name,access_token,instagram_business_account{id,username}',
-    limit: '100',
-    access_token: accessToken,
-  }).toString();
+  pagesUrl.search = new URLSearchParams({ fields: 'id,name,access_token,instagram_business_account{id,username}', limit: '100', access_token: accessToken }).toString();
   let pageResponse = await fetchJson(pagesUrl);
   const pages = [];
   while (pageResponse && pages.length < 500) {
-    for (const item of pageResponse.data || []) {
-      pages.push(item);
-      if (pages.length >= 500) break;
-    }
+    for (const item of pageResponse.data || []) { pages.push(item); if (pages.length >= 500) break; }
     const nextPage = pageResponse.paging?.next;
     pageResponse = nextPage && pages.length < 500 ? await fetchJson(nextPage) : null;
   }
   let saved = 0;
-  for (const page of pages) {
-    const pageToken = page.access_token || accessToken;
-    await saveAccount({
-      provider: 'meta', accountId: page.id, accountName: page.name,
-      accessToken: pageToken, expiresAt, scopes: 'pages_show_list,pages_read_engagement,instagram_basic,instagram_content_publish,business_management',
-    });
-    saved++;
-    const instagram = page.instagram_business_account;
-    if (instagram?.id) {
-      await saveAccount({
-        provider: 'meta', accountId: 'ig:' + instagram.id, accountName: '@' + (instagram.username || instagram.id),
-        accessToken: pageToken, expiresAt, scopes: 'instagram_basic,instagram_content_publish',
-      });
+  if (provider === 'facebook') {
+    for (const page of pages) {
+      await saveAccount({ provider: 'facebook', accountId: page.id, accountName: page.name, accessToken: page.access_token || accessToken, expiresAt, scopes: 'pages_show_list,pages_read_engagement' });
       saved++;
     }
-  }
-  if (!saved) {
-    await saveAccount({
-      provider: 'meta', accountId: me.id, accountName: me.name || 'Facebook account',
-      accessToken, expiresAt, scopes: 'pages_show_list,pages_read_engagement,instagram_basic,instagram_content_publish,business_management',
-    });
-    saved = 1;
-  }
+    if (!saved) {
+      await saveAccount({ provider: 'facebook', accountId: me.id, accountName: me.name || 'Facebook account', accessToken, expiresAt, scopes: 'pages_show_list,pages_read_engagement' });
+      saved = 1;
+    }
+  } else if (provider === 'instagram') {
+    for (const page of pages) {
+      const instagram = page.instagram_business_account;
+      if (!instagram?.id) continue;
+      await saveAccount({ provider: 'instagram', accountId: instagram.id, accountName: '@' + (instagram.username || instagram.id), accessToken: page.access_token || accessToken, expiresAt, scopes: 'instagram_basic,instagram_content_publish' });
+      saved++;
+    }
+    if (!saved) throw new Error('No linked Instagram Business/Creator account found. Link Instagram to a Facebook Page, then retry.');
+  } else throw new Error('Unsupported Meta account type.');
   return saved;
 }
 
@@ -170,7 +148,7 @@ async function youtubeAccounts(code) {
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') return res.status(405).json({ error: 'OAuth callback must be GET' });
-  const match = String(req.url || '').match(/^\/api\/oauth\/(meta|youtube)\/callback$/);
+  const match = String(req.url || '').match(/^\/api\/oauth\/(facebook|instagram|youtube)\/callback$/);
   if (!match) return res.status(404).json({ error: 'OAuth callback route not found' });
   const provider = match[1];
   const query = req.query || {};
@@ -188,7 +166,7 @@ export default async function handler(req, res) {
     if (stateError) throw stateError;
     if (consumed !== true) return redirect(res, { oauth_status: 'error', provider, oauth_message: 'OAuth state expired or already used. Please connect again.' });
     getEncryptionKey();
-    const count = provider === 'meta' ? await metaAccounts(code) : await youtubeAccounts(code);
+    const count = provider === 'facebook' || provider === 'instagram' ? await metaAccounts(code, provider) : await youtubeAccounts(code);
     return redirect(res, { oauth_status: 'success', provider, connected: count });
   } catch (error) {
     console.error('OAuth callback failed for ' + provider + ':', String(error?.message || error).slice(0, 500));
