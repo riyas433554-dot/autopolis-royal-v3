@@ -17,7 +17,7 @@ export function validateCompanyMediaUpload(input = {}) {
     throw new Error('task_id and company_id must be positive integers');
   }
   if (!filename || filename.length > 120 || filename === '.' || filename === '..' ||
-      filename.includes('/') || filename.includes('\\\\') || filename.includes(String.fromCharCode(0)) ||
+      filename.includes('/') || filename.includes('\\') || filename.includes(String.fromCharCode(0)) ||
       filename.includes(String.fromCharCode(10)) || filename.includes(String.fromCharCode(13)) ||
       filename.startsWith('.')) {
     throw new Error('filename must be a safe basename');
