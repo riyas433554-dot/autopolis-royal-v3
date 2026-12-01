@@ -23,7 +23,7 @@ function mediaContentType(file: File): string {
     mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm',
     png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp',
   };
-  return byExtension[extension] || file.type.toLowerCase();
+  return byExtension[extension] || '';
 }
 
 type CityTask = {
