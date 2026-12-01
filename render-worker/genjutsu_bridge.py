@@ -288,8 +288,9 @@ def upload_output_to_autopolis(path: str, task_id: int, company_id: int, job_id:
     if not grant.ok:
         raise RuntimeError(f"Autopolis output upload grant failed with HTTP {grant.status_code}")
     signed = grant.json()
-    upload = requests.put(signed["signed_url"], data=open(path, "rb"),
-                          headers={"content-type": "video/mp4", "x-upsert": "false"}, timeout=(30, 900))
+    with open(path, "rb") as media:
+        upload = requests.put(signed["signed_url"], data=media,
+                              headers={"content-type": "video/mp4", "x-upsert": "false"}, timeout=(30, 900))
     if not upload.ok:
         raise RuntimeError(f"Private output upload failed with HTTP {upload.status_code}")
     complete = requests.post(endpoint, headers=headers, json={**body, "action": "complete", "path": signed["path"]}, timeout=60)
@@ -307,6 +308,10 @@ def execute_genjutsu(job_id: str, payload: dict) -> dict:
     with tempfile.TemporaryDirectory(prefix="autopolis-genjutsu-") as temp:
         sources = download_media_inputs(job_id, task_id, company_id, payload["input_paths"], inputs,
                                        config["supabase_url"], temp)
+        source_qc = ffprobe(sources[0])
+        max_source_seconds = float(os.getenv("GENJUTSU_MAX_SOURCE_SECONDS", "15"))
+        if source_qc["duration_seconds"] > max_source_seconds:
+            raise RuntimeError(f"Driving clip exceeds the {max_source_seconds:g}-second Genjutsu source limit")
         subfolder = f"autopolis/{company_id}/{task_id}/{job_id}"
         uploaded = []
         for index, source in enumerate(sources):
@@ -375,8 +380,13 @@ def execute_genjutsu(job_id: str, payload: dict) -> dict:
         subprocess.run(command, capture_output=True, text=True, timeout=1800, check=True)
         qc = ffprobe(final)
         min_edge = min(qc["width"], qc["height"])
-        if min_edge < int(os.getenv("GENJUTSU_MIN_SHORT_EDGE", "360")) or max(qc["width"], qc["height"]) < int(os.getenv("GENJUTSU_MIN_LONG_EDGE", "640")):
-            raise RuntimeError(f"QC failed: output resolution {qc['width']}x{qc['height']} is below professional preview floor")
+        if min_edge < int(os.getenv("GENJUTSU_MIN_SHORT_EDGE", "720")) or max(qc["width"], qc["height"]) < int(os.getenv("GENJUTSU_MIN_LONG_EDGE", "960")):
+            raise RuntimeError(f"QC failed: output resolution {qc['width']}x{qc['height']} is below the configured 720p-quality floor")
+        coverage = qc["duration_seconds"] / max(source_qc["duration_seconds"], 0.001)
+        preview_mode = "preview" in str(payload.get("request", "")).lower()
+        min_coverage = float(os.getenv("GENJUTSU_MIN_COVERAGE_RATIO", "0.9"))
+        if coverage < min_coverage and not preview_mode:
+            raise RuntimeError(f"QC failed: output covers only {coverage:.0%} of the source clip; request an explicitly labeled preview or use a workflow that renders the full source")
         final_size = os.path.getsize(final)
         digest = hashlib.sha256(Path(final).read_bytes()).hexdigest()
         artifact = upload_output_to_autopolis(final, task_id, company_id, job_id)
@@ -385,6 +395,10 @@ def execute_genjutsu(job_id: str, payload: dict) -> dict:
             "workflow_sha256": hashlib.sha256(Path(config["workflow_path"]).read_bytes()).hexdigest(),
             "comfy_prompt_id": prompt_id, "tool_version": "autopolis-genjutsu-bridge/0.1",
             "audio_policy": "original source audio restored when present",
+            "source_duration_seconds": source_qc["duration_seconds"],
+            "coverage_ratio": round(coverage, 3),
+            "production_ready": coverage >= min_coverage and min_edge >= 720 and max(qc["width"], qc["height"]) >= 960,
+            "preview_only": preview_mode,
         }
         return {"artifact": artifact, "receipt": receipt, "qc_report": qc}
 
