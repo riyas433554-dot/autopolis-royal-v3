@@ -100,38 +100,42 @@ test('private source bundle is bounded and rejects secret paths', () => {
 });
 
 
-test('Genjutsu recast dispatch requires an advertised feature and sends staged media paths', async () => {
+test('Genjutsu dispatch sends only task-scoped paths, not signed URL credentials', async () => {
   const task = { id: 17, company_id: 8 };
   const profile = { lifecycle_status: 'company', company_id: 8 };
-  const env = { MEDIA_TOOL_WORKER_URL: 'https://worker.example', MEDIA_TOOL_WORKER_TOKEN: 'token', NEXT_PUBLIC_SUPABASE_URL: 'https://supabase.example' };
+  const env = { MEDIA_TOOL_WORKER_URL: 'https://worker.example', MEDIA_TOOL_WORKER_TOKEN: 'token' };
   let body;
   const fetchImpl = async (url, options) => {
-    if (url.endsWith('/v1/capabilities')) {
-      return { ok: true, status: 200, json: async () => ({ features: ['genjutsu'] }) };
-    }
+    if (url.endsWith('/v1/capabilities')) return { ok: true, status: 200, json: async () => ({ features: ['genjutsu'] }) };
     body = JSON.parse(options.body);
     return { ok: true, status: 202, json: async () => ({ job_id: 'genjutsu-job-1', status: 'queued' }) };
   };
-  const result = await dispatchMediaToolJob({
-    task, profile, env, fetchImpl,
-    files: [],
-    mediaInputs: [
-      { path: 'company/8/tasks/17/123e4567-e89b-12d3-a456-426614174000/driving.mp4', signed_url: 'https://supabase.example/storage/v1/object/sign/autopolis-company-media/x?token=abc', expires_in_seconds: 300 },
-      { path: 'company/8/tasks/17/123e4567-e89b-12d3-a456-426614174001/character-reference.png', signed_url: 'https://supabase.example/storage/v1/object/sign/autopolis-company-media/y?token=abc', expires_in_seconds: 300 },
+  const args = {
+    action: 'genjutsu_recast',
+    request: '[PREVIEW-ONLY] Recast motion and restore source audio.',
+    project_path: 'project',
+    input_paths: [
+      'company/8/tasks/17/123e4567-e89b-12d3-a456-426614174000/driving.mp4',
+      'company/8/tasks/17/123e4567-e89b-12d3-a456-426614174001/character-reference.png',
     ],
-    args: {
-      action: 'genjutsu_recast',
-      request: 'Recast the performer, preserve source motion and original audio. Create a short preview only.',
-      project_path: 'project',
-      input_paths: ['company/8/tasks/17/123e4567-e89b-12d3-a456-426614174000/driving.mp4', 'company/8/tasks/17/123e4567-e89b-12d3-a456-426614174001/character-reference.png'],
-    },
-  });
+  };
+  const result = await dispatchMediaToolJob({ task, profile, env, fetchImpl, files: [], args });
   assert.equal(result.feature, 'genjutsu');
   assert.equal(result.status, 'queued');
-  assert.equal(body.action, 'genjutsu_recast');
-  assert.equal(body.media_inputs.length, 2);
-  assert.equal(body.media_inputs[0].path, body.input_paths[0]);
-  assert.equal(body.media_inputs[0].signed_url.startsWith('https://supabase.example/'), true);
+  assert.deepEqual(body.input_paths, args.input_paths);
+  assert.equal(Object.hasOwn(body, 'media_inputs'), false);
+});
+
+test('Genjutsu dispatch rejects media paths outside the assigned task/company', async () => {
+  const task = { id: 17, company_id: 8 };
+  const profile = { lifecycle_status: 'company', company_id: 8 };
+  const env = { MEDIA_TOOL_WORKER_URL: 'https://worker.example', MEDIA_TOOL_WORKER_TOKEN: 'token' };
+  const args = { action: 'genjutsu_recast', request: 'recast', input_paths: [
+    'company/9/tasks/17/123e4567-e89b-12d3-a456-426614174000/driving.mp4',
+    'company/8/tasks/17/123e4567-e89b-12d3-a456-426614174001/ref.png',
+  ] };
+  await assert.rejects(() => dispatchMediaToolJob({ task, profile, args, files: [], env }),
+    /outside this task\/company scope/);
 });
 
 test('Genjutsu media resolver verifies private task paths and returns short-lived signed URLs', async () => {
