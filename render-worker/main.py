@@ -291,6 +291,40 @@ def _phone_text_to_srt(text: str, start: float, duration: float, start_index: in
     return "\n".join(entries)
 
 
+
+def _script_to_srt(text: str, duration: float) -> str:
+    """Create estimated line-level captions from narration when ASR is unavailable."""
+    import re
+
+    if not text or not math.isfinite(float(duration)) or float(duration) <= 0:
+        return ""
+    lines = []
+    for raw in str(text).splitlines():
+        line = raw.strip()
+        line = re.sub(r"^\s*(?:[-*]\s+|\d+[.)]\s+)", "", line)
+        line = line.replace("**", "").replace("__", "").strip()
+        line = re.sub(r"^\[\d{1,2}:\d{2}(?:\s*[–—-]\s*\d{1,2}:\d{2})?\]\s*", "", line)
+        if line and not line.startswith("#"):
+            lines.append(line)
+    if not lines:
+        return ""
+
+    total_words = max(1, sum(len(line.split()) for line in lines))
+    total_duration = float(duration)
+    cursor = 0.0
+    entries = []
+    for index, line in enumerate(lines, start=1):
+        share = total_duration * len(line.split()) / total_words
+        end = total_duration if index == len(lines) else min(total_duration, cursor + share)
+        entries.append(
+            f"{index}\n{_seconds_to_srt(cursor)} --> {_seconds_to_srt(end)}\n{line}\n"
+        )
+        cursor = end
+    return "\n".join(entries)
+
+
+
+
 def _transcribe_voice_studio_phone(audio_path: str, target: str, headers: dict) -> str | None:
     """Use VoiceStudio Android Phone Speech API, which accepts base64 PCM WAV <=30s."""
     base = os.getenv("VOICE_STUDIO_URL", "").rstrip("/")
@@ -1128,10 +1162,20 @@ def render_and_callback(job_id: str):
         voice_duration = _probe_audio_duration(voice_audio)
         subtitle_path = None
         caption_error = None
+        caption_source = None
         try:
             subtitle_path = _transcribe_voice_studio_audio(voice_audio, os.path.join(temp, "captions.srt"))
+            if subtitle_path:
+                caption_source = "voice_transcription"
         except Exception as caption_exc:
             caption_error = str(caption_exc)[:300]
+        if not subtitle_path:
+            estimated_captions = _script_to_srt(script, voice_duration)
+            if estimated_captions:
+                subtitle_path = os.path.join(temp, "captions-script.srt")
+                with open(subtitle_path, "w", encoding="utf-8") as captions:
+                    captions.write(estimated_captions)
+                caption_source = "script_estimated_timing"
         if resolution != "source":
             _validate_visual_coverage(source_qc["duration_seconds"], voice_duration)
         _compress_video(source, voice_audio, final, source_qc["duration_seconds"], voice_duration, subtitle_path)
@@ -1145,6 +1189,8 @@ def render_and_callback(job_id: str):
         qc["size_bytes"] = os.path.getsize(final)
         qc["artifact_sha256"] = _sha256_file(final)
         qc["captions_burned"] = bool(subtitle_path)
+        if caption_source:
+            qc["caption_source"] = caption_source
         if caption_error:
             qc["caption_error"] = caption_error
         qc["voice_provider"] = voice_provider
