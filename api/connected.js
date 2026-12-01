@@ -45,14 +45,14 @@ function callbackUri(provider) {
 function createAuthUrl(provider, state) {
   const config = providerConfig(provider);
   const redirectUri = callbackUri(provider);
-  if (provider === 'meta') {
+  if (provider === 'facebook' || provider === 'instagram') {
     const url = new URL('https://www.facebook.com/' + (process.env.META_API_VERSION || 'v24.0') + '/dialog/oauth');
     url.search = new URLSearchParams({
       client_id: process.env.META_APP_ID,
       redirect_uri: redirectUri,
       response_type: 'code',
       state,
-      scope: 'pages_show_list,pages_read_engagement,instagram_basic,instagram_content_publish,business_management',
+      scope: provider === 'facebook' ? 'pages_show_list,pages_read_engagement' : 'pages_show_list,instagram_basic,instagram_content_publish,business_management',
     }).toString();
     return url.toString();
   }
