@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../lib/api';
-import supabase from '../lib/supabase';
 
 type CityAgent = {
   id: number;
@@ -180,9 +179,14 @@ export default function AgentTaskRunner() {
             filename: file.name, content_type: mediaContentType(file), size_bytes: file.size,
           }),
         });
-        const { error: uploadError } = await supabase.storage.from(grant.bucket)
-          .uploadToSignedUrl(grant.path, grant.token, file, { contentType: mediaContentType(file), upsert: false });
-        if (uploadError) throw uploadError;
+        const signedUpload = new URL(grant.signed_url, window.location.origin);
+        if (!signedUpload.searchParams.has('token')) signedUpload.searchParams.set('token', grant.token);
+        const uploadResponse = await fetch(signedUpload.toString(), {
+          method: 'PUT',
+          headers: { 'Content-Type': mediaContentType(file), 'x-upsert': 'false' },
+          body: file,
+        });
+        if (!uploadResponse.ok) throw new Error('Private media storage upload failed with HTTP ' + uploadResponse.status);
       }
       setMediaStatus(prev => ({ ...prev, [task.id]: 'Private upload complete. Agent can discover the media for this task.' }));
       setMediaFiles(prev => ({ ...prev, [task.id]: [] }));
