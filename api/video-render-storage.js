@@ -15,7 +15,7 @@ export function resolveStorageObjectPath(taskId, jobId, action) {
     throw new Error('Valid task_id and job_id are required');
   }
   if (['audio_upload_url', 'audio_download_url'].includes(String(action))) {
-    return \`previews/task-\${Number(taskId)}/audio-\${String(jobId)}.wav\`;
+    return 'previews/task-' + Number(taskId) + '/' + String(jobId) + '.wav';
   }
   if (['upload_url', 'download_url'].includes(String(action))) {
     return \`videos/task-\${Number(taskId)}/\${String(jobId)}.mp4\`;
