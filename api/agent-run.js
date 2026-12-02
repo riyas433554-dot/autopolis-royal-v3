@@ -299,7 +299,7 @@ export default async function handler(req, res) {
             try {
               const args = JSON.parse(toolCall.function?.arguments || '{}');
               toolResult = await executeAgentTool(toolCall.function?.name, args, { task, agent: agentRow, profile });
-              if (toolCall.function?.name === 'submit_preview' && toolResult?.ok === true) {
+              if (['submit_preview', 'publish_game_preview'].includes(toolCall.function?.name) && toolResult?.ok === true) {
                 previewEvidence = { kind: toolResult.preview_kind, url: toolResult.preview_url };
               }
             } catch (toolError) {
