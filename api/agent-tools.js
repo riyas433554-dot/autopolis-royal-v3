@@ -25,6 +25,23 @@ export async function executeAgentTool(name, args = {}, context) {
   if (name === 'publish_game_preview') {
     requireCompanyContext(task, profile);
     if (!requiresPreviewReview(task) || !allowedPreviewKinds(task).has('playable')) {
+      throw new Error('Playable preview is only for a game task');
+    }
+    const html = prepareGamePreviewHtml(args.html);
+    const path = 'previews/task-' + Number(task.id) + '/playable-' + Date.now() + '.html';
+    const { error: uploadError } = await supabase.storage.from('autopolis-media').upload(path, Buffer.from(html, 'utf8'), {
+      contentType: 'text/html; charset=utf-8', cacheControl: '3600', upsert: true,
+    });
+    if (uploadError) throw uploadError;
+    const { data: signed, error: signedError } = await supabase.storage.from('autopolis-media').createSignedUrl(path, 604800);
+    if (signedError) throw signedError;
+    const previewUrl = await verifyPreviewUrl(signed?.signedUrl, 'playable');
+    return { ok: true, preview_kind: 'playable', preview_url: previewUrl };
+  }
+
+  if (name === 'publish_game_preview') {
+    requireCompanyContext(task, profile);
+    if (!requiresPreviewReview(task) || !allowedPreviewKinds(task).has('playable')) {
       throw new Error('Playable browser previews are only for tasks classified as game deliverables');
     }
     const html = prepareGamePreviewHtml(args.html);
