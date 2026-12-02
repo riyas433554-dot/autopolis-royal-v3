@@ -5,6 +5,45 @@ from pydantic import ValidationError
 import main
 
 
+
+def test_audio_preview_request_rejects_blank_script():
+    with pytest.raises(ValidationError):
+        main.AudioPreviewRequest(task_id=1, script=" ")
+
+
+def test_audio_preview_endpoint_requires_renderer_token(monkeypatch):
+    monkeypatch.setenv("VIDEO_RENDERER_TOKEN", "worker-secret")
+    response = main.TestClient(main.app).post(
+        "/v1/audio/previews",
+        json={"task_id": 4, "script": "A short voice preview."},
+    )
+    assert response.status_code == 401
+
+
+def test_audio_preview_endpoint_generates_voice_studio_wav_and_returns_signed_url(monkeypatch, tmp_path):
+    monkeypatch.setenv("VIDEO_RENDERER_TOKEN", "worker-secret")
+    calls = []
+    def fake_generate(script, target, voice_override=None):
+        calls.append((script, voice_override))
+        Path(target).write_bytes(b"RIFFfake-wav")
+    def fake_upload(path, task_id, job_id):
+        assert Path(path).read_bytes() == b"RIFFfake-wav"
+        assert task_id == 4
+        assert job_id.startswith("audio-")
+        return "https://project.supabase.co/storage/v1/object/sign/previews/task-4/audio.wav?token=signed"
+    monkeypatch.setattr(main, "_generate_voice_studio_audio", fake_generate)
+    monkeypatch.setattr(main, "_upload_audio_preview_to_autopolis_storage", fake_upload)
+    response = main.TestClient(main.app).post(
+        "/v1/audio/previews",
+        headers={"authorization": "Bearer worker-secret"},
+        json={"task_id": 4, "script": "A short voice preview.", "voice": "Bella"},
+    )
+    assert response.status_code == 200
+    assert response.json()["preview_kind"] == "audio"
+    assert response.json()["audio_url"].startswith("https://project.supabase.co/")
+    assert calls == [("A short voice preview.", "Bella")]
+
+
 def test_authorization_requires_exact_bearer_token(monkeypatch):
     monkeypatch.setenv("VIDEO_RENDERER_TOKEN", "worker-secret")
     assert main.authorized("Bearer worker-secret")
