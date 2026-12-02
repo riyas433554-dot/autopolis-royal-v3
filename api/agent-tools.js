@@ -34,7 +34,7 @@ export async function executeAgentTool(name, args = {}, context) {
     const response = await fetch(base + '/v1/audio/previews', {
       method: 'POST',
       headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
-      body: JSON.stringify({ task_id: task.id, script, voice: ['Bella','default','lessac'].includes(args.voice) ? args.voice : 'Bella' }),
+      body: JSON.stringify({ task_id: task.id, script, ...( ['Bella','default','lessac'].includes(args.voice) ? { voice: args.voice } : {} ) }),
       signal: AbortSignal.timeout(600000),
     });
     if (!response.ok) throw new Error('VoiceStudio audio preview failed with HTTP ' + response.status + ': ' + (await response.text()).slice(0, 300));
