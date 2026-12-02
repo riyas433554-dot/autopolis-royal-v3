@@ -101,6 +101,21 @@ const PROFILE_DURATION_RANGES = {
   'talking-head-inserts': [20, 35],
 };
 
+const PROFILE_QC_REQUIREMENTS = {
+  'anime-cinematic-scenic': ['noDialogue', 'musicDrivenMotion', 'portalReflectionShot'],
+  'epic-creature-scale': ['scaleContrast', 'lowAngleWide'],
+  'cute-anime-cartoon-comedy': ['punchlineBeat', 'reactionShot'],
+  'cartoon-music-education': ['lyricsCaptionSync', 'pronunciationReviewed', 'loopableEnding'],
+  'anime-school-slice-of-life': ['characterContinuity', 'emotionalBeat', 'twistBeat'],
+  'live-action-cinematic': ['characterBible', 'locationBible', 'shotContinuity', 'tierLabelHonest'],
+  'casual-home-video-realism': ['handheldLook', 'naturalLight', 'realisticAiDisclosure'],
+  'desi-remix-comedy': ['originalCharacters', 'desiSetting', 'comicReversal'],
+  'game-feel-car-speed-edit': ['driftMotion', 'fovWarp'],
+  'vfx-trick': ['trackingVerified', 'occlusionVerified', 'cleanPlate'],
+  'typographic-explainer': ['citationVisible', 'largeContrastType', 'ctaPresent'],
+  'talking-head-inserts': ['consentVerified', 'insertsRelevant', 'speakerContinuity'],
+};
+
 function fail(reasons, code, detail) {
   reasons.push({ code, detail });
 }
@@ -198,6 +213,19 @@ export function evaluateContentGate(candidate, history = [], options = {}) {
   const reasons = [];
   const m = candidate?.analysis || {};
   const compliance = candidate?.compliance || {};
+  const profileQc = candidate?.profileQc && typeof candidate.profileQc === 'object' ? candidate.profileQc : {};
+  const profileRequirements = PROFILE_QC_REQUIREMENTS[candidate?.profile] || [];
+  if (typeof profileQc.reviewedBy !== 'string' || !profileQc.reviewedBy.trim() ||
+      typeof profileQc.reviewedAt !== 'string' || !Number.isFinite(Date.parse(profileQc.reviewedAt))) {
+    fail(reasons, 'profile_qc_review_missing', 'profile-specific visual QC needs reviewer identity and timestamp');
+  }
+  for (const check of profileRequirements) {
+    if (profileQc[check] !== true) fail(reasons, 'profile_qc_check_failed', { profile: candidate?.profile, check });
+  }
+  if (candidate?.profile === 'game-feel-car-speed-edit' &&
+      profileQc.godotRenderVerified !== true && profileQc.animaticLabeled !== true) {
+    fail(reasons, 'game_render_tier_unverified', 'Godot Movie Maker output must be verified or clearly labeled ANIMATIC');
+  }
   const metadata = candidate?.metadata || {};
   if (!candidate?.profile || !candidate?.template || !candidate?.seed) fail(reasons, 'missing_recipe_identity', 'profile/template/seed required');
   const recipe = candidate?.recipe && typeof candidate.recipe === 'object' ? candidate.recipe : {};
