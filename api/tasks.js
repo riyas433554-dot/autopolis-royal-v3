@@ -1,6 +1,7 @@
 import supabase from './db-client.js';
 import { normalizeReferenceUrl } from './video-renderer.js';
 import { canPassMediaTask, requiresPreviewReview } from './media-acceptance.js';
+import { invalidateDownstreamHandoffs } from './task-handoff-invalidation.js';
 
 function isOwner(req) {
   const token = process.env.AUTOPOLIS_LIFECYCLE_ADMIN_TOKEN || '';
@@ -139,6 +140,9 @@ export default async function handler(req, res) {
       }
       const { data, error } = await supabase.from('tasks').update(patch).eq('id', id).select().single();
       if (error) throw error;
+      if (status === 'queued') {
+        await invalidateDownstreamHandoffs(supabase, id, 'Producer task was re-queued; previous artifact handoffs are stale.');
+      }
       return res.status(200).json(data);
     }
     if (req.method === 'DELETE') {
