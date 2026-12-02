@@ -5,7 +5,7 @@ create table if not exists public.task_dependencies (
   task_id integer not null references public.tasks(id) on delete cascade,
   depends_on_task_id integer not null references public.tasks(id) on delete cascade,
   handoff_status text not null default 'pending'
-    check (handoff_status in ('pending','submitted','accepted','rejected')),
+    check (handoff_status in ('pending','submitted','accepted','rejected','stale')),
   artifact_uri text,
   artifact_sha256 text,
   artifact_version integer,
