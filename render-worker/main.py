@@ -18,7 +18,9 @@ import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
-from urllib.parse import quote
+from urllib.parse import quote, urlparse
+import ipaddress
+import socket
 
 import requests
 from gradio_client import Client
@@ -45,6 +47,27 @@ class RenderJobRequest(BaseModel):
     resolution: Literal["source", "720p", "1080p", "1440p"] = "source"
     callback_url: HttpUrl
     private_test: bool = False
+    reference_url: HttpUrl | None = None
+
+    @field_validator("reference_url")
+    @classmethod
+    def require_public_https_reference(cls, value):
+        if value is None:
+            return value
+        parsed = urlparse(str(value))
+        host = (parsed.hostname or "").lower()
+        if parsed.scheme != "https" or parsed.username or parsed.password or not host:
+            raise ValueError("reference_url must be a public, credential-free HTTPS URL")
+        if host == "localhost" or host.endswith(".localhost") or host.endswith(".local"):
+            raise ValueError("reference_url must be a public, credential-free HTTPS URL")
+        try:
+            address = ipaddress.ip_address(host)
+            if not address.is_global:
+                raise ValueError("reference_url must be a public, credential-free HTTPS URL")
+        except ValueError:
+            if host.replace(".", "").isdigit():
+                raise ValueError("reference_url must be a public, credential-free HTTPS URL")
+        return value
 
     @field_validator("title", "script")
     @classmethod
@@ -852,7 +875,7 @@ def _create_hf_client(space: str, token: str | None):
     return Client(space, **kwargs)
 
 
-def _render_with_hf_zerogpu(script: str, title: str, deliverable_type: str, temp: str) -> str:
+def _render_with_hf_zerogpu(script: str, title: str, deliverable_type: str, temp: str, reference_frames: list[str] | None = None) -> str:
     """Generate short visual clips through a public Hugging Face ZeroGPU Gradio Space."""
     space = os.getenv("HF_ZEROGPU_SPACE", "alexcheng0072/wan27-free-video-generator").strip()
     token = os.getenv("HF_TOKEN", "").strip() or None
@@ -875,7 +898,8 @@ def _render_with_hf_zerogpu(script: str, title: str, deliverable_type: str, temp
         )
         logger.info("ZeroGPU scene request started scene=%d/%d duration=%s ratio=%s",
                     index + 1, len(prompts), duration, ratio)
-        job = client.submit(None, visual_prompt, ratio, duration, api_name="/generate_video")
+        reference_image = reference_frames[index % len(reference_frames)] if reference_frames else None
+        job = client.submit(reference_image, visual_prompt, ratio, duration, api_name="/generate_video")
         result = job.result(timeout=int(os.getenv("HF_ZEROGPU_TIMEOUT_SECONDS", "900")))
         logger.info("ZeroGPU scene request completed scene=%d/%d", index + 1, len(prompts))
         remote_path = result[0] if isinstance(result, (tuple, list)) else result
@@ -1206,11 +1230,19 @@ def render_and_callback(job_id: str):
             raise RuntimeError("AI Video Studio render exceeded configured timeout")
 
     with tempfile.TemporaryDirectory(prefix="autopolis-video-") as temp:
+        reference_frames = None
+        if payload.get("reference_url"):
+            if render_source != "hf_zerogpu":
+                raise RuntimeError("Reference-video matching is currently supported only by the verified HF ZeroGPU image-to-video path")
+            reference_frames = _download_reference_frames(
+                str(payload["reference_url"]), temp,
+                max(1, min(8, len(_scene_prompts(script, limit=int(os.getenv("HF_ZEROGPU_SCENE_WORDS", "42")))))),
+            )
         source = os.path.join(temp, "studio-output.mp4")
         voice_audio = os.path.join(temp, "voicestudio-narration.wav")
         final = os.path.join(temp, "autopolis-final.mp4")
         if render_source == "hf_zerogpu":
-            source = _render_with_hf_zerogpu(script, payload["title"], payload["deliverable_type"], temp)
+            source = _render_with_hf_zerogpu(script, payload["title"], payload["deliverable_type"], temp, reference_frames)
         elif render_source == "agnes_video":
             source = _render_with_agnes_video(script, payload["title"], payload["deliverable_type"], temp)
         elif render_source == "ltx_zerogpu":
