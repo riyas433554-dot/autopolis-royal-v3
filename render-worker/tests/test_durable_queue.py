@@ -3,7 +3,6 @@ import time
 import pytest
 import requests
 
-import durable_queue
 from durable_queue import DurableQueueClient
 
 
