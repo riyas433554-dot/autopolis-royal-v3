@@ -5,7 +5,20 @@ function isRenderer(req) {
   return Boolean(token && req.headers?.authorization === 'Bearer ' + token);
 }
 
-function validJobId(value) {
+function validJobId(value) {export function resolveStorageObjectPath(taskId, jobId, action) {
+  if (!Number.isSafeInteger(Number(taskId)) || Number(taskId) <= 0 || !validJobId(jobId)) {
+    throw new Error('Valid task_id and job_id are required');
+  }
+  if (['audio_upload_url', 'audio_download_url'].includes(String(action))) {
+    return `previews/task-${Number(taskId)}/audio-${String(jobId)}.wav`;
+  }
+  if (['upload_url', 'download_url'].includes(String(action))) {
+    return `videos/task-${Number(taskId)}/${String(jobId)}.mp4`;
+  }
+  throw new Error('Unsupported storage action');
+}
+
+
   const jobId = String(value || '').trim();
   return /^[a-zA-Z0-9-]{1,160}$/.test(jobId) ? jobId : null;
 }
@@ -32,25 +45,28 @@ export default async function handler(req, res) {
   if (!Number.isSafeInteger(taskId) || taskId <= 0 || !jobId) {
     return res.status(400).json({ error: 'Valid task_id and job_id are required' });
   }
-  if (!['upload_url', 'download_url'].includes(action)) {
-    return res.status(400).json({ error: 'action must be upload_url or download_url' });
+  if (!['upload_url', 'download_url', 'audio_upload_url', 'audio_download_url'].includes(action)) {
+    return res.status(400).json({ error: 'action must be upload_url, download_url, audio_upload_url or audio_download_url' });
   }
 
   const bucket = String(process.env.SUPABASE_VIDEO_BUCKET || 'autopolis-media').trim();
-  const objectPath = `videos/task-${taskId}/${jobId}.mp4`;
+  const objectPath = resolveStorageObjectPath(taskId, jobId, action);
   try {
     await ensureBucket(bucket);
     const storage = supabase.storage.from(bucket);
-    if (action === 'upload_url') {
+    if (action === 'upload_url' || action === 'audio_upload_url') {
       const { data, error } = await storage.createSignedUploadUrl(objectPath, { upsert: true });
       if (error) throw error;
       if (!data?.signedUrl) throw new Error('Supabase did not return a signed upload URL');
       return res.status(200).json({ signed_url: data.signedUrl, path: objectPath, bucket });
     }
-    const { data, error } = await storage.createSignedUrl(objectPath, 7 * 24 * 60 * 60);
+    const ttl = action === 'audio_download_url' ? 30 * 24 * 60 * 60 : 7 * 24 * 60 * 60;
+    const { data, error } = await storage.createSignedUrl(objectPath, ttl);
     if (error) throw error;
     if (!data?.signedUrl) throw new Error('Supabase did not return a signed download URL');
-    return res.status(200).json({ video_url: data.signedUrl, path: objectPath, bucket });
+    return res.status(200).json(action === 'audio_download_url'
+      ? { audio_url: data.signedUrl, path: objectPath, bucket }
+      : { video_url: data.signedUrl, path: objectPath, bucket });
   } catch (error) {
     console.error('Video render storage URL failed:', String(error?.message || error).slice(0, 400));
     return res.status(500).json({ error: 'Could not create video storage URL' });
