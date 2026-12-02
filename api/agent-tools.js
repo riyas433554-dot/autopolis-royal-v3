@@ -33,7 +33,7 @@ export async function executeAgentTool(name, args = {}, context) {
       contentType: 'text/html; charset=utf-8', cacheControl: '3600', upsert: true,
     });
     if (uploadError) throw uploadError;
-    const { data: signed, error: signedError } = await supabase.storage.from('autopolis-media').createSignedUrl(path, 604800);
+    const { data: signed, error: signedError } = await supabase.storage.from('autopolis-media').createSignedUrl(path, 2592000);
     if (signedError) throw signedError;
     const previewUrl = await verifyPreviewUrl(signed?.signedUrl, 'playable');
     return { ok: true, preview_kind: 'playable', preview_url: previewUrl };
