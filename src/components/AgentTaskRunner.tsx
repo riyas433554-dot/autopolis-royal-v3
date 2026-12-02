@@ -90,9 +90,9 @@ export default function AgentTaskRunner() {
 
   const previewFor = (task: CityTask) => {
     const result = String(task.result || '');
-    const publicYoutube = /AUTOPOLIS_PUBLIC_YOUTUBE:(https:\/\/[^\\s<>]+)/i.exec(result);
+    const publicYoutube = /AUTOPOLIS_PUBLIC_YOUTUBE:(https:\/\/[^\s<>]+)/i.exec(result);
     if (publicYoutube) return { kind: 'video', url: publicYoutube[1] };
-    const evidence = /AUTOPOLIS_PREVIEW:(playable|interactive|audio|image|video)\|(https:\/\/[^\\s<>]+)/i.exec(result);
+    const evidence = /AUTOPOLIS_PREVIEW:(playable|interactive|audio|image|video)\|(https:\/\/[^\s<>]+)/i.exec(result);
     return evidence ? { kind: evidence[1].toLowerCase(), url: evidence[2] } : null;
   };
 
