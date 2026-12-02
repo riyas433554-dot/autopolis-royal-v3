@@ -1,6 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+test('audio preview storage uses a separate task-scoped WAV path', async () => {
+  process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-key';
+  const { resolveStorageObjectPath } = await import('../api/video-render-storage.js');
+  assert.equal(resolveStorageObjectPath(42, 'audio-abc123', 'audio_upload_url'), 'previews/task-42/audio-abc123.wav');
+  assert.equal(resolveStorageObjectPath(42, 'job-42', 'upload_url'), 'videos/task-42/job-42.mp4');
+  assert.throws(() => resolveStorageObjectPath(0, 'audio-abc123', 'audio_upload_url'), /Valid task_id/);
+  assert.throws(() => resolveStorageObjectPath(42, 'audio-abc123', 'delete'), /Unsupported storage action/);
+});
+
 test('renderer storage URL route rejects missing renderer token', async () => {
   process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://example.supabase.co';
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-key';

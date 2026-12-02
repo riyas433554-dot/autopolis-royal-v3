@@ -49,6 +49,19 @@ class RenderJobRequest(BaseModel):
         return value
 
 
+class AudioPreviewRequest(BaseModel):
+    task_id: int = Field(gt=0)
+    script: str = Field(min_length=1, max_length=4000)
+    voice: str | None = Field(default=None, max_length=80)
+
+    @field_validator("script")
+    @classmethod
+    def reject_blank_audio_script(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("script must not be blank")
+        return value.strip()
+
+
 def init_db():
     Path(DB_PATH).parent.mkdir(parents=True, exist_ok=True)
     with sqlite3.connect(DB_PATH) as db:
@@ -132,7 +145,7 @@ def _split_tts_text(text: str, limit: int = 3600) -> list[str]:
     return chunks
 
 
-def _generate_voice_studio_audio(script: str, target: str):
+def _generate_voice_studio_audio(script: str, target: str, voice_override: str | None = None):
     """Use the separate VoiceStudio local API for the final narration track."""
     base = os.getenv("VOICE_STUDIO_URL", "http://127.0.0.1:3900").rstrip("/")
     headers = {}
@@ -143,7 +156,7 @@ def _generate_voice_studio_audio(script: str, target: str):
     phone_mode = os.getenv("VOICE_STUDIO_TTS_MODE", os.getenv("VOICE_STUDIO_ASR_MODE", "standard")).strip().lower() == "phone"
     if not model and not phone_mode:
         raise RuntimeError("Set VOICE_STUDIO_MODEL for a server API, or use phone mode with a model selected in the VoiceStudio Android app")
-    voice = os.getenv("VOICE_STUDIO_VOICE", "default").strip()
+    voice = str(voice_override or os.getenv("VOICE_STUDIO_VOICE", "default")).strip()
     language = os.getenv("VOICE_STUDIO_LANGUAGE", "").strip()
     chunks = _split_tts_text(script, limit=int(os.getenv("VOICE_STUDIO_TTS_CHUNK_CHARS", "1800")))
     if not chunks:
@@ -468,6 +481,41 @@ def _upload_to_autopolis_storage(path: str, task_id: int, job_id: str) -> str:
     if not video_url or not str(video_url).startswith("https://"):
         raise RuntimeError("Autopolis returned an invalid signed download URL")
     return video_url
+
+
+def _upload_audio_preview_to_autopolis_storage(path: str, task_id: int, job_id: str) -> str:
+    base = os.getenv("AUTOPOLIS_PUBLIC_URL", "").rstrip("/")
+    token = os.getenv("VIDEO_RENDERER_TOKEN", "").strip()
+    if not base or not token:
+        raise RuntimeError("AUTOPOLIS_PUBLIC_URL and VIDEO_RENDERER_TOKEN are required for audio preview upload")
+    endpoint = base + "/api/video-render-storage"
+    headers = {"authorization": "Bearer " + token, "content-type": "application/json"}
+    common = {"task_id": task_id, "job_id": job_id}
+    upload_response = requests.post(
+        endpoint, headers=headers, json={**common, "action": "audio_upload_url"}, timeout=60,
+    )
+    if not upload_response.ok:
+        raise RuntimeError(f"Autopolis audio signed upload URL failed with HTTP {upload_response.status_code}: {upload_response.text[:300]}")
+    signed_url = upload_response.json().get("signed_url")
+    if not signed_url or not str(signed_url).startswith("https://"):
+        raise RuntimeError("Autopolis returned an invalid signed audio upload URL")
+    with open(path, "rb") as audio:
+        upload = requests.put(
+            signed_url, data=audio,
+            headers={"content-type": "audio/wav", "x-upsert": "true"},
+            timeout=(30, 300),
+        )
+    if not upload.ok:
+        raise RuntimeError(f"Supabase signed audio upload failed with HTTP {upload.status_code}: {upload.text[:300]}")
+    download_response = requests.post(
+        endpoint, headers=headers, json={**common, "action": "audio_download_url"}, timeout=60,
+    )
+    if not download_response.ok:
+        raise RuntimeError(f"Autopolis signed audio download URL failed with HTTP {download_response.status_code}: {download_response.text[:300]}")
+    audio_url = download_response.json().get("audio_url")
+    if not audio_url or not str(audio_url).startswith("https://"):
+        raise RuntimeError("Autopolis returned an invalid signed audio download URL")
+    return audio_url
 
 
 def _scene_prompts(script: str, limit: int = 42) -> list[str]:
@@ -924,6 +972,22 @@ app = FastAPI(title="Autopolis GPU Render Worker", version="0.1.0", lifespan=lif
 @app.get("/health")
 def health():
     return {"ok": True, "service": "autopolis-video-render-worker"}
+
+
+@app.post("/v1/audio/previews")
+def create_audio_preview(body: AudioPreviewRequest, authorization: str | None = Header(default=None)):
+    if not authorized(authorization):
+        raise HTTPException(status_code=401, detail="Renderer token required")
+    job_id = "audio-" + uuid.uuid4().hex
+    try:
+        with tempfile.TemporaryDirectory(prefix="autopolis-audio-preview-") as temp:
+            audio_path = os.path.join(temp, "preview.wav")
+            _generate_voice_studio_audio(body.script, audio_path, voice_override=body.voice)
+            audio_url = _upload_audio_preview_to_autopolis_storage(audio_path, body.task_id, job_id)
+        return {"task_id": body.task_id, "job_id": job_id, "preview_kind": "audio", "audio_url": audio_url}
+    except Exception as exc:
+        logger.exception("Audio preview generation failed task_id=%s", body.task_id)
+        raise HTTPException(status_code=502, detail="VoiceStudio audio preview failed: " + str(exc)[:400]) from exc
 
 
 @app.post("/v1/jobs", status_code=202)
