@@ -51,7 +51,6 @@ The downstream task must still be queued. The API rejects missing tasks, duplica
   "artifact_sha256": "64-character-hex-sha256",
   "spec_version": "spec-v1",
   "qc_evidence": {
-    "reviewer": "qc-reviewer",
     "checks": [{"name": "integrity", "passed": true}]
   }
 }
@@ -62,7 +61,7 @@ Call with the producer company's assigned QC user's Supabase access token. The p
 ### Accept or reject
 
 ```json
-{ "action": "accept", "dependency_id": 18, "accepted_by": "receiver-review" }
+{ "action": "accept", "dependency_id": 18 }
 ```
 
 ```json
