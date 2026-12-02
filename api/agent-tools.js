@@ -2,6 +2,7 @@ import supabase from './db-client.js';
 import { normalizeArtifactPath, artifactMimeType, validateArtifactContent } from './artifact-utils.js';
 import { verifyPreviewUrl } from './preview-url-verifier.js';
 import { allowedPreviewKinds, requiresPreviewReview } from './media-acceptance.js';
+import { prepareGamePreviewHtml } from './game-preview.js';
 
 const DELIVERABLE_TYPES = new Set(['app','website','automation','game','ad','video','reel','anime','movie','proposal','report','design','code','other','audio','blender','vfx','cgi','3d']);
 const PRIORITIES = new Set(['low','medium','high','critical']);
@@ -21,6 +22,25 @@ function requiredText(value, name, maxLength) {
 
 export async function executeAgentTool(name, args = {}, context) {
   const { task, profile } = context;
+  if (name === 'publish_game_preview') {
+    requireCompanyContext(task, profile);
+    if (!requiresPreviewReview(task) || !allowedPreviewKinds(task).has('playable')) {
+      throw new Error('Playable browser previews are only for tasks classified as game deliverables');
+    }
+    const html = prepareGamePreviewHtml(args.html);
+    const path = 'previews/task-' + Number(task.id) + '/playable-' + Date.now() + '.html';
+    const { error: uploadError } = await supabase.storage.from('autopolis-media').upload(
+      path,
+      Buffer.from(html, 'utf8'),
+      { contentType: 'text/html; charset=utf-8', cacheControl: '3600', upsert: true },
+    );
+    if (uploadError) throw uploadError;
+    const { data: signed, error: signedError } = await supabase.storage.from('autopolis-media').createSignedUrl(path, 7 * 24 * 60 * 60);
+    if (signedError) throw signedError;
+    const previewUrl = await verifyPreviewUrl(signed?.signedUrl, 'playable');
+    return { ok: true, preview_kind: 'playable', preview_url: previewUrl, note: 'Uploaded a sandboxed playable browser preview. Owner must open and inspect it before passing the task.' };
+  }
+
   if (name === 'submit_preview') {
     requireCompanyContext(task, profile);
     const kind = String(args.kind || '').trim().toLowerCase();
