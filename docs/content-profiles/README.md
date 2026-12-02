@@ -30,6 +30,9 @@ These profiles define **reference techniques**, not content to copy. Every draft
 ## Render routing
 See [renderer routing contract](renderer-routing.md) for the per-profile provider map and required recipe/compliance/visual-review marker blocks. Missing markers fail closed.
 
+## Profile-specific QC
+See [profile-specific visual QC](profile-qc.md). Every profile requires actual reviewer identity/timestamp and its own checklist; no self-certification.
+
 ## Historical diversity backfill
 See [history backfill requirements](history-backfill.md). Legacy published videos without measured fingerprints are a hard reject; do not invent hashes.
 
