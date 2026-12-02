@@ -17,6 +17,8 @@ const DEFAULTS = {
   scriptSimilarityReject: 0.78,
   captionSimilarityReject: 0.78,
   titleSimilarityReject: 0.78,
+  descriptionSimilarityReject: 0.78,
+  thumbnailPHashReject: 0.92,
 };
 
 function words(value = '') {
@@ -108,6 +110,9 @@ export function evaluateDiversityGate(candidate, history = [], options = {}) {
   const recent = (Array.isArray(history) ? history : []).slice(0, cfg.historyLimit);
   const reasons = [];
   const comparisons = [];
+  if (typeof candidate?.thumbnailPHash !== 'string' || !/^[a-f0-9]{16,}$/i.test(candidate.thumbnailPHash)) {
+    fail(reasons, 'missing_thumbnail_phash', 'thumbnail perceptual hash required');
+  }
   if (typeof candidate?.keyframePHash !== 'string' || !/^[a-f0-9]{16,}$/i.test(candidate.keyframePHash)) {
     fail(reasons, 'missing_keyframe_phash', 'hex perceptual hash required');
   }
@@ -164,6 +169,21 @@ export function evaluateDiversityGate(candidate, history = [], options = {}) {
     const captions = textSimilarity(candidate.captions, prior.captions);
     comparison.similarities.captions = captions;
     if (captions >= cfg.captionSimilarityReject) fail(reasons, 'caption_ngram_too_similar', { videoId: comparison.videoId, similarity: captions });
+    const description = textSimilarity(candidate.description, prior.description);
+    comparison.similarities.description = description;
+    if (description >= cfg.descriptionSimilarityReject) fail(reasons, 'description_too_similar', { videoId: comparison.videoId, similarity: description });
+    if (typeof prior.description !== 'string' || !prior.description.trim()) {
+      fail(reasons, 'history_fingerprint_missing', { videoId: comparison.videoId, field: 'description' });
+    }
+    const thumbnailDistance = hammingDistanceHex(candidate.thumbnailPHash, prior.thumbnailPHash);
+    if (thumbnailDistance === null) {
+      fail(reasons, 'history_fingerprint_missing', { videoId: comparison.videoId, field: 'thumbnailPHash' });
+    } else {
+      const thumbnailSimilarity = 1 - thumbnailDistance / (candidate.thumbnailPHash.length * 4);
+      comparison.similarities.thumbnail = thumbnailSimilarity;
+      if (thumbnailSimilarity >= cfg.thumbnailPHashReject) fail(reasons, 'near_duplicate_thumbnail', { videoId: comparison.videoId, similarity: thumbnailSimilarity });
+    }
+
     const title = textSimilarity(candidate.title, prior.title);
     comparison.similarities.title = title;
     if (title >= cfg.titleSimilarityReject) fail(reasons, 'title_too_similar', { videoId: comparison.videoId, similarity: title });
@@ -180,7 +200,7 @@ export function evaluateContentGate(candidate, history = [], options = {}) {
   const compliance = candidate?.compliance || {};
   const metadata = candidate?.metadata || {};
   if (!candidate?.profile || !candidate?.template || !candidate?.seed) fail(reasons, 'missing_recipe_identity', 'profile/template/seed required');
-  if (!String(candidate?.title || '').trim() || !String(candidate?.script || '').trim()) fail(reasons, 'missing_content_text', 'title and original script are required');
+  if (!String(candidate?.title || '').trim() || !String(candidate?.script || '').trim() || !String(candidate?.description || '').trim()) fail(reasons, 'missing_content_text', 'title, description and original script are required');
   if (!numeric(m.durationSeconds) || m.durationSeconds <= 0) fail(reasons, 'invalid_duration', m.durationSeconds);
   const durationRange = PROFILE_DURATION_RANGES[candidate?.profile];
   if (durationRange && numeric(m.durationSeconds) &&
