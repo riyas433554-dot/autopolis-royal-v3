@@ -122,7 +122,9 @@ def validate_recipe_card(profile, recipe):
         raise ValueError("Reel recipe requires 3 distinct shot types")
     if not isinstance(recipe["palette"], (list, tuple)) or len(recipe["palette"]) < 2:
         raise ValueError("Reel recipe requires at least 2 palette colors")
-    if not isinstance(recipe["do_not_copy"], (list, tuple)) or not recipe["do_not_copy"]:
+    boundaries = recipe["do_not_copy"]
+    if not ((isinstance(boundaries, str) and boundaries.strip()) or
+            (isinstance(boundaries, (list, tuple)) and boundaries)):
         raise ValueError("Reel recipe requires explicit do_not_copy boundaries")
     return recipe
 
