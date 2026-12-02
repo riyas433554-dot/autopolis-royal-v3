@@ -7,6 +7,7 @@ const valid = () => ({
   template: 'chibi-punchline-v2',
   seed: 'agent-83-seed-109',
   title: 'Tiny hero solves the giant snack problem',
+  description: 'Original short about a tiny hero sharing a biscuit with a giant.',
   script: 'A tiny hero guards the village snack stand. A giant arrives and asks for one tiny biscuit. The hero salutes and shares it.',
   captions: 'Tiny hero guards the snack stand. Giant asks for one biscuit. Hero shares it.',
   analysis: {
@@ -21,7 +22,7 @@ const valid = () => ({
     realisticAi: false, aiDisclosurePresent: false,
   },
   metadata: { titleUnique: true, descriptionUnique: true, thumbnailUnique: true },
-  keyframePHash: '0123456789abcdef',
+  keyframePHash: '0123456789abcdef',\n  thumbnailPHash: '0123456789abcdef',
   keyframePHashes: Array(8).fill('0123456789abcdef'),
   colorHistogram: [0.1, 0.2, 0.3, 0.4, 0.1, 0.2, 0.3, 0.4],
   shotLengthDistribution: [0.2, 0.2, 0.25, 0.15, 0.2],
