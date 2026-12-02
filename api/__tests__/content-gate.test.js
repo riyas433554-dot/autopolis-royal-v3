@@ -22,7 +22,7 @@ const valid = () => ({
   },
   metadata: { titleUnique: true, descriptionUnique: true, thumbnailUnique: true },
   keyframePHash: '0123456789abcdef',
-  colorHistogram: [0.1, 0.2, 0.3, 0.4],
+  colorHistogram: [0.1, 0.2, 0.3, 0.4, 0.1, 0.2, 0.3, 0.4],
   shotLengthDistribution: [0.2, 0.2, 0.25, 0.15, 0.2],
 });
 
