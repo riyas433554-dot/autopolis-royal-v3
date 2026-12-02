@@ -18,7 +18,7 @@ export function resolveStorageObjectPath(taskId, jobId, action) {
     return 'previews/task-' + Number(taskId) + '/' + String(jobId) + '.wav';
   }
   if (['upload_url', 'download_url'].includes(String(action))) {
-    return \`videos/task-\${Number(taskId)}/\${String(jobId)}.mp4\`;
+    return 'videos/task-' + Number(taskId) + '/' + String(jobId) + '.mp4';
   }
   throw new Error('Unsupported storage action');
 }
