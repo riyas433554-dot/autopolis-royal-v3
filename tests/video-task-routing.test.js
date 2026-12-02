@@ -29,10 +29,27 @@ test('explicit run inputs override persisted video settings', () => {
   assert.equal(resolved.ready, true);
 });
 
-test('video tasks remain ineligible for background execution until both inputs are saved', () => {
-  assert.equal(resolveVideoTaskInputs({ deliverable_type: 'video' }).ready, false);
-  assert.equal(resolveVideoTaskInputs({ deliverable_type: 'video', youtube_account_id: 'UC-one' }).ready, false);
-  assert.equal(resolveVideoTaskInputs({ deliverable_type: 'video', reference_url: 'https://cdn.example/ref.mp4' }).ready, false);
+test('original video tasks need a channel but do not require a reference clip', () => {
+  const resolved = resolveVideoTaskInputs({
+    title: 'Produce and publish YouTube Short #2',
+    description: 'Create an original short with a script and original scenes.',
+    deliverable_type: 'video',
+    youtube_account_id: 'UC-selected',
+  });
+  assert.equal(resolved.ready, true);
+  assert.equal(resolved.reference_url, '');
+});
+
+test('reference-matched video tasks require both a channel and reference clip', () => {
+  const task = {
+    title: 'Reference-matched public YouTube launch short',
+    description: 'Use the owner-supplied direct public HTTPS MP4 reference.',
+    deliverable_type: 'video',
+    youtube_account_id: 'UC-selected',
+  };
+  assert.equal(resolveVideoTaskInputs(task).ready, false);
+  assert.equal(resolveVideoTaskInputs({ ...task, reference_url: 'https://cdn.example/reference.mp4' }).ready, true);
+  assert.equal(resolveVideoTaskInputs({ ...task, youtube_account_id: '' , reference_url: 'https://cdn.example/reference.mp4' }).ready, false);
 });
 
 test('non-video tasks do not require video publishing settings', () => {
