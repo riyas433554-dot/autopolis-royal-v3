@@ -106,6 +106,37 @@ export function normalizeReferenceUrl(value) {
   return url.toString();
 }
 
+export function extractJsonMarker(result, marker) {
+  const text = typeof result === 'string' ? result : '';
+  const pattern = new RegExp('^\\s*' + marker + '\\s*[:=]\\s*', 'im');
+  const match = pattern.exec(text);
+  if (!match) return null;
+  const start = text.indexOf('{', match.index + match[0].length);
+  if (start < 0) throw new Error(marker + ' must be followed by a JSON object');
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = start; i < text.length; i++) {
+    const char = text[i];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (char === '\\\\') escaped = true;
+      else if (char === '"') inString = false;
+      continue;
+    }
+    if (char === '"') inString = true;
+    else if (char === '{') depth++;
+    else if (char === '}') {
+      depth--;
+      if (depth === 0) {
+        try { return JSON.parse(text.slice(start, i + 1)); }
+        catch (error) { throw new Error(marker + ' contains invalid JSON: ' + error.message); }
+      }
+    }
+  }
+  throw new Error(marker + ' JSON object is incomplete');
+}
+
 export function buildVideoRenderPayload({ task, result, callbackUrl, profile }) {
   const taskId = Number(task?.id);
   if (!Number.isInteger(taskId) || taskId <= 0) throw new Error('A valid task id is required');
@@ -115,14 +146,23 @@ export function buildVideoRenderPayload({ task, result, callbackUrl, profile }) 
   const script = extractVideoNarration(result);
   if (!title) throw new Error('Video title is required');
   if (!script) throw new Error('Video script is required');
+  const recipe = extractJsonMarker(result, 'AUTOPOLIS_CONTENT_RECIPE_JSON');
+  const compliance = extractJsonMarker(result, 'AUTOPOLIS_CONTENT_COMPLIANCE_JSON');
+  const metadata = extractJsonMarker(result, 'AUTOPOLIS_CONTENT_METADATA_JSON');
+  const visualReview = extractJsonMarker(result, 'AUTOPOLIS_CONTENT_VISUAL_REVIEW_JSON');
+  const selectedProfile = String(recipe?.profile || profile || 'cinematic').slice(0, 40);
   const payload = {
     task_id: taskId,
     title: title.slice(0, 100),
     description: extractYoutubeDescription(result, task?.description),
     deliverable_type: type,
     script,
-    profile: String(profile || 'cinematic').slice(0, 40),
+    profile: selectedProfile,
   };
+  if (recipe) payload.content_recipe = recipe;
+  if (compliance) payload.content_compliance = compliance;
+  if (metadata) payload.content_metadata = metadata;
+  if (visualReview) payload.content_visual_review = visualReview;
   const referenceUrl = normalizeReferenceUrl(task?.reference_url);
   if (referenceUrl) payload.reference_url = referenceUrl;
   if (callbackUrl) {
