@@ -40,3 +40,30 @@ jobs:
       - uses: actions/checkout@v4
       - name: Apply migration and exercise database invariants
         run: bash scripts/validate-task-handoff-migration.sh
+
+  supabase-full-chain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Supabase CLI v3
+        uses: supabase/setup-cli@v3
+        with:
+          version: ^3
+      - name: Discover local-only commands
+        run: |
+          supabase --help
+          supabase db --help
+          supabase db start --help
+          supabase db reset --help
+          supabase migration list --help
+      - name: Initialize isolated local project
+        run: supabase init
+      - name: Apply complete migration chain to local Supabase
+        run: |
+          supabase db start
+          supabase db reset --local --no-seed
+          supabase migration list --local
+      - name: Stop local stack
+        if: always()
+        run: supabase stop --no-backup
