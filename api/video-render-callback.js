@@ -1,6 +1,7 @@
 import supabase from './db-client.js';
 import youtubePublishHandler from './youtube-publish.js';
 import { extractYoutubeDescription, extractYoutubeTitle, validateVideoDuration } from './video-renderer.js';
+import { getPublishPolicy } from './publish-policy.js';
 
 function isRenderer(req) {
   const token = process.env.VIDEO_RENDERER_CALLBACK_TOKEN;
@@ -112,6 +113,20 @@ export default async function handler(req, res) {
       if (privateReadyError) throw privateReadyError;
       if (!claimed) return res.status(202).json({ ok: true, status: 'already_processing', private_test: true });
       return res.status(200).json({ ok: true, status: 'ready', private_test: true, video_url: videoUrl });
+    }
+
+    // Fail closed: QC-passed media becomes a draft unless public auto-publishing is explicitly enabled.
+    // Owner-approved private/unlisted upload is handled by a separate gated workflow, not this callback.
+    const publishPolicy = getPublishPolicy(process.env);
+    if (!publishPolicy.allowed) {
+      const freezeReason = 'PUBLISHING FREEZE: draft-only; owner review and separate release flow required (' + publishPolicy.reason + ')';
+      const { error: draftError } = await supabase.from('video_render_jobs').update({
+        status: 'ready', video_url: videoUrl, qc_passed: true,
+        qc_report: { ...(req.body?.qc_report || {}), publish_mode: publishPolicy.mode, auto_publish: publishPolicy.autoPublish },
+        rendered_at: new Date().toISOString(), updated_at: new Date().toISOString(), error: freezeReason,
+      }).eq('id', job.id);
+      if (draftError) throw draftError;
+      return res.status(200).json({ ok: true, status: 'ready', publish_blocked: publishPolicy.reason, video_url: videoUrl });
     }
 
     const selectedAccountId = String(job.youtube_account_id || '').trim();
