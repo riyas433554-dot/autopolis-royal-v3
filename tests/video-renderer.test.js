@@ -212,7 +212,7 @@ test('parses nested profile recipe markers and passes declarations to worker pay
     'AUTOPOLIS_CONTENT_COMPLIANCE_JSON: {"realPersonLikeness":false,"copyrightedIp":false,"musicRights":"original","realisticAi":false,"aiDisclosurePresent":false}',
     'AUTOPOLIS_CONTENT_METADATA_JSON: {"titleUnique":true,"descriptionUnique":true,"thumbnailUnique":true}',
     'AUTOPOLIS_CONTENT_VISUAL_REVIEW_JSON: {"hookVisualAt2s":true,"captionReadable":true,"captionSafeArea":true}',
-  ].join('\\n');
+  ].join(String.fromCharCode(10));
   const payload = buildVideoRenderPayload({
     task: { id: 51, title: 'Fallback title', deliverable_type: 'reel' },
     result,
