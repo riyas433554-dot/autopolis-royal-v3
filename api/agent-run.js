@@ -94,6 +94,8 @@ export default async function handler(req, res) {
       !['busy', 'working'].includes(String(profile.agent.status).toLowerCase()));
     for (const queuedTask of orderedTasks) {
       let candidates = activeProfiles.filter(profile => {
+        const videoTask = ['video', 'reel', 'anime', 'movie'].includes(String(queuedTask.deliverable_type || '').toLowerCase());
+        if (videoTask && (!selectedYoutubeAccountId || !selectedReferenceUrl)) return false;
         if (queuedTask.assigned_agent_id && Number(profile.agent_id) !== Number(queuedTask.assigned_agent_id)) return false;
         if (queuedTask.company_id) {
           return profile.lifecycle_status === 'company' &&
