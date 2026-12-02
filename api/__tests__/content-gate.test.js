@@ -16,6 +16,12 @@ const valid = () => ({
     tools: "Tier 1/2 code-animated 2D animatic; FFmpeg",
     do_not_copy: "no existing anime character, costume, logo or scene",
   },
+  profileQc: {
+    reviewedBy: "profile-reviewer-02",
+    reviewedAt: "2026-12-02T12:00:00Z",
+    punchlineBeat: true,
+    reactionShot: true,
+  },
   profile: 'cute-anime-cartoon-comedy',
   template: 'chibi-punchline-v2',
   seed: 'agent-83-seed-109',
@@ -136,4 +142,18 @@ test('negative test: repeated shot list is rejected as a generic template', () =
   candidate.recipe.shots = ["wide", "wide", "wide", "wide"];
   const result = evaluateContentGate(candidate, []);
   assert.ok(result.reasons.some(r => r.code === 'recipe_shots_not_distinct'));
+});
+
+test('profile-specific visual QC cannot be skipped', () => {
+  const candidate = valid();
+  delete candidate.profileQc.reactionShot;
+  const result = evaluateContentGate(candidate, []);
+  assert.ok(result.reasons.some(r => r.code === 'profile_qc_check_failed' && r.detail.check === 'reactionShot'));
+});
+
+test('profile-specific visual QC requires reviewer and timestamp', () => {
+  const candidate = valid();
+  candidate.profileQc.reviewedBy = '';
+  const result = evaluateContentGate(candidate, []);
+  assert.ok(result.reasons.some(r => r.code === 'profile_qc_review_missing'));
 });
