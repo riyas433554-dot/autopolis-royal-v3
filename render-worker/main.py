@@ -875,6 +875,62 @@ def _create_hf_client(space: str, token: str | None):
     return Client(space, **kwargs)
 
 
+def _download_reference_frames(reference_url: str, temp: str, frame_count: int) -> list[str]:
+    """Download a direct public HTTPS video and sample frames as image-to-video references."""
+    parsed = urlparse(reference_url)
+    if parsed.scheme != "https" or parsed.username or parsed.password or not parsed.hostname:
+        raise RuntimeError("Reference media must be a public, credential-free HTTPS URL")
+    try:
+        addresses = {item[4][0] for item in socket.getaddrinfo(parsed.hostname, 443, type=socket.SOCK_STREAM)}
+    except socket.gaierror as exc:
+        raise RuntimeError("Could not resolve the reference media host") from exc
+    if not addresses or any(not ipaddress.ip_address(address).is_global for address in addresses):
+        raise RuntimeError("Reference media host resolves to a non-public IP address")
+
+    source = os.path.join(temp, "reference-source.mp4")
+    total = 0
+    response = requests.get(reference_url, stream=True, timeout=(20, 600), allow_redirects=False)
+    try:
+        if 300 <= response.status_code < 400:
+            raise RuntimeError("Reference media redirects are blocked; provide a direct HTTPS video URL")
+        if not response.ok:
+            raise RuntimeError(f"Reference media download failed with HTTP {response.status_code}")
+        content_type = str(response.headers.get("content-type", "")).split(";", 1)[0].lower()
+        if not content_type.startswith("video/") and content_type != "application/octet-stream":
+            raise RuntimeError("Reference URL must return a direct video/* or application/octet-stream file")
+        with open(source, "wb") as output:
+            for chunk in response.iter_content(chunk_size=1024 * 1024):
+                if not chunk:
+                    continue
+                total += len(chunk)
+                if total > 250 * 1024 * 1024:
+                    raise RuntimeError("Reference video exceeds the 250 MB analysis limit")
+                output.write(chunk)
+    finally:
+        response.close()
+    if total <= 0:
+        raise RuntimeError("Reference video is empty")
+
+    metadata = _probe(source, require_audio=False)
+    duration = float(metadata.get("duration_seconds") or 0)
+    if duration <= 0:
+        raise RuntimeError("Reference video duration must be positive")
+    count = max(1, min(8, int(frame_count)))
+    frames = []
+    for index in range(count):
+        timestamp = min(max(0.0, duration * (index + 0.5) / count), max(0.0, duration - 0.05))
+        target = os.path.join(temp, f"reference-frame-{index:02d}.png")
+        subprocess.run([
+            "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+            "-ss", f"{timestamp:.3f}", "-i", source, "-frames:v", "1",
+            "-vf", "scale=768:-2", target,
+        ], capture_output=True, text=True, timeout=120, check=True)
+        if not os.path.isfile(target) or not os.path.getsize(target):
+            raise RuntimeError(f"Could not extract reference frame {index + 1}")
+        frames.append(target)
+    return frames
+
+
 def _render_with_hf_zerogpu(script: str, title: str, deliverable_type: str, temp: str, reference_frames: list[str] | None = None) -> str:
     """Generate short visual clips through a public Hugging Face ZeroGPU Gradio Space."""
     space = os.getenv("HF_ZEROGPU_SPACE", "alexcheng0072/wan27-free-video-generator").strip()
