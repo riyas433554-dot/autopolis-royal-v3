@@ -94,3 +94,18 @@ test('QC checks require named passing results', () => {
   assert.equal(validateQcChecks([{ name: 'integrity' }]).ok, false);
   assert.equal(validateQcChecks([{}]).ok, false);
 });
+
+
+test('claim, agent state, and run ledger are committed atomically', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const migration = await readFile(new URL('../supabase/migrations/20261202000400_task_dependency_handoffs.sql', import.meta.url), 'utf8');
+  const agentRunApi = await readFile(new URL('../api/agent-run.js', import.meta.url), 'utf8');
+
+  assert.match(migration, /drop function if exists public\.claim_agent_task\(integer, integer, text, text, timestamptz\)/i);
+  assert.match(migration, /create unique index if not exists agent_runs_run_key_unique/i);
+  assert.match(migration, /insert into public\.agent_runs\s*\([\s\S]*?run_key[\s\S]*?\)\s*values/i);
+  assert.match(migration, /recover_stale_agent_tasks[\s\S]*?set status = 'failed'/i);
+  assert.match(agentRunApi, /p_run_key: leaseToken/);
+  assert.match(agentRunApi, /runId = claim\.run_id/);
+  assert.doesNotMatch(agentRunApi, /from\(['"]agent_runs['"]\)\.insert/);
+});
