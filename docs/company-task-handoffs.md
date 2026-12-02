@@ -8,7 +8,22 @@ A dependency row uses `task_id` as the downstream/consumer task and `depends_on_
 
 ## API
 
-All requests use `POST /api/company-handoff` with the owner lifecycle bearer token.
+All actions use `POST /api/company-handoff`. `link` and `assign_reviewer` use the owner lifecycle bearer token. `submit`, `accept`, and `reject` require a valid Supabase Auth user access token.
+
+### Assign a QC or receiver reviewer
+
+Owner-only action. Assign an existing Supabase Auth user to a company-specific reviewer role.
+
+```json
+{
+  "action": "assign_reviewer",
+  "company_id": 12,
+  "user_id": "Supabase Auth UUID",
+  "role": "receiver"
+}
+```
+
+Use `role: "qc"` to assign a QC reviewer. Reviewer assignments are stored in the draft migration's `company_handoff_reviewers` table.
 
 ### Link a prerequisite
 
@@ -40,7 +55,7 @@ The downstream task must still be queued. The API rejects missing tasks, duplica
 }
 ```
 
-The producer task must be complete. Artifact URI, SHA-256, positive version, spec version and QC evidence are required.
+Call with the producer company's assigned QC user's Supabase access token. The producer task must be complete. Artifact URI, SHA-256, positive version, spec version and QC checks are required; the reviewer identity is taken from the verified token, not a request-body label.
 
 ### Accept or reject
 
@@ -52,7 +67,7 @@ The producer task must be complete. Artifact URI, SHA-256, positive version, spe
 { "action": "reject", "dependency_id": 18, "reason": "Missing required source files" }
 ```
 
-Only submitted handoffs can be accepted/rejected. Rejection requires a reason.
+Call with an access token for an active receiver reviewer assigned to the downstream company. Only submitted handoffs can be accepted/rejected. Rejection requires a reason; the verified receiver identity is recorded.
 
 ## Invalidation
 
@@ -62,6 +77,6 @@ Resubmitting a producer artifact or re-queueing its task marks accepted/submitte
 
 `pending → submitted → accepted` or `rejected`; upstream changes can transition submitted/accepted records to `stale`.
 
-## Security limitation in this draft
+## Security / rollout
 
-The owner lifecycle token authorizes link/submit/accept/reject. `accepted_by` and QC reviewer are audit labels only; they are not separately authenticated receiver/QC identities. A true company-specific role/identity model is required before production use. Do not merge/deploy this draft until that is reviewed.
+Receiver and QC decisions are checked against Supabase Auth user IDs and company-scoped reviewer assignments. Reviewer assignment itself is owner-token protected. The migration is draft-only; deploy the schema before enabling the API. Review reviewer assignment controls and add a company admin UI before production rollout. Do not merge/deploy without approval.
