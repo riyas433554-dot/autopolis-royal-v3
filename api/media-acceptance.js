@@ -38,7 +38,7 @@ export function allowedPreviewKinds(task = {}) {
   const type = String(task.deliverable_type || '').trim().toLowerCase();
   const text = taskMediaText(task);
   if (type === 'audio' || /\b(audio|voiceover|voice-over|sound effects|sfx)\b/i.test(text)) return new Set(['audio']);
-  if (type === 'game' || /\b(gameplay preview|game build|playable game)\b/i.test(text)) return new Set(['playable', 'interactive']);
+  if (type === 'game' || /\b(game preview|gameplay|game build|playable game)\b/i.test(text)) return new Set(['playable', 'interactive']);
   if (type === 'blender' || type === 'vfx' || type === 'cgi' || type === '3d' ||
       /\b(blender|vfx|cgi|3d scene|3d render|visual effects)\b/i.test(text)) return new Set(['image', 'video', 'interactive']);
   return new Set(['image', 'video', 'interactive']);
