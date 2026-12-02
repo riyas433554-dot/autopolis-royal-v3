@@ -4,11 +4,11 @@ export const DELIVERABLE_TYPES = Object.freeze([
 ]);
 
 const TYPE_PATTERNS = [
-  ['audio', /\\b(audio|voiceover|voice-over|sound effects|sfx|music bed)\\b/i],
-  ['blender', /\\b(blender|3d scene|3d render)\\b/i],
-  ['vfx', /\\b(vfx|visual effects|compositing)\\b/i],
-  ['cgi', /\\b(cgi|computer-generated imagery)\\b/i],
-  ['3d', /\\b(3d model|3d asset|3d animation)\\b/i],
+  ['audio', /\b(audio|voiceover|voice-over|sound effects|sfx|music bed)\b/i],
+  ['blender', /\b(blender|3d scene|3d render)\b/i],
+  ['vfx', /\b(vfx|visual effects|compositing)\b/i],
+  ['cgi', /\b(cgi|computer-generated imagery)\b/i],
+  ['3d', /\b(3d model|3d asset|3d animation)\b/i],
   ['anime', /\b(anime|manga|animation series)\b/i],
   ['movie', /\b(movie|film|feature film|screenplay)\b/i],
   ['reel', /\b(reel|short-form|short video|shorts)\b/i],
