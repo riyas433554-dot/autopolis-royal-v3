@@ -32,3 +32,9 @@ test('invalid mode fails closed', () => {
   assert.equal(policy.mode, 'draft');
   assert.equal(policy.reason, 'invalid_publish_mode_fail_closed');
 });
+
+test('even public mode with auto-publish enabled cannot bypass owner release flow', () => {
+  const policy = getPublishPolicy({ PUBLISH_MODE: 'public', AUTO_PUBLISH: 'true' });
+  assert.equal(policy.allowed, false);
+  assert.equal(policy.reason, 'owner_approval_required_separate_release_flow');
+});
