@@ -56,7 +56,7 @@ class RenderJobRequest(BaseModel):
     @field_validator("resolution")
     @classmethod
     def require_enabled_high_resolution_provider(cls, value: str) -> str:
-        provider = _render_provider_for_payload(payload)
+        provider = os.getenv("VIDEO_RENDER_PROVIDER", "hf_zerogpu").strip().lower()
         ltx_enabled = os.getenv("LTX_ZEROGPU_ENABLED", "false").strip().lower() in {"1", "true", "yes"}
         agnes_enabled = os.getenv("AGNES_VIDEO_ENABLED", "false").strip().lower() in {"1", "true", "yes"}
         resolve_render_provider(
@@ -1171,7 +1171,7 @@ def render_and_callback(job_id: str):
         raise RuntimeError("Render job disappeared from local queue")
     payload = json.loads(job["payload"])
     script = payload["script"]
-    provider = os.getenv("VIDEO_RENDER_PROVIDER", "hf_zerogpu").strip().lower()
+    provider = _render_provider_for_payload(payload)
     resolution = payload.get("resolution", "source")
     render_source = _select_render_source(provider, resolution)
     if render_source == "ai_video_studio":
