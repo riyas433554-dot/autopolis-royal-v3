@@ -91,6 +91,21 @@ export function validateVideoDuration(taskDescription, qcReport) {
   return null;
 }
 
+export function normalizeReferenceUrl(value) {
+  if (value == null || String(value).trim() === '') return null;
+  let url;
+  try { url = new URL(String(value).trim()); } catch { throw new Error('reference_url must be a valid HTTPS URL'); }
+  const host = url.hostname.toLowerCase();
+  const privateHost = host === 'localhost' || host.endsWith('.localhost') ||
+    host === '127.0.0.1' || host === '::1' || /^10\./.test(host) ||
+    /^192\.168\./.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
+    host === '0.0.0.0' || host.endsWith('.local');
+  if (url.protocol !== 'https:' || url.username || url.password || privateHost) {
+    throw new Error('reference_url must be a public, credential-free HTTPS URL');
+  }
+  return url.toString();
+}
+
 export function buildVideoRenderPayload({ task, result, callbackUrl, profile }) {
   const taskId = Number(task?.id);
   if (!Number.isInteger(taskId) || taskId <= 0) throw new Error('A valid task id is required');
@@ -108,6 +123,8 @@ export function buildVideoRenderPayload({ task, result, callbackUrl, profile }) 
     script,
     profile: String(profile || 'cinematic').slice(0, 40),
   };
+  const referenceUrl = normalizeReferenceUrl(task?.reference_url);
+  if (referenceUrl) payload.reference_url = referenceUrl;
   if (callbackUrl) {
     const callback = new URL(callbackUrl);
     if (callback.protocol !== 'https:') throw new Error('Renderer callback URL must use HTTPS');
@@ -145,7 +162,7 @@ export async function dispatchVideoRender({
     headers: {
       authorization: 'Bearer ' + token,
       'content-type': 'application/json',
-      'idempotency-key': 'autopolis-task-' + payload.task_id + '-' + createHash('sha256').update(payload.script).digest('hex').slice(0, 16),
+      'idempotency-key': 'autopolis-task-' + payload.task_id + '-' + createHash('sha256').update(payload.script + '\\n' + (payload.reference_url || '')).digest('hex').slice(0, 16),
     },
     body: JSON.stringify(payload),
     signal: AbortSignal.timeout(30000),

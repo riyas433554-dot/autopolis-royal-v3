@@ -88,9 +88,28 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true, status: 'ready', private_test: true, video_url: videoUrl });
     }
 
+    const selectedAccountId = String(job.youtube_account_id || '').trim();
+    if (!selectedAccountId) {
+      const message = 'QC passed; no YouTube account was explicitly selected for this render';
+      await supabase.from('video_render_jobs').update({
+        status: 'ready', video_url: videoUrl, qc_passed: true,
+        qc_report: req.body?.qc_report && typeof req.body.qc_report === 'object' ? req.body.qc_report : {},
+        rendered_at: new Date().toISOString(), updated_at: new Date().toISOString(), error: message,
+      }).eq('id', job.id);
+      return res.status(200).json({ ok: true, status: 'ready', publish_blocked: 'account_not_selected', video_url: videoUrl });
+    }
     const { data: account, error: accountError } = await supabase.from('connected_accounts')
-      .select('account_id,account_name').eq('provider', 'youtube').eq('status', 'connected').limit(1).maybeSingle();
+      .select('account_id,account_name').eq('provider', 'youtube').eq('account_id', selectedAccountId).eq('status', 'connected').maybeSingle();
     if (accountError) throw accountError;
+    if (!account) {
+      const message = 'QC passed; selected YouTube account is no longer connected';
+      await supabase.from('video_render_jobs').update({
+        status: 'ready', video_url: videoUrl, qc_passed: true,
+        qc_report: req.body?.qc_report && typeof req.body.qc_report === 'object' ? req.body.qc_report : {},
+        rendered_at: new Date().toISOString(), updated_at: new Date().toISOString(), error: message,
+      }).eq('id', job.id);
+      return res.status(200).json({ ok: true, status: 'ready', publish_blocked: 'account_disconnected', video_url: videoUrl });
+    }
 
     const { error: readyError } = await supabase.from('video_render_jobs').update({
       status: account ? 'publishing' : 'ready',
