@@ -69,6 +69,7 @@ export default async function handler(req, res) {
         updated_at: new Date().toISOString(),
       }).eq('id', job.id);
       if (failedError) throw failedError;
+      await supabase.from('tasks').update({ error: failure }).eq('id', job.task_id).eq('status', 'awaiting_preview');
       return res.status(200).json({ ok: true, status: 'failed', error: failure });
     }
 
@@ -174,6 +175,7 @@ export default async function handler(req, res) {
       await supabase.from('video_render_jobs').update({
         status: 'ready', error: message, updated_at: new Date().toISOString(),
       }).eq('id', job.id);
+      await supabase.from('tasks').update({ error: message }).eq('id', job.task_id).eq('status', 'awaiting_preview');
       return res.status(200).json({ ok: true, status: 'ready', upload_error: message, video_url: videoUrl });
     }
 
