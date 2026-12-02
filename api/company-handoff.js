@@ -42,6 +42,10 @@ export default async function handler(req, res) {
       if (!taskIds.has(taskId) || !taskIds.has(prerequisiteId)) {
         return res.status(404).json({ error: 'Task or prerequisite task not found' });
       }
+      const downstreamTask = (tasks || []).find(task => Number(task.id) === taskId);
+      if (downstreamTask.status !== 'queued') return res.status(409).json({ error: 'Dependencies can only be added while downstream task is queued' });
+      const criteria = jsonArray(body.acceptance_criteria);
+      if (!criteria.length) return res.status(400).json({ error: 'At least one acceptance criterion required' });
       const graphTasks = (tasks || []).map(task => ({ id: String(task.id), status: task.status }));
       const graphEdges = [...(edges || []).map(edge => ({
         task_id: String(edge.task_id),
@@ -50,7 +54,6 @@ export default async function handler(req, res) {
       })), { task_id: String(taskId), depends_on_task_id: String(prerequisiteId), accepted: false }];
       const graph = validateTaskGraph(graphTasks, graphEdges);
       if (!graph.ok) return res.status(409).json({ error: 'Dependency graph invalid', details: graph.errors });
-      const criteria = jsonArray(body.acceptance_criteria);
       const { data, error } = await supabase.from('task_dependencies').insert({
         task_id: taskId,
         depends_on_task_id: prerequisiteId,
