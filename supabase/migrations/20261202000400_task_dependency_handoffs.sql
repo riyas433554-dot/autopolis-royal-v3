@@ -301,7 +301,7 @@ begin
     'agent', to_jsonb(v_agent)
   );
 end;
-$;
+$$;
 
 revoke all on function public.claim_agent_task(integer, integer, text, text, timestamptz, bigint, text, text, text, uuid)
   from public, anon, authenticated;
