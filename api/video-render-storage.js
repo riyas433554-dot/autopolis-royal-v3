@@ -11,14 +11,15 @@ function validJobId(value) {
 }
 
 export function resolveStorageObjectPath(taskId, jobId, action) {
-  if (!Number.isSafeInteger(Number(taskId)) || Number(taskId) <= 0 || !validJobId(jobId)) {
+  const safeJobId = validJobId(jobId);
+  if (!Number.isSafeInteger(Number(taskId)) || Number(taskId) <= 0 || !safeJobId) {
     throw new Error('Valid task_id and job_id are required');
   }
   if (['audio_upload_url', 'audio_download_url'].includes(String(action))) {
-    return 'previews/task-' + Number(taskId) + '/' + String(jobId) + '.wav';
+    return 'previews/task-' + Number(taskId) + '/' + safeJobId + '.wav';
   }
   if (['upload_url', 'download_url'].includes(String(action))) {
-    return 'videos/task-' + Number(taskId) + '/' + String(jobId) + '.mp4';
+    return 'videos/task-' + Number(taskId) + '/' + safeJobId + '.mp4';
   }
   throw new Error('Unsupported storage action');
 }
