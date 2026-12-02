@@ -1,3 +1,5 @@
+import time
+
 import pytest
 import requests
 
@@ -109,7 +111,7 @@ def test_feature_flag_disabled_keeps_legacy_worker_mode(monkeypatch):
 
 
 def test_claim_retries_transient_tls_failure(monkeypatch):
-    monkeypatch.setattr(durable_queue.time, "sleep", lambda _delay: None)
+    monkeypatch.setattr(time, "sleep", lambda _delay: None)
     message = {"msg_id": 31, "read_ct": 1, "message": {"job_id": "render-31"}}
     http = FakeHttp([
         requests.exceptions.SSLError("unexpected EOF while reading"),
