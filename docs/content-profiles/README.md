@@ -27,5 +27,8 @@ These profiles define **reference techniques**, not content to copy. Every draft
 - Academy is a roster, not active capacity. Graduate agents profile-by-profile only after 10 distinct approved drafts, with 5–10 agents in the initial profile cohort.
 - A Tier 1/2 storyboard is labeled **ANIMATIC**, never “movie”, “anime footage”, or “live-action”.
 
+## Render routing
+See [renderer routing contract](renderer-routing.md) for the per-profile provider map and required recipe/compliance/visual-review marker blocks. Missing markers fail closed.
+
 ## Required evidence per draft
 A draft package includes recipe JSON, tier/tool disclosure, MP4 or explicit animatic artifact, 8-frame contact sheet, technical QC, content QC, diversity comparisons against up to 20 recent videos, negative-test log, and a draft-only preview link. Missing evidence is a rejection, not a warning.
