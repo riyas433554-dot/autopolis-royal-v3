@@ -146,6 +146,9 @@ export function evaluateDiversityGate(candidate, history = [], options = {}) {
 
   for (const prior of recent) {
     const comparison = { videoId: prior.videoId ?? prior.id ?? null, similarities: {} };
+    if (candidate.seed && prior.seed === candidate.seed) {
+      fail(reasons, 'recipe_seed_reused', { videoId: comparison.videoId, seed: candidate.seed });
+    }
     const profileSame = candidate.profile && prior.profile === candidate.profile;
     const templateSame = candidate.template && prior.template === candidate.template;
     const priorTime = Date.parse(prior.createdAt || prior.created_at || '');
@@ -219,6 +222,9 @@ export function evaluateContentGate(candidate, history = [], options = {}) {
       typeof profileQc.reviewedAt !== 'string' || !Number.isFinite(Date.parse(profileQc.reviewedAt))) {
     fail(reasons, 'profile_qc_review_missing', 'profile-specific visual QC needs reviewer identity and timestamp');
   }
+  if (candidate?.agentId && profileQc.reviewedBy === candidate.agentId) {
+    fail(reasons, 'profile_qc_self_review', 'creator agent cannot certify its own profile-specific QC');
+  }
   for (const check of profileRequirements) {
     if (profileQc[check] !== true) fail(reasons, 'profile_qc_check_failed', { profile: candidate?.profile, check });
   }
@@ -228,6 +234,11 @@ export function evaluateContentGate(candidate, history = [], options = {}) {
   }
   const metadata = candidate?.metadata || {};
   if (!candidate?.profile || !candidate?.template || !candidate?.seed) fail(reasons, 'missing_recipe_identity', 'profile/template/seed required');
+  if (typeof candidate?.agentId !== 'string' || !candidate.agentId.trim() ||
+      typeof candidate?.modelRoute !== 'string' || !candidate.modelRoute.trim()) {
+    fail(reasons, 'missing_agent_or_model_route', 'assigned agent and explicit model route required');
+  }
+
   const recipe = candidate?.recipe && typeof candidate.recipe === 'object' ? candidate.recipe : {};
   const recipeText = value => typeof value === 'string' ? value.trim().length > 0 : Array.isArray(value) ? value.length > 0 : value && typeof value === 'object' ? Object.keys(value).length > 0 : false;
   if (!recipeText(recipe.hook)) fail(reasons, 'recipe_missing_hook', 'hook must define the 0-2 second opening');
