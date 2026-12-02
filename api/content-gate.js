@@ -1,7 +1,7 @@
 const DEFAULTS = {
   minScenes: 4,
   maxTextOnlyFramePct: 30,
-  minMotionScore: 0.015,
+  minMotionScore: 0.004,
   maxFrozenSeconds: 1.8,
   maxBlackFramePct: 3,
   minAudioRmsDb: -55,
