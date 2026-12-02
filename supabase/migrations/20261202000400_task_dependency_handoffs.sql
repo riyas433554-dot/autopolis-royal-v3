@@ -5,7 +5,7 @@ create table if not exists public.task_dependencies (
   task_id integer not null references public.tasks(id) on delete cascade,
   depends_on_task_id integer not null references public.tasks(id) on delete cascade,
   handoff_status text not null default 'pending'
-    check (handoff_status in ('pending','submitted','accepted','rejected','stale')),
+    check (handoff_status in ('pending', 'submitted', 'accepted', 'rejected', 'stale')),
   artifact_uri text,
   artifact_sha256 text,
   artifact_version integer,
@@ -21,22 +21,23 @@ create table if not exists public.task_dependencies (
   check (artifact_version is null or artifact_version > 0),
   check (jsonb_typeof(acceptance_criteria) = 'array'),
   check (jsonb_typeof(qc_evidence) = 'object'),
-  check (handoff_status not in ('submitted','accepted') or
-    (artifact_uri like 'https://%' and artifact_sha256 ~ '^[a-fA-F0-9]{64}
-);
-
-create index if not exists task_dependencies_downstream_idx
-  on public.task_dependencies(task_id, handoff_status);
-create index if not exists task_dependencies_upstream_idx
-  on public.task_dependencies(depends_on_task_id);
-
-alter table public.task_dependencies enable row level security;
-revoke all on public.task_dependencies from public, anon, authenticated;
-grant select, insert, update, delete on public.task_dependencies to service_role;
-grant usage, select on sequence public.task_dependencies_id_seq to service_role;
- and
-     artifact_version > 0 and coalesce(length(trim(spec_version)), 0) > 0)),
-  check (handoff_status <> 'accepted' or (accepted_at is not null and coalesce(length(trim(accepted_by)), 0) > 0)),
+  check (
+    handoff_status not in ('submitted', 'accepted')
+    or (
+      artifact_uri ~ '^https://[^[:space:]]+$'
+      and artifact_sha256 ~ '^[a-fA-F0-9]{64}$'
+      and artifact_version is not null
+      and coalesce(length(trim(spec_version)), 0) > 0
+      and submitted_at is not null
+    )
+  ),
+  check (
+    handoff_status <> 'accepted'
+    or (
+      accepted_at is not null
+      and coalesce(length(trim(accepted_by)), 0) > 0
+    )
+  ),
   unique (task_id, depends_on_task_id)
 );
 
@@ -50,13 +51,12 @@ revoke all on public.task_dependencies from public, anon, authenticated;
 grant select, insert, update, delete on public.task_dependencies to service_role;
 grant usage, select on sequence public.task_dependencies_id_seq to service_role;
 
-
 -- Authenticated company reviewers: receiver acceptance and QC evidence are tied to Supabase Auth users.
 create table if not exists public.company_handoff_reviewers (
   id bigserial primary key,
   company_id integer not null references public.companies(id) on delete cascade,
   auth_user_id uuid not null references auth.users(id) on delete cascade,
-  role text not null check (role in ('receiver','qc')),
+  role text not null check (role in ('receiver', 'qc')),
   is_active boolean not null default true,
   created_at timestamptz not null default now(),
   unique (company_id, auth_user_id, role)
@@ -70,10 +70,15 @@ revoke all on public.company_handoff_reviewers from public, anon, authenticated;
 grant select, insert, update, delete on public.company_handoff_reviewers to service_role;
 grant usage, select on sequence public.company_handoff_reviewers_id_seq to service_role;
 
-
 -- Enforce dependency readiness atomically at the task claim boundary.
--- This closes the race between API preflight and concurrent handoff re-submission/re-queue.
-create or replace function public.claim_agent_task(p_task_id integer,p_agent_id integer,p_agent_name text,p_lease_token text,p_now timestamptz)
+-- Lock producer task rows before handoff rows, in stable order.
+create or replace function public.claim_agent_task(
+  p_task_id integer,
+  p_agent_id integer,
+  p_agent_name text,
+  p_lease_token text,
+  p_now timestamptz
+)
 returns jsonb
 language plpgsql
 security definer
@@ -87,62 +92,93 @@ declare
 begin
   select * into v_task
   from public.tasks
-  where id=p_task_id and status='queued'
+  where id = p_task_id and status = 'queued'
   for update;
+
   if not found then
-    return jsonb_build_object('claimed',false,'reason','task_claimed');
+    return jsonb_build_object('claimed', false, 'reason', 'task_claimed');
   end if;
 
-  -- Lock producer task rows first, in stable order, before locking handoff rows.
   for v_prerequisite in
-    select p.id,p.status
+    select p.id, p.status
     from public.tasks p
-    join public.task_dependencies d on d.depends_on_task_id=p.id
-    where d.task_id=p_task_id
+    join public.task_dependencies d on d.depends_on_task_id = p.id
+    where d.task_id = p_task_id
     order by p.id
     for update of p
   loop
     if v_prerequisite.status <> 'done' then
-      return jsonb_build_object('claimed',false,'reason','dependency_blocked','producer_task_id',v_prerequisite.id);
+      return jsonb_build_object(
+        'claimed', false,
+        'reason', 'dependency_blocked',
+        'producer_task_id', v_prerequisite.id
+      );
     end if;
   end loop;
 
   for v_dependency in
-    select d.id,d.handoff_status
+    select d.id, d.handoff_status
     from public.task_dependencies d
-    where d.task_id=p_task_id
+    where d.task_id = p_task_id
     order by d.id
     for update
   loop
     if v_dependency.handoff_status <> 'accepted' then
-      return jsonb_build_object('claimed',false,'reason','handoff_not_accepted','dependency_id',v_dependency.id,'handoff_status',v_dependency.handoff_status);
+      return jsonb_build_object(
+        'claimed', false,
+        'reason', 'handoff_not_accepted',
+        'dependency_id', v_dependency.id,
+        'handoff_status', v_dependency.handoff_status
+      );
     end if;
   end loop;
 
   update public.agents
-    set status='busy', current_task='Running task #'||p_task_id||' · lease '||left(p_lease_token,8)||': '||(select title from public.tasks where id=p_task_id)
-    where id=p_agent_id and lower(coalesce(status,'')) in ('idle','active','available','error')
-    returning * into v_agent;
+  set status = 'busy',
+      current_task = 'Running task #' || p_task_id || ' · lease ' ||
+        left(p_lease_token, 8) || ': ' ||
+        (select title from public.tasks where id = p_task_id)
+  where id = p_agent_id
+    and lower(coalesce(status, '')) in ('idle', 'active', 'available', 'error')
+  returning * into v_agent;
+
   if not found then
-    return jsonb_build_object('claimed',false,'reason','agent_busy');
+    return jsonb_build_object('claimed', false, 'reason', 'agent_busy');
   end if;
 
   update public.tasks
-    set status='running', progress=10, started_at=p_now, completed_at=null,
-        error=null, attempts=coalesce(attempts,0)+1, agent_name=p_agent_name,
-        claimed_agent_id=p_agent_id, lease_expires_at=p_now+interval '10 minutes',
-        lease_token=p_lease_token
-    where id=p_task_id and status='queued'
-    returning * into v_task;
+  set status = 'running',
+      progress = 10,
+      started_at = p_now,
+      completed_at = null,
+      error = null,
+      attempts = coalesce(attempts, 0) + 1,
+      agent_name = p_agent_name,
+      claimed_agent_id = p_agent_id,
+      lease_expires_at = p_now + interval '10 minutes',
+      lease_token = p_lease_token
+  where id = p_task_id and status = 'queued'
+  returning * into v_task;
+
   if not found then
-    update public.agents set status='idle',current_task=null where id=p_agent_id and status='busy'
-      and current_task like 'Running task #'||p_task_id||' · lease '||left(p_lease_token,8)||':%';
-    return jsonb_build_object('claimed',false,'reason','task_claimed');
+    update public.agents
+    set status = 'idle', current_task = null
+    where id = p_agent_id
+      and status = 'busy'
+      and current_task like 'Running task #' || p_task_id ||
+        ' · lease ' || left(p_lease_token, 8) || ':%';
+    return jsonb_build_object('claimed', false, 'reason', 'task_claimed');
   end if;
 
-  return jsonb_build_object('claimed',true,'task',to_jsonb(v_task),'agent',to_jsonb(v_agent));
+  return jsonb_build_object(
+    'claimed', true,
+    'task', to_jsonb(v_task),
+    'agent', to_jsonb(v_agent)
+  );
 end;
 $$;
 
-revoke all on function public.claim_agent_task(integer,integer,text,text,timestamptz) from public, anon, authenticated;
-grant execute on function public.claim_agent_task(integer,integer,text,text,timestamptz) to service_role;
+revoke all on function public.claim_agent_task(integer, integer, text, text, timestamptz)
+  from public, anon, authenticated;
+grant execute on function public.claim_agent_task(integer, integer, text, text, timestamptz)
+  to service_role;
