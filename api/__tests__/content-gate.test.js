@@ -100,3 +100,10 @@ test('diversity gate fails closed when recent history has no visual fingerprints
   const result = evaluateDiversityGate(candidate, [prior]);
   assert.ok(result.reasons.some(r => r.code === 'history_fingerprint_missing'));
 });
+
+test('profile duration outside recipe range is rejected', () => {
+  const candidate = valid();
+  candidate.analysis.durationSeconds = 10;
+  const result = evaluateContentGate(candidate, []);
+  assert.ok(result.reasons.some(r => r.code === 'profile_duration_out_of_range'));
+});
