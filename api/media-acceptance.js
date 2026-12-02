@@ -44,6 +44,7 @@ export function extractPreviewEvidence(result) {
 export function canPassMediaTask(task = {}, renderJob = null) {
   const type = String(task.deliverable_type || '').trim().toLowerCase();
   if (VIDEO_TYPES.has(type)) {
+    if (task.status !== 'awaiting_review') return { allowed: false, reason: 'Video must be in preview review after public release.' };
     const url = normalizePreviewUrl(renderJob?.provider_url);
     if (renderJob?.status !== 'published' || !url ||
         !String(renderJob.provider_video_id || '').trim() ||
@@ -53,6 +54,7 @@ export function canPassMediaTask(task = {}, renderJob = null) {
     return { allowed: true, preview_url: url, preview_kind: 'video' };
   }
   if (!requiresPreviewReview(task)) return { allowed: true };
+  if (task.status !== 'awaiting_review') return { allowed: false, reason: 'Media task must be awaiting owner preview review before it can pass.' };
   const evidence = extractPreviewEvidence(task.result);
   if (!evidence) return { allowed: false, reason: 'A visible playable/rendered/audio preview is required; report or source code alone is not acceptable.' };
   const allowedKinds = PREVIEW_KIND_BY_TYPE[type] || new Set(['image', 'video', 'interactive']);
