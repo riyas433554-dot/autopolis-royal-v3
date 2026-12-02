@@ -107,3 +107,14 @@ def test_durable_cached_job_waits_for_pgmq_redelivery_after_worker_restart(tmp_p
 
     assert main.process_next_job() is False
     assert rendered == []
+def test_private_test_payload_pins_motion_graphics_provider(monkeypatch):
+    monkeypatch.setenv("VIDEO_RENDER_PROVIDER", "hf_zerogpu")
+    assert main._render_provider_for_payload({"private_test": True}) == "motion_graphics"
+    assert main._render_provider_for_payload({"private_test": True, "render_provider": "motion_graphics"}) == "motion_graphics"
+
+
+def test_private_test_payload_rejects_public_hf_provider():
+    import pytest
+    with pytest.raises(RuntimeError, match="restricted to motion_graphics"):
+        main._render_provider_for_payload({"private_test": True, "render_provider": "hf_zerogpu"})
+
