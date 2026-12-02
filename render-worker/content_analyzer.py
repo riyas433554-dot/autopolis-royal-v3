@@ -52,7 +52,7 @@ def _histogram(frame):
     hist = []
     for channel in range(3):
         bins, _ = np.histogram(frame[:, :, channel], bins=8, range=(0, 256))
-        hist.extend((bins / max(1, bins.sum())).tolist())
+        hist.extend((bins / max(1, bins.sum()) / 3.0).tolist())
     return np.asarray(hist, dtype=np.float32)
 
 
