@@ -152,3 +152,15 @@ def validate_renderer_profile(profile, render_source):
         # It may be used only if the profile prompt is explicit; prompt construction is mandatory.
         return config
     return config
+
+NO_DIALOGUE_PROFILES = {
+    "anime-cinematic-scenic",
+    "epic-creature-scale",
+    "game-feel-car-speed-edit",
+    "vfx-trick",
+}
+
+
+def profile_audio_mode(profile):
+    config = get_profile(profile)
+    return "music_only" if config["slug"] in NO_DIALOGUE_PROFILES else "narration"
