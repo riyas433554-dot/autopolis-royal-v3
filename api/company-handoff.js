@@ -25,9 +25,6 @@ async function hasReviewerRole(companyId, userId, role) {
   return Boolean(data);
 }
 
-function jsonArray(value) {
-  return Array.isArray(value) ? value : [];
-}
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
