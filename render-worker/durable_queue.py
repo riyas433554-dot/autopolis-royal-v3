@@ -51,8 +51,7 @@ class DurableQueueClient:
                 # Render's public TLS edge can occasionally close a connection
                 # before a response is read. Retry the queue poll so one
                 # transient EOF does not stall the worker's durable queue loop.
-                time.sleep(0.25 * (2 ** attempt)
-                )
+                time.sleep(0.25 * (2 ** attempt))
         if not response.ok:
             raise RuntimeError(f"Durable render queue returned HTTP {response.status_code}")
         body = response.json()
