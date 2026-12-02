@@ -161,6 +161,14 @@ revoke all on function public.link_task_dependency(integer, integer, jsonb)
 grant execute on function public.link_task_dependency(integer, integer, jsonb)
   to service_role;
 
+-- The claim and run ledger share one PostgreSQL transaction. A ledger insert failure
+-- rolls back the task + agent state changes rather than leaving an untracked claim.
+alter table public.agent_runs add column if not exists run_key uuid;
+create unique index if not exists agent_runs_run_key_unique
+  on public.agent_runs(run_key) where run_key is not null;
+
+drop function if exists public.claim_agent_task(integer, integer, text, text, timestamptz);
+
 -- Enforce dependency readiness atomically at the task claim boundary.
 -- Lock producer task rows before handoff rows, in stable order.
 create or replace function public.claim_agent_task(
@@ -168,7 +176,12 @@ create or replace function public.claim_agent_task(
   p_agent_id integer,
   p_agent_name text,
   p_lease_token text,
-  p_now timestamptz
+  p_now timestamptz,
+  p_lifecycle_profile_id bigint,
+  p_provider text,
+  p_model text,
+  p_input_text text,
+  p_run_key uuid
 )
 returns jsonb
 language plpgsql
@@ -180,7 +193,16 @@ declare
   v_agent public.agents%rowtype;
   v_prerequisite record;
   v_dependency record;
+  v_run_id bigint;
 begin
+  if p_run_key is null
+     or coalesce(length(trim(p_lease_token)), 0) = 0
+     or coalesce(length(trim(p_provider)), 0) = 0
+     or coalesce(length(trim(p_model)), 0) = 0
+     or coalesce(length(trim(p_input_text)), 0) = 0 then
+    return jsonb_build_object('claimed', false, 'reason', 'invalid_run_metadata');
+  end if;
+
   select * into v_task
   from public.tasks
   where id = p_task_id and status = 'queued'
@@ -261,15 +283,27 @@ begin
     return jsonb_build_object('claimed', false, 'reason', 'task_claimed');
   end if;
 
+  insert into public.agent_runs (
+    run_key, task_id, agent_id, lifecycle_profile_id, provider, model,
+    status, input_text, started_at
+  )
+  values (
+    p_run_key, p_task_id, p_agent_id, p_lifecycle_profile_id, p_provider, p_model,
+    'running', p_input_text, p_now
+  )
+  returning id into v_run_id;
+
   return jsonb_build_object(
     'claimed', true,
+    'run_id', v_run_id,
+    'run_key', p_run_key,
     'task', to_jsonb(v_task),
     'agent', to_jsonb(v_agent)
   );
 end;
-$$;
+$;
 
-revoke all on function public.claim_agent_task(integer, integer, text, text, timestamptz)
+revoke all on function public.claim_agent_task(integer, integer, text, text, timestamptz, bigint, text, text, text, uuid)
   from public, anon, authenticated;
-grant execute on function public.claim_agent_task(integer, integer, text, text, timestamptz)
+grant execute on function public.claim_agent_task(integer, integer, text, text, timestamptz, bigint, text, text, text, uuid)
   to service_role;
