@@ -140,7 +140,7 @@ export function getDownstreamTaskIds(taskId, dependencies = []) {
   }
 
   const indegree = new Map([...reachable].map(id => [id, 0]));
-  for (const prerequisiteId of [startId, ...reachable]) {
+  for (const prerequisiteId of reachable) {
     for (const downstreamId of adjacency.get(prerequisiteId) || []) {
       if (reachable.has(downstreamId)) indegree.set(downstreamId, indegree.get(downstreamId) + 1);
     }
