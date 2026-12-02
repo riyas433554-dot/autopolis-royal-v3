@@ -4,7 +4,8 @@ export function getPublishPolicy(env = process.env) {
   const mode = String(env.PUBLISH_MODE || 'draft').trim().toLowerCase();
   const autoPublish = String(env.AUTO_PUBLISH || 'false').trim().toLowerCase() === 'true';
   const modeValid = VALID_MODES.has(mode);
-  const allowed = modeValid && mode === 'public' && autoPublish;
+  // Render callback must never directly publish publicly; owner-controlled release is separate.
+  const allowed = false;
   return {
     mode: modeValid ? mode : 'draft',
     autoPublish,
@@ -15,6 +16,6 @@ export function getPublishPolicy(env = process.env) {
         ? 'draft_or_nonpublic_mode'
         : !autoPublish
           ? 'auto_publish_disabled'
-          : 'public_mode_enabled',
+          : 'owner_approval_required_separate_release_flow',
   };
 }
