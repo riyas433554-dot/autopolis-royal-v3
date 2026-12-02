@@ -35,7 +35,7 @@ def test_voice_studio_tts_retries_transient_gateway_error(monkeypatch, tmp_path)
 
     assert target.read_bytes() == b"RIFFfake-wav"
     assert len(calls) == 2
-    assert delays == [2]
+    assert delays == [5]
 
 
 def test_voice_studio_tts_does_not_retry_non_transient_client_error(monkeypatch, tmp_path):
@@ -76,5 +76,5 @@ def test_voice_studio_tts_caps_transient_retries(monkeypatch, tmp_path):
     with pytest.raises(RuntimeError, match="HTTP 502"):
         main._generate_voice_studio_audio("Hello Autopolis.", str(tmp_path / "voice.wav"))
 
-    assert len(calls) == 3
-    assert delays == [2, 4]
+    assert len(calls) == 5
+    assert delays == [5, 10, 20, 30]
