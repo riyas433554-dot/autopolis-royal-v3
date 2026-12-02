@@ -17,7 +17,7 @@ async function markTaskAwaitingReview(taskId, publicUrl) {
   const existing = String(task.result || '');
   const previewMarker = 'AUTOPOLIS_PREVIEW:video|' + url;
   const publicMarker = 'AUTOPOLIS_PUBLIC_YOUTUBE:' + url;
-  const nextResult = [existing, previewMarker, publicMarker].filter(Boolean).join('\\n\\n');
+  const nextResult = existing.includes(publicMarker) ? existing : [existing, previewMarker, publicMarker].filter(Boolean).join('\\n\\n');
   const { error } = await supabase.from('tasks').update({
     status: 'awaiting_review',
     progress: 95,
