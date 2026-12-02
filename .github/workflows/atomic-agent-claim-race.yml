@@ -5,6 +5,7 @@ on:
     paths:
       - "supabase/migrations/*atomic_agent_claims*"
       - "supabase/migrations/*fix_atomic_claim*"
+      - "supabase/migrations/*atomic_claim_run_ledger*"
       - "scripts/test-atomic-agent-claim-race.sh"
       - ".github/workflows/atomic-agent-claim-race.yml"
   push:
