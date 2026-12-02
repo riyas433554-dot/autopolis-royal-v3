@@ -204,6 +204,7 @@ test('rejects non-HTTPS and local reference URLs', () => {
 test('parses nested profile recipe markers and passes declarations to worker payload', () => {
   const result = [
     '## Voiceover Script',
+    '**[0:00–0:05]**',
     'A tiny hero faces a giant.',
     '## YouTube Title',
     'Tiny Hero, Huge Problem',
