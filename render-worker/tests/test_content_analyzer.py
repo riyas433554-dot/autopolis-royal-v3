@@ -40,7 +40,7 @@ def test_black_sequence_is_detected():
 
 from content_profile_router import (
     build_profile_prompt, get_profile, profile_audio_mode, profile_provider,
-    validate_renderer_profile,
+    validate_recipe_provider_route, validate_renderer_profile,
 )
 
 
@@ -144,3 +144,13 @@ def test_profile_prompt_rejects_incomplete_recipe_before_render():
         assert "missing required fields" in str(exc)
     else:
         raise AssertionError("incomplete recipe must not render")
+
+def test_recipe_model_route_must_match_configured_profile_provider():
+    recipe = {"model_route": "hf_zerogpu"}
+    assert validate_recipe_provider_route("anime-cinematic-scenic", recipe, "hf_zerogpu") == "hf_zerogpu"
+    try:
+        validate_recipe_provider_route("anime-cinematic-scenic", recipe, "agnes_video")
+    except ValueError as exc:
+        assert "must exactly match" in str(exc)
+    else:
+        raise AssertionError("mismatched model route must fail before rendering")
