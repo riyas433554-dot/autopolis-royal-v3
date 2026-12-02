@@ -129,7 +129,7 @@ export default async function handler(req, res) {
     }
 
     const { data: recentJobs, error: historyError } = await supabase.from('video_render_jobs')
-      .select('task_id,qc_report,created_at').eq('status', 'published')
+      .select('task_id,qc_report,created_at,status').in('status', ['ready', 'published'])
       .order('created_at', { ascending: false }).limit(20);
     if (historyError) throw historyError;
     const recentTaskIds = [...new Set((recentJobs || []).map(row => Number(row.task_id)).filter(Number.isFinite))];
