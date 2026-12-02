@@ -5,6 +5,7 @@ import { buildCompanyOutput } from './company-output.js';
 import { getLlmConfig, callChatCompletion, responseText } from './llm-runtime.js';
 import { executeAgentTool } from './agent-tools.js';
 import { dispatchVideoRender } from './video-renderer.js';
+import { resolveVideoTaskInputs } from './video-task-routing.js';
 
 const ECC_REPO = 'affaan-m/ECC';
 const MAX_OUTPUT_CHARS = 50000;
@@ -75,8 +76,8 @@ export default async function handler(req, res) {
 
   let taskId = positiveInteger(req.body?.task_id);
   let agentId = positiveInteger(req.body?.agent_id);
-  const selectedYoutubeAccountId = typeof req.body?.youtube_account_id === 'string' ? req.body.youtube_account_id.trim() : '';
-  const selectedReferenceUrl = typeof req.body?.reference_url === 'string' ? req.body.reference_url.trim() : '';
+  const requestedYoutubeAccountId = typeof req.body?.youtube_account_id === 'string' ? req.body.youtube_account_id.trim() : '';
+  const requestedReferenceUrl = typeof req.body?.reference_url === 'string' ? req.body.reference_url.trim() : '';
   if (req.body?.action === 'run_next') {
     const [{ data: queuedTasks, error: queueError }, { data: profiles, error: profilesError }, { data: memberships, error: membershipsError }] = await Promise.all([
       supabase.from('tasks').select('*').eq('status', 'queued').order('created_at', { ascending: true }).limit(100),
@@ -94,8 +95,11 @@ export default async function handler(req, res) {
       !['busy', 'working'].includes(String(profile.agent.status).toLowerCase()));
     for (const queuedTask of orderedTasks) {
       let candidates = activeProfiles.filter(profile => {
-        const videoTask = ['video', 'reel', 'anime', 'movie'].includes(String(queuedTask.deliverable_type || '').toLowerCase());
-        if (videoTask && (!selectedYoutubeAccountId || !selectedReferenceUrl)) return false;
+        const videoInputs = resolveVideoTaskInputs(queuedTask, {
+          youtube_account_id: requestedYoutubeAccountId,
+          reference_url: requestedReferenceUrl,
+        });
+        if (!videoInputs.ready) return false;
         if (queuedTask.assigned_agent_id && Number(profile.agent_id) !== Number(queuedTask.assigned_agent_id)) return false;
         if (queuedTask.company_id) {
           return profile.lifecycle_status === 'company' &&
@@ -135,6 +139,15 @@ export default async function handler(req, res) {
     if (agentError) throw agentError;
     if (!task) return res.status(404).json({ error: 'Task not found' });
     if (!agentRow) return res.status(404).json({ error: 'Agent not found' });
+    const videoInputs = resolveVideoTaskInputs(task, {
+      youtube_account_id: requestedYoutubeAccountId,
+      reference_url: requestedReferenceUrl,
+    });
+    const selectedYoutubeAccountId = videoInputs.youtube_account_id;
+    const selectedReferenceUrl = videoInputs.reference_url;
+    if (['video', 'reel', 'anime', 'movie'].includes(String(task.deliverable_type || '').toLowerCase()) && !videoInputs.ready) {
+      return res.status(409).json({ error: 'Video task needs a saved connected YouTube channel and reference URL before execution' });
+    }
     const isVideoTask = ['video', 'reel', 'anime', 'movie'].includes(String(task.deliverable_type || '').toLowerCase());
     if (selectedYoutubeAccountId) {
       const { data: selectedAccount, error: selectedAccountError } = await supabase.from('connected_accounts')
