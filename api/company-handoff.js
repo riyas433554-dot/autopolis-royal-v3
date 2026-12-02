@@ -40,7 +40,7 @@ export default async function handler(req, res) {
     const body = req.body || {};
     const action = String(body.action || '');
     let authUser = null;
-    if (action === 'link' || action === 'assign_reviewer') {
+    if (action === 'link' || action === 'assign_reviewer' || action === 'remove_reviewer') {
       if (!isOwner(req)) return res.status(401).json({ error: 'Owner lifecycle token required' });
     } else if (['submit', 'accept', 'reject'].includes(action)) {
       const token = bearerToken(req);
@@ -70,6 +70,16 @@ export default async function handler(req, res) {
       if (error) throw error;
       return res.status(201).json({ ok: true, reviewer: data });
     }
+    if (action === 'remove_reviewer') {
+      const reviewerId = cleanId(body.reviewer_id);
+      if (!reviewerId) return res.status(400).json({ error: 'reviewer_id required' });
+      const { data, error } = await supabase.from('company_handoff_reviewers')
+        .update({ is_active: false }).eq('id', reviewerId).select().maybeSingle();
+      if (error) throw error;
+      if (!data) return res.status(404).json({ error: 'Reviewer assignment not found' });
+      return res.status(200).json({ ok: true, reviewer: data });
+    }
+
     if (action === 'link') {
       const taskId = cleanId(body.task_id);
       const prerequisiteId = cleanId(body.depends_on_task_id);
