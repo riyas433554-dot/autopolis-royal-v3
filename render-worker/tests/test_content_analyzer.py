@@ -154,3 +154,56 @@ def test_recipe_model_route_must_match_configured_profile_provider():
         assert "must exactly match" in str(exc)
     else:
         raise AssertionError("mismatched model route must fail before rendering")
+
+
+from content_analyzer import evaluate_motion_bar
+
+
+def test_motion_bar_rejects_static_slides_and_too_few_shots():
+    result = evaluate_motion_bar(
+        scene_count=1,
+        per_second_frame_diff=[0.0] * 12,
+        has_audio=True,
+        profile_qc={},
+    )
+    assert result["passed"] is False
+    assert "motion_bar_insufficient_shots" in result["reasons"]
+    assert "motion_bar_static_slides" in result["reasons"]
+
+
+def test_motion_bar_requires_camera_move_parallax_and_six_distinct_framings():
+    result = evaluate_motion_bar(
+        scene_count=6,
+        per_second_frame_diff=[0.025] * 12,
+        has_audio=True,
+        profile_qc={"distinctFramingCount": 6},
+    )
+    assert result["passed"] is False
+    assert "motion_bar_camera_move_unverified" in result["reasons"]
+    assert "motion_bar_parallax_unverified" in result["reasons"]
+
+
+def test_motion_bar_passes_only_with_measured_motion_and_review_evidence():
+    result = evaluate_motion_bar(
+        scene_count=6,
+        per_second_frame_diff=[0.025] * 12,
+        has_audio=True,
+        profile_qc={
+            "distinctFramingCount": 6,
+            "cameraMoveVerified": True,
+            "layeredParallaxVerified": True,
+            "captionsReadable": True,
+            "hookVisualAt2s": True,
+            "audioReviewed": True,
+            "audioType": "music",
+        },
+    )
+    assert result["passed"] is True
+    assert result["lowMotionRatio"] == 0.0
+
+
+def test_analyzer_reports_per_second_frame_difference():
+    frames = [frame((30, 40, 60), shift) for shift in (0, 8, 16, 24, 32, 40, 48, 56)]
+    metrics = analyze_frame_sequence(frames, sample_rate=2)
+    assert len(metrics["perSecondFrameDiff"]) >= 3
+    assert all(value >= 0 for value in metrics["perSecondFrameDiff"])
