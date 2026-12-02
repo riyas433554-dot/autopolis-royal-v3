@@ -205,28 +205,18 @@ export default async function handler(req, res) {
       p_agent_name: agentRow.name,
       p_lease_token: leaseToken,
       p_now: now,
+      p_lifecycle_profile_id: profile.id,
+      p_provider: llmConfig.provider,
+      p_model: model,
+      p_input_text: task.title,
+      p_run_key: leaseToken,
     });
     if (claimError) throw claimError;
     if (!claim?.claimed) return res.status(409).json({ error: 'Task or agent was claimed by another runner; refresh the queue' });
     claimedTask = claim.task;
     agent = agentRow;
-
-    const { data: run, error: runError } = await supabase.from('agent_runs').insert({
-      task_id: taskId,
-      agent_id: agentId,
-      lifecycle_profile_id: profile.id,
-      provider: llmConfig.provider,
-      model,
-      status: 'running',
-      input_text: task.title,
-      started_at: now,
-    }).select('id').single();
-    if (runError) {
-      await supabase.rpc('release_agent_task', { p_task_id: taskId, p_agent_id: agentId, p_lease_token: leaseToken, p_error: 'Agent run ledger unavailable' });
-      claimedTask = null;
-      throw runError;
-    }
-    runId = run.id;
+    runId = claim.run_id;
+    if (!runId) throw new Error('Atomic task claim did not return its run ledger ID');
 
     const systemPrompt = instructions + '\n\nAUTOPOLIS CITY EXECUTION POLICY:\n' +
       '- Produce a complete, self-contained deliverable for this assigned task.\n' +
