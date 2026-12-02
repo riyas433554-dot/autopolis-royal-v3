@@ -49,3 +49,23 @@ alter table public.task_dependencies enable row level security;
 revoke all on public.task_dependencies from public, anon, authenticated;
 grant select, insert, update, delete on public.task_dependencies to service_role;
 grant usage, select on sequence public.task_dependencies_id_seq to service_role;
+
+
+-- Authenticated company reviewers: receiver acceptance and QC evidence are tied to Supabase Auth users.
+create table if not exists public.company_handoff_reviewers (
+  id bigserial primary key,
+  company_id integer not null references public.companies(id) on delete cascade,
+  auth_user_id uuid not null references auth.users(id) on delete cascade,
+  role text not null check (role in ('receiver','qc')),
+  is_active boolean not null default true,
+  created_at timestamptz not null default now(),
+  unique (company_id, auth_user_id, role)
+);
+
+create index if not exists company_handoff_reviewers_user_idx
+  on public.company_handoff_reviewers(auth_user_id, role, is_active);
+
+alter table public.company_handoff_reviewers enable row level security;
+revoke all on public.company_handoff_reviewers from public, anon, authenticated;
+grant select, insert, update, delete on public.company_handoff_reviewers to service_role;
+grant usage, select on sequence public.company_handoff_reviewers_id_seq to service_role;
