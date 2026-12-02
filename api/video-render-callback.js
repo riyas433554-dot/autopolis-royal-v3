@@ -145,7 +145,7 @@ export default async function handler(req, res) {
       const priorTask = taskById.get(Number(row.task_id)) || {};
       const stored = row.qc_report?.content_candidate || {};
       const resultText = String(priorTask.result || '');
-      const scriptMatch = resultText.match(/## Voiceover Script\\s*([\\s\\S]*?)(?:\\n## |AUTOPOLIS_|$)/i);
+      const scriptMatch = resultText.match(/## Voiceover Script\s*([\s\S]*?)(?:\n## |AUTOPOLIS_|$)/i);
       return {
         ...stored,
         videoId: row.task_id,
