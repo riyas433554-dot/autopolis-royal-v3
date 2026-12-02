@@ -1,5 +1,5 @@
 const DEFAULTS = {
-  minScenes: 4,
+  minScenes: 6,
   maxTextOnlyFramePct: 30,
   minMotionScore: 0.004,
   maxFrozenSeconds: 1.8,
@@ -228,6 +228,15 @@ export function evaluateContentGate(candidate, history = [], options = {}) {
   for (const check of profileRequirements) {
     if (profileQc[check] !== true) fail(reasons, 'profile_qc_check_failed', { profile: candidate?.profile, check });
   }
+  if (profileQc.cameraMoveVerified !== true) fail(reasons, 'motion_bar_camera_move_unverified');
+  if (profileQc.layeredParallaxVerified !== true) fail(reasons, 'motion_bar_parallax_unverified');
+  if (!numeric(profileQc.distinctFramingCount) || profileQc.distinctFramingCount < 6) {
+    fail(reasons, 'motion_bar_framing_review_failed', { actual: profileQc.distinctFramingCount, minimum: 6 });
+  }
+  if (profileQc.captionsReadable !== true) fail(reasons, 'motion_bar_captions_unreadable');
+  if (profileQc.audioReviewed !== true || !['music', 'sfx', 'voice'].includes(profileQc.audioType)) {
+    fail(reasons, 'motion_bar_audio_type_unreviewed');
+  }
   if (candidate?.profile === 'game-feel-car-speed-edit' &&
       profileQc.godotRenderVerified !== true && profileQc.animaticLabeled !== true) {
     fail(reasons, 'game_render_tier_unverified', 'Godot Movie Maker output must be verified or clearly labeled ANIMATIC');
@@ -276,6 +285,30 @@ export function evaluateContentGate(candidate, history = [], options = {}) {
   }
   if (!durationRange) fail(reasons, 'unknown_content_profile', candidate?.profile || null);
   if (!numeric(m.sceneCount) || m.sceneCount < cfg.minScenes) fail(reasons, 'insufficient_scenes', { actual: m.sceneCount, minimum: cfg.minScenes });
+  const motionBar = m.motionBar && typeof m.motionBar === 'object' ? m.motionBar : {};
+  if (motionBar.passed !== true) fail(reasons, 'motion_bar_not_passed', motionBar.reasons || null);
+  if (!numeric(motionBar.shotCount) || motionBar.shotCount < 6) {
+    fail(reasons, 'motion_bar_insufficient_shots', { actual: motionBar.shotCount, minimum: 6 });
+  }
+  if (!Array.isArray(m.perSecondFrameDiff) || m.perSecondFrameDiff.length < Math.floor(m.durationSeconds)) {
+    fail(reasons, 'motion_bar_missing_per_second_metrics', { actual: m.perSecondFrameDiff?.length, minimum: Math.floor(m.durationSeconds) });
+  } else {
+    const diffs = m.perSecondFrameDiff.map(Number);
+    if (diffs.some(value => !Number.isFinite(value) || value < 0)) {
+      fail(reasons, 'motion_bar_invalid_per_second_metrics');
+    } else {
+      const low = diffs.map(value => value < 0.01);
+      const lowRatio = low.filter(Boolean).length / Math.max(1, low.length);
+      let run = 0, longestRun = 0;
+      for (const isLow of low) {
+        run = isLow ? run + 1 : 0;
+        longestRun = Math.max(longestRun, run);
+      }
+      if (lowRatio > 0.20 || longestRun >= 2) {
+        fail(reasons, 'motion_bar_static_slides', { lowMotionRatio: lowRatio, longestLowMotionRunSeconds: longestRun, threshold: 0.01 });
+      }
+    }
+  }
   if (!numeric(m.textOnlyFramePct) || m.textOnlyFramePct >= cfg.maxTextOnlyFramePct) fail(reasons, 'text_only_frame_ratio', { actual: m.textOnlyFramePct, maximumExclusive: cfg.maxTextOnlyFramePct });
   if (!numeric(m.motionScore) || m.motionScore < cfg.minMotionScore) fail(reasons, 'frozen_or_static_video', { actual: m.motionScore, minimum: cfg.minMotionScore });
   if (!numeric(m.maxFrozenSeconds) || m.maxFrozenSeconds > cfg.maxFrozenSeconds) fail(reasons, 'frozen_segment_too_long', { actual: m.maxFrozenSeconds, maximum: cfg.maxFrozenSeconds });
