@@ -56,7 +56,7 @@ The downstream task must still be queued. The API rejects missing tasks, duplica
 }
 ```
 
-Call with the producer company's assigned QC user's Supabase access token. The producer task must be complete. Artifact URI, SHA-256, positive version, spec version and QC checks are required; the reviewer identity is taken from the verified token, not a request-body label.
+Call with the producer company's assigned QC user's Supabase access token. The producer task must be complete. Artifact URI, SHA-256, positive version, spec version and QC checks are required. Every QC check must have a non-empty name and `passed: true`; failed or incomplete checks cannot be submitted. Reviewer identity is taken from the verified token, not a request-body label.
 
 ### Accept or reject
 
