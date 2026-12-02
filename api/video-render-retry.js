@@ -17,6 +17,8 @@ export default async function handler(req, res) {
   const taskId = Number(req.body?.task_id);
   if (!Number.isInteger(taskId) || taskId <= 0) return res.status(400).json({ error: 'Valid task_id is required' });
   const useDurableQueue = process.env.VIDEO_RENDER_PGMQ_ENABLED === 'true';
+  const privateTest = req.body?.private_test === true;
+  if (privateTest && !useDurableQueue) return res.status(503).json({ error: 'Private test renders require the durable queue rollout' });
   if (!process.env.VIDEO_RENDERER_TOKEN || !process.env.AUTOPOLIS_PUBLIC_URL ||
       (!useDurableQueue && !process.env.VIDEO_RENDERER_URL)) {
     return res.status(503).json({ error: 'Video renderer is not configured' });
@@ -53,16 +55,26 @@ export default async function handler(req, res) {
     let row = existing;
     if (!row) {
       const { data: inserted, error: insertError } = await supabase.from('video_render_jobs')
-        .insert({ task_id: taskId, provider: 'external', status: 'submitting' }).select('*').single();
+        .insert({ task_id: taskId, provider: privateTest ? 'private_test' : 'external', status: 'submitting' }).select('*').single();
       if (insertError) throw insertError;
       row = inserted;
       renderRowId = row.id;
     } else {
       renderRowId = row.id;
-      const { error: resetError } = await supabase.from('video_render_jobs').update({
-        status: 'submitting', renderer_job_id: null, error: null, updated_at: new Date().toISOString(),
-      }).eq('id', row.id);
+      const { data: claimed, error: resetError } = await supabase.from('video_render_jobs').update({
+        status: 'submitting', provider: privateTest ? 'private_test' : 'external',
+        renderer_job_id: null, error: null, updated_at: new Date().toISOString(),
+      }).eq('id', row.id).in('status', ['queued', 'failed', 'ready'])
+        .select('id').maybeSingle();
       if (resetError) throw resetError;
+      if (!claimed) {
+        const { data: latest, error: latestError } = await supabase.from('video_render_jobs')
+          .select('status,renderer_job_id,provider_url').eq('id', row.id).maybeSingle();
+        if (latestError) throw latestError;
+        return res.status(202).json({ ok: true, status: latest?.status || 'submitting',
+          job_id: latest?.renderer_job_id || null, video_url: latest?.provider_url || null,
+          message: 'Another request already claimed this render attempt' });
+      }
     }
 
     const callbackUrl = new URL('/api/video-render-callback', process.env.AUTOPOLIS_PUBLIC_URL).toString();
@@ -71,10 +83,11 @@ export default async function handler(req, res) {
     let queueType = 'legacy';
     if (useDurableQueue) {
       const payload = buildVideoRenderPayload({ task, result: script, callbackUrl, profile: process.env.VIDEO_RENDER_PROFILE });
+      if (privateTest) payload.private_test = true;
       jobId = randomUUID();
       const queueMessage = { job_id: jobId, task_id: taskId, job_created_at: Math.floor(Date.now() / 1000), payload };
       const { error: enqueueError } = await supabase.rpc('autopolis_enqueue_video_render', {
-        p_task_id: taskId, p_job_id: jobId, p_provider: 'external', p_message: queueMessage,
+        p_task_id: taskId, p_job_id: jobId, p_provider: privateTest ? 'private_test' : 'external', p_message: queueMessage,
       });
       if (enqueueError) throw enqueueError;
       queueType = 'durable';
