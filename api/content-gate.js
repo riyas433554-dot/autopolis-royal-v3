@@ -200,6 +200,20 @@ export function evaluateContentGate(candidate, history = [], options = {}) {
   const compliance = candidate?.compliance || {};
   const metadata = candidate?.metadata || {};
   if (!candidate?.profile || !candidate?.template || !candidate?.seed) fail(reasons, 'missing_recipe_identity', 'profile/template/seed required');
+  const recipe = candidate?.recipe && typeof candidate.recipe === 'object' ? candidate.recipe : {};
+  const recipeText = value => typeof value === 'string' ? value.trim().length > 0 : value && typeof value === 'object';
+  if (!recipeText(recipe.hook)) fail(reasons, 'recipe_missing_hook', 'hook must define the 0-2 second opening');
+  if (!Array.isArray(recipe.beats) || recipe.beats.length < 3) fail(reasons, 'recipe_missing_beats', 'at least 3 story beats required');
+  if (!Array.isArray(recipe.shots) || recipe.shots.length < 3) fail(reasons, 'recipe_missing_shots', 'at least 3 distinct shot instructions required');
+  if (!recipeText(recipe.camera)) fail(reasons, 'recipe_missing_camera', 'camera direction required');
+  if (!recipeText(recipe.transitions)) fail(reasons, 'recipe_missing_transitions', 'transition plan required');
+  if (!recipeText(recipe.caption_style)) fail(reasons, 'recipe_missing_caption_style', 'caption style required');
+  if (!Array.isArray(recipe.palette) || recipe.palette.length < 2) fail(reasons, 'recipe_missing_palette', 'at least 2 palette colors required');
+  if (!recipeText(recipe.audio)) fail(reasons, 'recipe_missing_audio', 'audio style and rights source required');
+  if (!recipeText(recipe.pacing)) fail(reasons, 'recipe_missing_pacing', 'profile-specific pacing required');
+  if (!recipeText(recipe.tools)) fail(reasons, 'recipe_missing_tools', 'honest tools/tier disclosure required');
+  if (!recipeText(recipe.do_not_copy)) fail(reasons, 'recipe_missing_do_not_copy', 'reference technique boundaries required');
+
   if (!String(candidate?.title || '').trim() || !String(candidate?.script || '').trim() || !String(candidate?.description || '').trim()) fail(reasons, 'missing_content_text', 'title, description and original script are required');
   if (!numeric(m.durationSeconds) || m.durationSeconds <= 0) fail(reasons, 'invalid_duration', m.durationSeconds);
   const durationRange = PROFILE_DURATION_RANGES[candidate?.profile];
