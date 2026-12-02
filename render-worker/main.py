@@ -29,6 +29,7 @@ from pydantic import BaseModel, Field, HttpUrl, field_validator
 from provider_router import resolve_render_provider
 from durable_queue import DurableQueueClient
 from content_analyzer import analyze_video_content
+from profile_audio import generate_profile_music_bed
 from content_profile_router import build_profile_prompt, get_profile, profile_audio_mode, profile_provider, validate_renderer_profile
 
 DB_PATH = os.getenv("RENDER_WORKER_DB", "/data/render-worker.sqlite")
@@ -393,32 +394,6 @@ def _generate_kokoro_hf_audio(script: str, target: str):
         raise RuntimeError("Kokoro fallback produced an empty narration WAV")
 
 
-
-def _generate_profile_music_bed(target: str, duration: float, profile: str):
-    """Generate a simple original synthetic music bed for no-dialogue profiles."""
-    notes = {
-        "anime-cinematic-scenic": [220, 330, 440],
-        "epic-creature-scale": [110, 220, 330],
-        "game-feel-car-speed-edit": [196, 392, 587],
-        "vfx-trick": [174, 349, 523],
-    }
-    frequencies = notes.get(profile, [220, 330, 440])
-    inputs = []
-    filters = []
-    for index, frequency in enumerate(frequencies):
-        inputs.extend(["-f", "lavfi", "-i", f"sine=frequency={frequency}:sample_rate=24000:duration={duration:.3f}"])
-        filters.append(f"[{index}:a]volume={0.055 / (index + 1):.4f}[a{index}]")
-    labels = "".join(f"[a{i}]" for i in range(len(frequencies)))
-    fade_out = max(0.0, duration - 0.8)
-    filters.append(f"{labels}amix=inputs={len(frequencies)}:duration=longest,afade=t=in:st=0:d=0.4,afade=t=out:st={fade_out:.3f}:d=0.8,volume=1.8[out]")
-    subprocess.run([
-        "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
-        *inputs, "-filter_complex", ";".join(filters), "-map", "[out]",
-        "-t", f"{duration:.3f}", "-ar", "24000", "-ac", "1",
-        "-c:a", "pcm_s16le", target,
-    ], capture_output=True, text=True, timeout=600, check=True)
-    if not os.path.isfile(target) or not os.path.getsize(target):
-        raise RuntimeError("Original profile synth bed was empty")
 
 
 def _seconds_to_srt(value: float) -> str:
@@ -1437,8 +1412,8 @@ def render_and_callback(job_id: str):
         audio_mode = profile_audio_mode(profile_slug)
         voice_provider = "VoiceStudio"
         if audio_mode == "music_only":
-            _generate_profile_music_bed(voice_audio, source_qc["duration_seconds"], profile_slug)
-            voice_provider = "OriginalSynthBed"
+            generate_profile_music_bed(voice_audio, source_qc["duration_seconds"], profile_slug)
+            voice_provider = "ProceduralOriginalMusic"
         else:
             try:
                 _generate_voice_studio_audio(script, voice_audio)
@@ -1492,7 +1467,7 @@ def render_and_callback(job_id: str):
         if caption_error:
             qc["caption_error"] = caption_error
         qc["voice_provider"] = voice_provider
-        qc["voice_model"] = "original-profile-synth-bed" if voice_provider == "OriginalSynthBed" else os.getenv("VOICE_STUDIO_MODEL", "phone-selected" if voice_provider == "VoiceStudio" and os.getenv("VOICE_STUDIO_TTS_MODE", "").lower() == "phone" else ("kokoro:" + os.getenv("KOKORO_HF_VOICE", "af_heart") if voice_provider.startswith("Kokoro") else "unconfigured"))
+        qc["voice_model"] = "procedural-profile-music" if voice_provider == "ProceduralOriginalMusic" else os.getenv("VOICE_STUDIO_MODEL", "phone-selected" if voice_provider == "VoiceStudio" and os.getenv("VOICE_STUDIO_TTS_MODE", "").lower() == "phone" else ("kokoro:" + os.getenv("KOKORO_HF_VOICE", "af_heart") if voice_provider.startswith("Kokoro") else "unconfigured"))
         qc["voice_duration_seconds"] = round(voice_duration, 2)
         qc["private_test"] = payload.get("private_test") is True
         if payload.get("private_test") is not True:
