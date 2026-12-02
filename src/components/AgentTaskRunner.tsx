@@ -99,6 +99,15 @@ export default function AgentTaskRunner() {
       setError('Enter the owner lifecycle token to run a task.');
       return;
     }
+    const isVideoTask = ['video', 'reel', 'anime', 'movie'].includes(String(task.deliverable_type || '').toLowerCase());
+    if (isVideoTask && !selectedYoutubeAccountId) {
+      setError('Select the connected YouTube channel for this video task.');
+      return;
+    }
+    if (isVideoTask && !referenceUrl.trim()) {
+      setError('Add a direct public HTTPS MP4 reference URL for this video task.');
+      return;
+    }
     const agent = assignedAgent(task);
     if (!agent) {
       setError('No eligible ECC city staff or hired company agent is available.');
