@@ -447,6 +447,10 @@ export default async function handler(req, res) {
         }
       }
     }
+    if (isVideoTask && ['failed', 'not_configured'].includes(String(videoRender?.status || ''))) {
+      const renderError = String(videoRender.error || videoRender.message || 'Video render is not configured').slice(0, 500);
+      await supabase.from('tasks').update({ error: renderError }).eq('id', taskId).eq('status', 'awaiting_preview');
+    }
 
     return res.status(200).json({ ok: true, task_id: taskId, agent_id: agentId, agent_name: agentRow.name, model, result, output_id: outputRecord?.id || null, task_status: taskFinalStatus, video_render: videoRender });
   } catch (error) {
