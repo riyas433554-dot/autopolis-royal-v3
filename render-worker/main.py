@@ -28,6 +28,7 @@ from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field, HttpUrl, field_validator
 from provider_router import resolve_render_provider
 from durable_queue import DurableQueueClient
+from content_analyzer import analyze_video_content
 
 DB_PATH = os.getenv("RENDER_WORKER_DB", "/data/render-worker.sqlite")
 AI_STUDIO_URL = os.getenv("AI_VIDEO_STUDIO_URL", "http://127.0.0.1:7860").rstrip("/")
@@ -48,6 +49,10 @@ class RenderJobRequest(BaseModel):
     callback_url: HttpUrl
     private_test: bool = False
     reference_url: HttpUrl | None = None
+    content_recipe: dict = Field(default_factory=dict)
+    content_compliance: dict = Field(default_factory=dict)
+    content_metadata: dict = Field(default_factory=dict)
+    content_visual_review: dict = Field(default_factory=dict)
 
     @field_validator("reference_url")
     @classmethod
@@ -1435,6 +1440,8 @@ def render_and_callback(job_id: str):
         qc["voice_model"] = os.getenv("VOICE_STUDIO_MODEL", "phone-selected" if voice_provider == "VoiceStudio" and os.getenv("VOICE_STUDIO_TTS_MODE", "").lower() == "phone" else ("kokoro:" + os.getenv("KOKORO_HF_VOICE", "af_heart") if voice_provider.startswith("Kokoro") else "unconfigured"))
         qc["voice_duration_seconds"] = round(voice_duration, 2)
         qc["private_test"] = payload.get("private_test") is True
+        if payload.get("private_test") is not True:
+            qc["content_candidate"] = analyze_video_content(final, payload)
         if qc["size_bytes"] > MAX_VIDEO_BYTES:
             raise RuntimeError("QC failed: final video exceeds 100 MB")
         media_url = _upload_to_autopolis_storage(final, int(payload["task_id"]), job_id)
@@ -1448,6 +1455,7 @@ def render_and_callback(job_id: str):
         "provider": "private_test" if payload.get("private_test") is True else "external",
         "private_test": payload.get("private_test") is True,
         "video_url": media_url, "qc_passed": True, "qc_report": qc,
+        "content_candidate": qc.get("content_candidate"),
     }
     if payload.get("dispatch_started_at_ms") is not None:
         callback_body["dispatch_started_at_ms"] = int(payload["dispatch_started_at_ms"])
@@ -1477,6 +1485,7 @@ def retry_callback_for_job(job_id: str) -> dict:
         "provider": "private_test" if payload.get("private_test") is True else "external",
         "private_test": payload.get("private_test") is True,
         "video_url": video_url, "qc_passed": True, "qc_report": qc_report or {},
+        "content_candidate": (qc_report or {}).get("content_candidate"),
     }
     if payload.get("dispatch_started_at_ms") is not None:
         callback_body["dispatch_started_at_ms"] = int(payload["dispatch_started_at_ms"])
