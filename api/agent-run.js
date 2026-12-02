@@ -253,6 +253,11 @@ export default async function handler(req, res) {
         parameters: { type: 'object', properties: { path: { type: 'string', maxLength: 160 }, content: { type: 'string', maxLength: 100000 } }, required: ['path','content'], additionalProperties: false },
       }},
       { type: 'function', function: {
+        name: 'publish_game_preview',
+        description: 'Create a playable HTML5 game preview from a complete self-contained HTML document. External scripts and network requests are blocked by the preview sandbox.',
+        parameters: { type: 'object', properties: { html: { type: 'string', maxLength: 200000 } }, required: ['html'], additionalProperties: false },
+      }},
+      { type: 'function', function: {
         name: 'submit_preview',
         description: 'Submit the actual playable, audio, rendered image/video, or interactive preview for a media deliverable. Only call after a real preview exists and is publicly reachable; never invent a URL. A successful tool result is required as preview evidence.',
         parameters: { type: 'object', properties: { kind: { type: 'string', enum: ['playable','interactive','audio','image','video'] }, url: { type: 'string', maxLength: 2000 } }, required: ['kind','url'], additionalProperties: false },
