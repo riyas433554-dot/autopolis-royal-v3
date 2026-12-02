@@ -44,6 +44,13 @@ test('generic task types with Blender, audio or playable game briefs still requi
   assert.equal(canPassMediaTask({ ...audio, result: 'Report only' }, null).allowed, false);
 });
 
+test('VFX and CGI can pass only with a visible interactive visual preview', () => {
+  const vfx = { deliverable_type: 'vfx', status: 'awaiting_review', result: 'AUTOPOLIS_PREVIEW:interactive|https://preview.example/vfx' };
+  const cgi = { deliverable_type: 'cgi', status: 'awaiting_review', result: 'AUTOPOLIS_PREVIEW:interactive|https://preview.example/cgi' };
+  assert.equal(canPassMediaTask(vfx, null).allowed, true);
+  assert.equal(canPassMediaTask(cgi, null).allowed, true);
+});
+
 test('design task becomes preview-gated when its brief names Blender, VFX, CGI or a 3D scene', () => {
   assert.equal(requiresPreviewReview({ deliverable_type: 'design', title: 'Blender scene render' }), true);
   assert.equal(requiresPreviewReview({ deliverable_type: 'design', title: 'Logo design' }), false);
