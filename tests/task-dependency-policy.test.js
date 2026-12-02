@@ -43,6 +43,16 @@ test('unlocks only after upstream task is done and handoff is accepted', () => {
 
 test('returns transitive downstream tasks once in dependency order', () => {
   assert.deepEqual(getDownstreamTaskIds('brief', deps), ['asset', 'edit', 'qc']);
+  const branching = [
+    { task_id: 'b', depends_on_task_id: 'a' },
+    { task_id: 'd', depends_on_task_id: 'b' },
+    { task_id: 'c', depends_on_task_id: 'a' },
+    { task_id: 'e', depends_on_task_id: 'c' },
+    { task_id: 'd', depends_on_task_id: 'e' },
+  ];
+  const order = getDownstreamTaskIds('a', branching);
+  assert.ok(order.indexOf('b') < order.indexOf('d'));
+  assert.ok(order.indexOf('e') < order.indexOf('d'));
 });
 
 test('requires versioned artifact with HTTPS URI and SHA-256 checksum', () => {
