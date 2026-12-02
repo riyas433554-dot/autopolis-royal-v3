@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { extractPreviewEvidence, requiresPreviewReview, canPassMediaTask } from '../api/media-acceptance.js';
 
 test('video cannot pass until a real published YouTube job is confirmed', () => {
-  const task = { deliverable_type: 'video', result: 'Script ready' };
+  const task = { deliverable_type: 'video', status: 'awaiting_review', result: 'Script ready' };
   assert.equal(canPassMediaTask(task, null).allowed, false);
   assert.equal(canPassMediaTask(task, { status: 'ready', provider_url: 'https://youtube.com/watch?v=abc', provider_video_id: 'abc', published_at: null }).allowed, false);
   assert.deepEqual(canPassMediaTask(task, { status: 'published', provider_url: 'https://www.youtube.com/watch?v=abc', provider_video_id: 'abc', published_at: '2026-12-02T10:00:00Z' }), {
@@ -12,7 +12,7 @@ test('video cannot pass until a real published YouTube job is confirmed', () => 
 });
 
 test('game needs a playable preview, not a source file or report', () => {
-  const task = { deliverable_type: 'game', result: 'Game code completed.' };
+  const task = { deliverable_type: 'game', status: 'awaiting_review', result: 'Game code completed.' };
   assert.equal(canPassMediaTask(task, null).allowed, false);
   const withPreview = { ...task, result: task.result + '\n\nAUTOPOLIS_PREVIEW:playable|https://preview.example/game' };
   assert.deepEqual(canPassMediaTask(withPreview, null), {
@@ -22,9 +22,9 @@ test('game needs a playable preview, not a source file or report', () => {
 
 test('audio needs an audio preview and creative scenes need visual preview evidence', () => {
   assert.equal(canPassMediaTask({ deliverable_type: 'audio', result: 'Voice script.' }, null).allowed, false);
-  assert.equal(canPassMediaTask({ deliverable_type: 'audio', result: 'AUTOPOLIS_PREVIEW:audio|https://cdn.example/demo.mp3' }, null).allowed, true);
+  assert.equal(canPassMediaTask({ deliverable_type: 'audio', status: 'awaiting_review', result: 'AUTOPOLIS_PREVIEW:audio|https://cdn.example/demo.mp3' }, null).allowed, true);
   assert.equal(canPassMediaTask({ deliverable_type: 'blender', result: 'Scene report.' }, null).allowed, false);
-  assert.equal(canPassMediaTask({ deliverable_type: 'vfx', result: 'AUTOPOLIS_PREVIEW:video|https://cdn.example/final.mp4' }, null).allowed, true);
+  assert.equal(canPassMediaTask({ deliverable_type: 'vfx', status: 'awaiting_review', result: 'AUTOPOLIS_PREVIEW:video|https://cdn.example/final.mp4' }, null).allowed, true);
 });
 
 test('preview evidence rejects non-HTTPS, credentials, localhost and mismatched kinds', () => {
