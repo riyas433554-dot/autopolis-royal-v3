@@ -2,6 +2,11 @@ import supabase from './db-client.js';
 import { normalizeReferenceUrl } from './video-renderer.js';
 import { canPassMediaTask, requiresPreviewReview } from './media-acceptance.js';
 
+function isOwner(req) {
+  const token = process.env.AUTOPOLIS_LIFECYCLE_ADMIN_TOKEN || '';
+  return Boolean(token && req.headers?.authorization === 'Bearer ' + token);
+}
+
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
@@ -15,6 +20,7 @@ export default async function handler(req, res) {
     }
     if (req.method === 'POST') {
       const body = req.body || {};
+      if ((body.youtube_account_id || body.reference_url) && !isOwner(req)) return res.status(401).json({ error: 'Owner lifecycle token required to configure video publishing' });
       const title = typeof body.title === 'string' ? body.title.trim() : '';
       const description = typeof body.description === 'string' ? body.description.trim().slice(0, 12000) : '';
       let building_slug = typeof body.building_slug === 'string' ? body.building_slug : '';
@@ -76,7 +82,11 @@ export default async function handler(req, res) {
       return res.status(201).json(data);
     }
     if (req.method === 'PUT') {
-      const { id, status, progress, agent_name } = req.body;
+      const body = req.body || {};
+      const { id, status, progress, agent_name } = body;
+      if ((status === 'done' || Object.hasOwn(body, 'youtube_account_id') || Object.hasOwn(body, 'reference_url')) && !isOwner(req)) {
+        return res.status(401).json({ error: 'Owner lifecycle token required for video settings or task pass' });
+      }
       const patch = {};
       if (status === 'done') {
         const { data: existingTask, error: existingTaskError } = await supabase.from('tasks')
