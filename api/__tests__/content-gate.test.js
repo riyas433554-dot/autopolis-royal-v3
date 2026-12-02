@@ -25,6 +25,13 @@ const valid = () => ({
     reviewedAt: "2026-12-02T12:00:00Z",
     punchlineBeat: true,
     reactionShot: true,
+    distinctFramingCount: 6,
+    cameraMoveVerified: true,
+    layeredParallaxVerified: true,
+    captionsReadable: true,
+    hookVisualAt2s: true,
+    audioReviewed: true,
+    audioType: 'music',
   },
   profile: 'cute-anime-cartoon-comedy',
   template: 'chibi-punchline-v2',
@@ -34,7 +41,9 @@ const valid = () => ({
   script: 'A tiny hero guards the village snack stand. A giant arrives and asks for one tiny biscuit. The hero salutes and shares it.',
   captions: 'Tiny hero guards the snack stand. Giant asks for one biscuit. Hero shares it.',
   analysis: {
-    durationSeconds: 18, sceneCount: 5, textOnlyFramePct: 12, motionScore: 0.08,
+    durationSeconds: 18, sceneCount: 6, textOnlyFramePct: 12, motionScore: 0.08,
+    perSecondFrameDiff: Array(18).fill(0.025),
+    motionBar: { passed: true, shotCount: 6, lowMotionRatio: 0, perSecondFrameDiff: Array(18).fill(0.025) },
     maxFrozenSeconds: 0.4, blackFramePct: 0.2, audioRmsDb: -22,
     loudnessLufs: -16, aspectRatio: 9 / 16, hookVisualAt2s: true,
     captionReadable: true, captionSafeArea: true, sampledFrames: 8,
@@ -181,4 +190,25 @@ test('reused recipe seed is rejected in diversity history', () => {
   const prior = { ...candidate, videoId: 'seed-repeat', createdAt: '2026-12-01T12:00:00Z' };
   const result = evaluateDiversityGate(candidate, [prior], { nowMs: Date.parse('2026-12-02T12:00:00Z') });
   assert.ok(result.reasons.some(r => r.code === 'recipe_seed_reused'));
+});
+
+
+test('negative test: motion bar rejects static slide sequences', () => {
+  const candidate = valid();
+  candidate.analysis.motionBar = { passed: false, shotCount: 1, lowMotionRatio: 1, perSecondFrameDiff: Array(18).fill(0) };
+  candidate.analysis.perSecondFrameDiff = Array(18).fill(0);
+  candidate.analysis.sceneCount = 1;
+  const result = evaluateContentGate(candidate, []);
+  assert.ok(result.reasons.some(r => r.code === 'motion_bar_not_passed'));
+  assert.ok(result.reasons.some(r => r.code === 'motion_bar_insufficient_shots'));
+  assert.ok(result.reasons.some(r => r.code === 'motion_bar_static_slides'));
+});
+
+test('negative test: motion bar fails when camera move or parallax is unverified', () => {
+  const candidate = valid();
+  candidate.profileQc.cameraMoveVerified = false;
+  candidate.profileQc.layeredParallaxVerified = false;
+  const result = evaluateContentGate(candidate, []);
+  assert.ok(result.reasons.some(r => r.code === 'motion_bar_camera_move_unverified'));
+  assert.ok(result.reasons.some(r => r.code === 'motion_bar_parallax_unverified'));
 });
