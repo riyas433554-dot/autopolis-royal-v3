@@ -11,7 +11,7 @@ from pathlib import Path
 
 import numpy as np
 
-ANALYZER_VERSION = "ffmpeg-numpy-content-analyzer-1.0"
+ANALYZER_VERSION = "ffmpeg-numpy-content-analyzer-1.1-motion-bar"
 
 
 def _run(command, timeout=180):
@@ -62,6 +62,54 @@ def _hist_distance(left, right):
     return math.sqrt(max(0.0, 1.0 - min(1.0, coefficient)))
 
 
+
+def evaluate_motion_bar(scene_count, per_second_frame_diff, has_audio, profile_qc):
+    """Fail closed on static slides and missing reviewed camera/parallax evidence."""
+    reasons = []
+    required_shots = 6
+    motion_threshold = 0.01
+    max_low_motion_ratio = 0.20
+    values = [float(value) for value in (per_second_frame_diff or [])]
+    if not values or any(not math.isfinite(value) or value < 0 for value in values):
+        reasons.append("motion_bar_missing_per_second_metrics")
+    if not isinstance(scene_count, (int, float)) or scene_count < required_shots:
+        reasons.append("motion_bar_insufficient_shots")
+    low = [value < motion_threshold for value in values]
+    low_ratio = sum(low) / max(1, len(low))
+    longest_low_run = run = 0
+    for is_low in low:
+        run = run + 1 if is_low else 0
+        longest_low_run = max(longest_low_run, run)
+    if low_ratio > max_low_motion_ratio or longest_low_run >= 2:
+        reasons.append("motion_bar_static_slides")
+    if has_audio is not True:
+        reasons.append("motion_bar_audio_missing")
+    qc = profile_qc if isinstance(profile_qc, dict) else {}
+    if not isinstance(qc.get("distinctFramingCount"), (int, float)) or qc.get("distinctFramingCount", 0) < required_shots:
+        reasons.append("motion_bar_framing_review_failed")
+    if qc.get("cameraMoveVerified") is not True:
+        reasons.append("motion_bar_camera_move_unverified")
+    if qc.get("layeredParallaxVerified") is not True:
+        reasons.append("motion_bar_parallax_unverified")
+    if qc.get("captionsReadable") is not True:
+        reasons.append("motion_bar_captions_unreadable")
+    if qc.get("hookVisualAt2s") is not True:
+        reasons.append("motion_bar_hook_missing")
+    if qc.get("audioReviewed") is not True or qc.get("audioType") not in {"music", "sfx", "voice"}:
+        reasons.append("motion_bar_audio_type_unreviewed")
+    return {
+        "passed": not reasons,
+        "reasons": reasons,
+        "shotCount": int(scene_count) if isinstance(scene_count, (int, float)) else 0,
+        "requiredShotCount": required_shots,
+        "perSecondFrameDiff": values,
+        "motionThreshold": motion_threshold,
+        "lowMotionSeconds": sum(low),
+        "lowMotionRatio": round(low_ratio, 6),
+        "longestLowMotionRunSeconds": longest_low_run,
+    }
+
+
 def analyze_frame_sequence(frames, sample_rate=2.0):
     """Pure metrics helper, exposed for unit tests."""
     if not frames:
@@ -69,6 +117,16 @@ def analyze_frame_sequence(frames, sample_rate=2.0):
     gray = [np.mean(frame.astype(np.float32), axis=2) for frame in frames]
     diffs = [float(np.abs(gray[i] - gray[i - 1]).mean() / 255.0) for i in range(1, len(gray))]
     motion = float(np.mean(diffs)) if diffs else 0.0
+    per_second_buckets = {}
+    for index, value in enumerate(diffs, start=1):
+        second = max(0, int(math.ceil(index / float(sample_rate))) - 1)
+        per_second_buckets.setdefault(second, []).append(value)
+    per_second_frame_diff = [
+        float(np.mean(per_second_buckets[second]))
+        for second in sorted(per_second_buckets)
+    ]
+    low_motion_seconds = sum(value < 0.01 for value in per_second_frame_diff)
+    low_motion_ratio = low_motion_seconds / max(1, len(per_second_frame_diff))
     black_pct = 100.0 * sum(float(frame.mean()) < 8.0 for frame in gray) / len(gray)
     frozen_threshold = 0.003
     run = 0
@@ -84,6 +142,9 @@ def analyze_frame_sequence(frames, sample_rate=2.0):
     cuts = [i for i in range(1, len(histograms)) if _hist_distance(histograms[i - 1], histograms[i]) > 0.30]
     return {
         "motionScore": motion,
+        "perSecondFrameDiff": per_second_frame_diff,
+        "lowMotionSeconds": low_motion_seconds,
+        "lowMotionRatio": round(low_motion_ratio, 6),
         "blackFramePct": black_pct,
         "maxFrozenSeconds": max_frozen,
         "sceneCount": len(cuts) + 1,
@@ -171,6 +232,14 @@ def analyze_video_content(path, payload):
             text_only += 1
     text_only_pct = 100.0 * text_only / len(keyframes)
     audio_rms, lufs = _audio_metrics(path)
+    profile_qc = {
+        **(visual.get("profileQc") if isinstance(visual.get("profileQc"), dict) else {}),
+        "reviewedBy": visual.get("profileQcReviewedBy"),
+        "reviewedAt": visual.get("profileQcReviewedAt"),
+    }
+    motion_bar = evaluate_motion_bar(
+        measured["sceneCount"], measured["perSecondFrameDiff"], has_audio, profile_qc
+    )
 
     recipe = payload.get("content_recipe") if isinstance(payload.get("content_recipe"), dict) else {}
     compliance = payload.get("content_compliance") if isinstance(payload.get("content_compliance"), dict) else {}
@@ -182,11 +251,7 @@ def analyze_video_content(path, payload):
         "recipe": recipe,
         "agentId": str(recipe.get("agent_id") or ""),
         "modelRoute": str(recipe.get("model_route") or ""),
-        "profileQc": {
-            **(visual.get("profileQc") if isinstance(visual.get("profileQc"), dict) else {}),
-            "reviewedBy": visual.get("profileQcReviewedBy"),
-            "reviewedAt": visual.get("profileQcReviewedAt"),
-        },
+        "profileQc": profile_qc,
         "profile": str(recipe.get("profile") or payload.get("profile") or ""),
         "template": str(recipe.get("template") or ""),
         "seed": str(recipe.get("seed") or ""),
@@ -204,6 +269,10 @@ def analyze_video_content(path, payload):
             "sceneCount": measured["sceneCount"],
             "textOnlyFramePct": text_only_pct,
             "motionScore": measured["motionScore"],
+            "perSecondFrameDiff": measured["perSecondFrameDiff"],
+            "lowMotionSeconds": measured["lowMotionSeconds"],
+            "lowMotionRatio": measured["lowMotionRatio"],
+            "motionBar": motion_bar,
             "maxFrozenSeconds": measured["maxFrozenSeconds"],
             "blackFramePct": measured["blackFramePct"],
             "audioRmsDb": audio_rms,
