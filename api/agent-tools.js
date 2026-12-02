@@ -22,6 +22,27 @@ function requiredText(value, name, maxLength) {
 
 export async function executeAgentTool(name, args = {}, context) {
   const { task, profile } = context;
+  if (name === 'generate_audio_preview') {
+    requireCompanyContext(task, profile);
+    if (!requiresPreviewReview(task) || !allowedPreviewKinds(task).has('audio')) {
+      throw new Error('VoiceStudio audio preview is only for audio deliverables');
+    }
+    const script = requiredText(args.script, 'script', 4000);
+    const base = String(process.env.VIDEO_RENDERER_URL || '').trim().replace(/\\/$/, '');
+    const token = String(process.env.VIDEO_RENDERER_TOKEN || '').trim();
+    if (!base || !token) throw new Error('VIDEO_RENDERER_URL and VIDEO_RENDERER_TOKEN are required for VoiceStudio audio preview');
+    const response = await fetch(base + '/v1/audio/previews', {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+      body: JSON.stringify({ task_id: task.id, script, voice: ['Bella','default','lessac'].includes(args.voice) ? args.voice : 'Bella' }),
+      signal: AbortSignal.timeout(600000),
+    });
+    if (!response.ok) throw new Error('VoiceStudio audio preview failed with HTTP ' + response.status + ': ' + (await response.text()).slice(0, 300));
+    const payload = await response.json();
+    const previewUrl = await verifyPreviewUrl(payload.audio_url, 'audio');
+    return { ok: true, preview_kind: 'audio', preview_url: previewUrl, note: 'VoiceStudio generated and uploaded a WAV preview. Owner must listen before passing the task.' };
+  }
+
   if (name === 'publish_game_preview') {
     requireCompanyContext(task, profile);
     if (!requiresPreviewReview(task) || !allowedPreviewKinds(task).has('playable')) {
