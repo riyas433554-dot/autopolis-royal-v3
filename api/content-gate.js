@@ -203,8 +203,18 @@ export function evaluateContentGate(candidate, history = [], options = {}) {
   const recipe = candidate?.recipe && typeof candidate.recipe === 'object' ? candidate.recipe : {};
   const recipeText = value => typeof value === 'string' ? value.trim().length > 0 : value && typeof value === 'object';
   if (!recipeText(recipe.hook)) fail(reasons, 'recipe_missing_hook', 'hook must define the 0-2 second opening');
-  if (!Array.isArray(recipe.beats) || recipe.beats.length < 3) fail(reasons, 'recipe_missing_beats', 'at least 3 story beats required');
-  if (!Array.isArray(recipe.shots) || recipe.shots.length < 3) fail(reasons, 'recipe_missing_shots', 'at least 3 distinct shot instructions required');
+  if (!Array.isArray(recipe.beats) || recipe.beats.length < 3) {
+    fail(reasons, 'recipe_missing_beats', 'at least 3 story beats required');
+  } else {
+    const beatEvents = recipe.beats.map(beat => typeof beat === 'string' ? beat : (beat?.event || beat?.action || beat?.description || '')).map(value => String(value).trim()).filter(Boolean);
+    if (new Set(beatEvents).size < 3) fail(reasons, 'recipe_beats_not_distinct', 'at least 3 distinct beat events required');
+  }
+  if (!Array.isArray(recipe.shots) || recipe.shots.length < 3) {
+    fail(reasons, 'recipe_missing_shots', 'at least 3 distinct shot instructions required');
+  } else {
+    const shotTypes = recipe.shots.map(shot => typeof shot === 'string' ? shot : JSON.stringify(shot)).map(value => String(value).trim()).filter(Boolean);
+    if (new Set(shotTypes).size < 3) fail(reasons, 'recipe_shots_not_distinct', 'at least 3 distinct shot types required');
+  }
   if (!recipeText(recipe.camera)) fail(reasons, 'recipe_missing_camera', 'camera direction required');
   if (!recipeText(recipe.transitions)) fail(reasons, 'recipe_missing_transitions', 'transition plan required');
   if (!recipeText(recipe.caption_style)) fail(reasons, 'recipe_missing_caption_style', 'caption style required');
