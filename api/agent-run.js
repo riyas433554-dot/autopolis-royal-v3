@@ -259,7 +259,7 @@ export default async function handler(req, res) {
       { type: 'function', function: {
         name: 'create_followup_task',
         description: 'Create one bounded internal follow-up task in the same company, maximum three per parent. It remains queued and does not contact clients.',
-        parameters: { type: 'object', properties: { title: { type: 'string', maxLength: 160 }, description: { type: 'string', maxLength: 2500 }, deliverable_type: { type: 'string', enum: ['app','website','automation','game','ad','video','reel','anime','movie','proposal','report','design','code','other'] }, priority: { type: 'string', enum: ['low','medium','high','critical'] } }, required: ['title','description','deliverable_type','priority'], additionalProperties: false },
+        parameters: { type: 'object', properties: { title: { type: 'string', maxLength: 160 }, description: { type: 'string', maxLength: 2500 }, deliverable_type: { type: 'string', enum: ['app','website','automation','game','ad','video','reel','anime','movie','proposal','report','design','code','other','audio','blender','vfx','cgi','3d'] }, priority: { type: 'string', enum: ['low','medium','high','critical'] } }, required: ['title','description','deliverable_type','priority'], additionalProperties: false },
       }},
     ];
     const tools = profile.lifecycle_status === 'company' ? companyTools : [searchTool];
@@ -359,7 +359,7 @@ export default async function handler(req, res) {
       status: taskFinalStatus,
       progress: taskProgress,
       result,
-      error: null,
+      error: taskFinalStatus === 'awaiting_preview' ? (isVideoTask ? 'Waiting for render QC and public YouTube release; not passed.' : 'Actual playable/audio/rendered preview missing; report or source code alone cannot pass.') : null,
       completed_at: completedAt,
       claimed_agent_id: null,
       lease_expires_at: null,
