@@ -185,6 +185,17 @@ def profile_provider(profile, env=None):
     return provider
 
 
+def validate_recipe_provider_route(profile, recipe, provider):
+    get_profile(profile)
+    if not isinstance(recipe, dict):
+        raise ValueError("Reel recipe is required for provider route validation")
+    expected = str(recipe.get("model_route") or "").strip().lower()
+    actual = str(provider or "").strip().lower()
+    if not expected or expected != actual:
+        raise ValueError("Recipe model_route must exactly match the configured profile provider")
+    return actual
+
+
 def validate_renderer_profile(profile, render_source):
     config = get_profile(profile)
     if render_source == "motion_graphics" and config["slug"] != "typographic-explainer":
