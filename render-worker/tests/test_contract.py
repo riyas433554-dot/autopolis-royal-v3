@@ -385,3 +385,39 @@ def test_render_request_accepts_only_public_https_reference_video():
             script="Narration", callback_url="https://autopolis.example/callback",
             reference_url="http://127.0.0.1/private.mp4",
         )
+
+
+def test_reference_video_download_extracts_evenly_spaced_frames(monkeypatch, tmp_path):
+    class FakeResponse:
+        status_code = 200
+        ok = True
+        headers = {"content-type": "video/mp4"}
+        def iter_content(self, chunk_size):
+            assert chunk_size == 1024 * 1024
+            yield b"reference-video"
+        def close(self):
+            pass
+
+    calls = []
+    monkeypatch.setattr(main.socket, "getaddrinfo", lambda *args, **kwargs: [
+        (None, None, None, None, ("93.184.216.34", 443)),
+    ])
+    monkeypatch.setattr(main.requests, "get", lambda url, **kwargs: (calls.append((url, kwargs)) or FakeResponse()))
+    monkeypatch.setattr(main, "_probe", lambda path, require_audio=False: {"duration_seconds": 12.0})
+    def fake_run(args, **kwargs):
+        open(args[-1], "wb").write(b"png")
+    monkeypatch.setattr(main.subprocess, "run", fake_run)
+
+    frames = main._download_reference_frames("https://cdn.example/ref.mp4", str(tmp_path), 3)
+    assert len(frames) == 3
+    assert all(open(frame, "rb").read() == b"png" for frame in frames)
+    assert calls[0][1]["allow_redirects"] is False
+
+
+def test_reference_video_rejects_private_dns_before_download(monkeypatch, tmp_path):
+    monkeypatch.setattr(main.socket, "getaddrinfo", lambda *args, **kwargs: [
+        (None, None, None, None, ("10.0.0.2", 443)),
+    ])
+    monkeypatch.setattr(main.requests, "get", lambda *args, **kwargs: pytest.fail("must not download private address"))
+    with pytest.raises(RuntimeError, match="non-public IP"):
+        main._download_reference_frames("https://private.example/ref.mp4", str(tmp_path), 1)
