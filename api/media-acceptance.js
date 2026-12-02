@@ -24,13 +24,24 @@ export function normalizePreviewUrl(value) {
   }
 }
 
+function taskMediaText(task = {}) {
+  return String(task.title || '') + '\n' + String(task.description || '');
+}
+
 export function requiresPreviewReview(task = {}) {
   const type = String(task.deliverable_type || '').trim().toLowerCase();
   if (VIDEO_TYPES.has(type) || PREVIEW_TYPES.has(type)) return true;
-  if (type !== 'design') return false;
-  return /\b(blender|vfx|cgi|3d scene|3d render|visual effects)\b/i.test(
-    String(task.title || '') + '\n' + String(task.description || ''),
-  );
+  return /\b(blender|vfx|cgi|3d scene|3d render|visual effects|audio|voiceover|voice-over|sound effects|sfx|gameplay preview|game build|playable game)\b/i.test(taskMediaText(task));
+}
+
+export function allowedPreviewKinds(task = {}) {
+  const type = String(task.deliverable_type || '').trim().toLowerCase();
+  const text = taskMediaText(task);
+  if (type === 'audio' || /\b(audio|voiceover|voice-over|sound effects|sfx)\b/i.test(text)) return new Set(['audio']);
+  if (type === 'game' || /\b(gameplay preview|game build|playable game)\b/i.test(text)) return new Set(['playable', 'interactive']);
+  if (type === 'blender' || type === 'vfx' || type === 'cgi' || type === '3d' ||
+      /\b(blender|vfx|cgi|3d scene|3d render|visual effects)\b/i.test(text)) return new Set(['image', 'video', 'interactive']);
+  return new Set(['image', 'video', 'interactive']);
 }
 
 export function extractPreviewEvidence(result) {
@@ -57,7 +68,7 @@ export function canPassMediaTask(task = {}, renderJob = null) {
   if (task.status !== 'awaiting_review') return { allowed: false, reason: 'Media task must be awaiting owner preview review before it can pass.' };
   const evidence = extractPreviewEvidence(task.result);
   if (!evidence) return { allowed: false, reason: 'A visible playable/rendered/audio preview is required; report or source code alone is not acceptable.' };
-  const allowedKinds = PREVIEW_KIND_BY_TYPE[type] || new Set(['image', 'video', 'interactive']);
+  const allowedKinds = PREVIEW_KIND_BY_TYPE[type] || allowedPreviewKinds(task);
   if (!allowedKinds.has(evidence.preview_kind)) {
     return { allowed: false, reason: 'Preview type does not match the deliverable; submit the required playable/audio/visual preview.' };
   }
