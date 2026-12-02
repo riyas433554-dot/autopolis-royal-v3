@@ -231,6 +231,7 @@ export default async function handler(req, res) {
       '- Produce a complete, self-contained deliverable for this assigned task.\n' +
       '- Actual tools are available only when listed in the tool schema. A tool result is the only proof that an action occurred.\n' +
       '- For any task whose deliverable type OR title/brief identifies a game, audio/SFX, Blender, VFX, CGI, 3D scene, or visual effects output, create an actual playable/audio/rendered preview and call submit_preview with its real public HTTPS URL. A report or source files alone are NOT completion.\n' +
+      '- For audio tasks, call generate_audio_preview with the actual narration/voice script; it uses VoiceStudio and returns a WAV player URL. Do not pass an audio task with only a script or report.\\n' +
       '- For any task whose deliverable type OR title/brief identifies a game, produce a self-contained playable browser preview using publish_game_preview; source files or reports alone do not count as preview. This is a browser preview, not a native Godot export.\\n' +
       '- For video tasks, produce a full render; the task stays awaiting_preview until QC and public YouTube publication are confirmed, then awaits owner preview review.\n' +
       '- Company agents should write complete project files with write_artifact_file when building apps, websites, games or automations; keep drafts private for owner review.\n' +
@@ -251,6 +252,11 @@ export default async function handler(req, res) {
         name: 'write_artifact_file',
         description: 'Write one private source file into this company task deliverable. Use safe relative project paths and text source only. Never write secrets, .env files, dependencies, or binary data.',
         parameters: { type: 'object', properties: { path: { type: 'string', maxLength: 160 }, content: { type: 'string', maxLength: 100000 } }, required: ['path','content'], additionalProperties: false },
+      }},
+      { type: 'function', function: {
+        name: 'generate_audio_preview',
+        description: 'Use VoiceStudio Piper to synthesize the provided narration/SFX voice script and upload a WAV preview for the current company audio task.',
+        parameters: { type: 'object', properties: { script: { type: 'string', minLength: 1, maxLength: 4000 }, voice: { type: 'string', enum: ['Bella','default','lessac'] } }, required: ['script'], additionalProperties: false },
       }},
       { type: 'function', function: {
         name: 'publish_game_preview',
@@ -299,7 +305,7 @@ export default async function handler(req, res) {
             try {
               const args = JSON.parse(toolCall.function?.arguments || '{}');
               toolResult = await executeAgentTool(toolCall.function?.name, args, { task, agent: agentRow, profile });
-              if (['submit_preview', 'publish_game_preview'].includes(toolCall.function?.name) && toolResult?.ok === true) {
+              if (['submit_preview', 'publish_game_preview', 'generate_audio_preview'].includes(toolCall.function?.name) && toolResult?.ok === true) {
                 previewEvidence = { kind: toolResult.preview_kind, url: toolResult.preview_url };
               }
             } catch (toolError) {
