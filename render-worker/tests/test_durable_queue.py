@@ -1,5 +1,7 @@
 import pytest
+import requests
 
+import durable_queue
 from durable_queue import DurableQueueClient
 
 
@@ -24,7 +26,10 @@ class FakeHttp:
 
     def post(self, url, **kwargs):
         self.calls.append((url, kwargs))
-        return self.responses.pop(0)
+        result = self.responses.pop(0)
+        if isinstance(result, Exception):
+            raise result
+        return result
 
 
 def test_claim_uses_internal_api_token_and_returns_pgmq_message():
@@ -101,3 +106,21 @@ def test_feature_flag_disabled_keeps_legacy_worker_mode(monkeypatch):
     monkeypatch.setenv("VIDEO_RENDER_PGMQ_ENABLED", "false")
     client = DurableQueueClient()
     assert client.enabled is False
+
+
+def test_claim_retries_transient_tls_failure(monkeypatch):
+    monkeypatch.setattr(durable_queue.time, "sleep", lambda _delay: None)
+    message = {"msg_id": 31, "read_ct": 1, "message": {"job_id": "render-31"}}
+    http = FakeHttp([
+        requests.exceptions.SSLError("unexpected EOF while reading"),
+        FakeResponse(body={"ok": True, "message": message}),
+    ])
+    client = DurableQueueClient(
+        "https://autopolis.example/api/video-render-queue",
+        "token",
+        http,
+        feature_enabled=True,
+    )
+
+    assert client.claim() == message
+    assert len(http.calls) == 2
