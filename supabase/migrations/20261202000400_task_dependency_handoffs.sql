@@ -19,6 +19,24 @@ create table if not exists public.task_dependencies (
   created_at timestamptz not null default now(),
   check (task_id <> depends_on_task_id),
   check (artifact_version is null or artifact_version > 0),
+  check (jsonb_typeof(acceptance_criteria) = 'array'),
+  check (jsonb_typeof(qc_evidence) = 'object'),
+  check (handoff_status not in ('submitted','accepted') or
+    (artifact_uri like 'https://%' and artifact_sha256 ~ '^[a-fA-F0-9]{64}
+);
+
+create index if not exists task_dependencies_downstream_idx
+  on public.task_dependencies(task_id, handoff_status);
+create index if not exists task_dependencies_upstream_idx
+  on public.task_dependencies(depends_on_task_id);
+
+alter table public.task_dependencies enable row level security;
+revoke all on public.task_dependencies from public, anon, authenticated;
+grant select, insert, update, delete on public.task_dependencies to service_role;
+grant usage, select on sequence public.task_dependencies_id_seq to service_role;
+ and
+     artifact_version > 0 and coalesce(length(trim(spec_version)), 0) > 0)),
+  check (handoff_status <> 'accepted' or (accepted_at is not null and coalesce(length(trim(accepted_by)), 0) > 0)),
   unique (task_id, depends_on_task_id)
 );
 
