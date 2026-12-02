@@ -57,3 +57,24 @@ def test_voice_studio_tts_does_not_retry_non_transient_client_error(monkeypatch,
 
     assert len(calls) == 1
     assert delays == []
+
+
+def test_voice_studio_tts_caps_transient_retries(monkeypatch, tmp_path):
+    monkeypatch.setenv("VOICE_STUDIO_URL", "https://voice.example")
+    monkeypatch.setenv("VOICE_STUDIO_API_KEY", "worker-secret")
+    monkeypatch.setenv("VOICE_STUDIO_MODEL", "piper")
+    calls = []
+    delays = []
+
+    def fake_post(url, **kwargs):
+        calls.append(url)
+        return FakeResponse(502, text="Bad Gateway", content_type="text/html")
+
+    monkeypatch.setattr(main.requests, "post", fake_post)
+    monkeypatch.setattr(main.time, "sleep", delays.append)
+
+    with pytest.raises(RuntimeError, match="HTTP 502"):
+        main._generate_voice_studio_audio("Hello Autopolis.", str(tmp_path / "voice.wav"))
+
+    assert len(calls) == 3
+    assert delays == [2, 4]
