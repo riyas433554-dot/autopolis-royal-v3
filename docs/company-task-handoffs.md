@@ -25,6 +25,8 @@ Owner-only action. Assign an existing Supabase Auth user to a company-specific r
 
 Use `role: "qc"` to assign a QC reviewer. Reviewer assignments are stored in the draft migration's `company_handoff_reviewers` table.
 
+Owner can deactivate an assignment with `{ "action": "remove_reviewer", "reviewer_id": 7 }`.
+
 ### Link a prerequisite
 
 ```json
