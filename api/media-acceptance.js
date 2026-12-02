@@ -31,7 +31,7 @@ function taskMediaText(task = {}) {
 export function requiresPreviewReview(task = {}) {
   const type = String(task.deliverable_type || '').trim().toLowerCase();
   if (VIDEO_TYPES.has(type) || PREVIEW_TYPES.has(type)) return true;
-  return /\b(blender|vfx|cgi|3d scene|3d render|visual effects|audio|voiceover|voice-over|sound effects|sfx|gameplay preview|game build|playable game)\b/i.test(taskMediaText(task));
+  return /\b(blender|vfx|cgi|3d scene|3d render|visual effects|audio|voiceover|voice-over|sound effects|sfx|game preview|gameplay|game build|playable game)\b/i.test(taskMediaText(task));
 }
 
 export function allowedPreviewKinds(task = {}) {
