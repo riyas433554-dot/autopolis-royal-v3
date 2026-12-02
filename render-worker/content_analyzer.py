@@ -180,6 +180,8 @@ def analyze_video_content(path, payload):
     captions_required = bool(captions.strip())
     return {
         "recipe": recipe,
+        "agentId": str(recipe.get("agent_id") or ""),
+        "modelRoute": str(recipe.get("model_route") or ""),
         "profileQc": {
             **(visual.get("profileQc") if isinstance(visual.get("profileQc"), dict) else {}),
             "reviewedBy": visual.get("profileQcReviewedBy"),
