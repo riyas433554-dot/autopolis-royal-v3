@@ -1,4 +1,5 @@
 import supabase from './db-client.js';
+import { normalizeReferenceUrl } from './video-renderer.js';
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -20,6 +21,16 @@ export default async function handler(req, res) {
       const priority = ['low', 'medium', 'high', 'critical'].includes(body.priority) ? body.priority : 'medium';
       const deliverableTypes = ['app', 'website', 'automation', 'game', 'ad', 'video', 'reel', 'anime', 'movie', 'proposal', 'report', 'design', 'code', 'other'];
       const deliverable_type = deliverableTypes.includes(body.deliverable_type) ? body.deliverable_type : 'report';
+      const youtube_account_id = typeof body.youtube_account_id === 'string' ? body.youtube_account_id.trim() : '';
+      let reference_url = null;
+      try { reference_url = normalizeReferenceUrl(body.reference_url); }
+      catch (referenceError) { return res.status(400).json({ error: String(referenceError?.message || referenceError) }); }
+      if (youtube_account_id) {
+        const { data: account, error: accountError } = await supabase.from('connected_accounts')
+          .select('account_id,status').eq('provider', 'youtube').eq('account_id', youtube_account_id).maybeSingle();
+        if (accountError) throw accountError;
+        if (!account || account.status !== 'connected') return res.status(400).json({ error: 'Selected YouTube account is not connected' });
+      }
       const company_id = body.company_id === null || body.company_id === undefined || body.company_id === ''
         ? null : Number(body.company_id);
       const assigned_agent_id = body.assigned_agent_id === null || body.assigned_agent_id === undefined || body.assigned_agent_id === ''
@@ -55,6 +66,8 @@ export default async function handler(req, res) {
         company_id,
         assigned_agent_id,
         deliverable_type,
+        youtube_account_id: youtube_account_id || null,
+        reference_url,
         status: 'queued',
         progress: 0
       }).select().single();
@@ -67,6 +80,20 @@ export default async function handler(req, res) {
       if (status !== undefined) patch.status = status;
       if (progress !== undefined) patch.progress = progress;
       if (agent_name !== undefined) patch.agent_name = agent_name;
+      if (Object.hasOwn(req.body || {}, 'youtube_account_id')) {
+        const accountId = typeof req.body.youtube_account_id === 'string' ? req.body.youtube_account_id.trim() : '';
+        if (accountId) {
+          const { data: account, error: accountError } = await supabase.from('connected_accounts')
+            .select('account_id,status').eq('provider', 'youtube').eq('account_id', accountId).maybeSingle();
+          if (accountError) throw accountError;
+          if (!account || account.status !== 'connected') return res.status(400).json({ error: 'Selected YouTube account is not connected' });
+        }
+        patch.youtube_account_id = accountId || null;
+      }
+      if (Object.hasOwn(req.body || {}, 'reference_url')) {
+        try { patch.reference_url = normalizeReferenceUrl(req.body.reference_url); }
+        catch (referenceError) { return res.status(400).json({ error: String(referenceError?.message || referenceError) }); }
+      }
       if (status === 'queued') {
         patch.progress = 0;
         patch.error = null;

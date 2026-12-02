@@ -31,6 +31,8 @@ type CityTask = {
   company_id?: number | null;
   assigned_agent_id?: number | null;
   deliverable_type?: string;
+  youtube_account_id?: string | null;
+  reference_url?: string | null;
   error?: string | null;
   result?: string | null;
 };
@@ -94,18 +96,40 @@ export default function AgentTaskRunner() {
     return available.find(agent => agent.building_slug === task.building_slug) || available[0];
   };
 
+  const saveVideoSettings = async (task: CityTask) => {
+    if (!selectedYoutubeAccountId || !referenceUrl.trim()) {
+      setError('Choose a connected YouTube channel and provide a direct HTTPS MP4 reference first.');
+      return;
+    }
+    setBusy(task.id);
+    setError('');
+    setMessage('');
+    try {
+      await api('/api/tasks', {
+        method: 'PUT',
+        body: JSON.stringify({
+          id: task.id,
+          youtube_account_id: selectedYoutubeAccountId,
+          reference_url: referenceUrl.trim(),
+        }),
+      });
+      setMessage(`Saved video destination and reference on task #${task.id}. The autonomous company runner will pick it up.`);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save video task settings');
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const runTask = async (task: CityTask) => {
+    const isVideoTask = ['video', 'reel', 'anime', 'movie'].includes(String(task.deliverable_type || '').toLowerCase());
+    if (isVideoTask) {
+      await saveVideoSettings(task);
+      return;
+    }
     if (!token.trim()) {
       setError('Enter the owner lifecycle token to run a task.');
-      return;
-    }
-    const isVideoTask = ['video', 'reel', 'anime', 'movie'].includes(String(task.deliverable_type || '').toLowerCase());
-    if (isVideoTask && !selectedYoutubeAccountId) {
-      setError('Select the connected YouTube channel for this video task.');
-      return;
-    }
-    if (isVideoTask && !referenceUrl.trim()) {
-      setError('Add a direct public HTTPS MP4 reference URL for this video task.');
       return;
     }
     const agent = assignedAgent(task);
@@ -143,6 +167,9 @@ export default function AgentTaskRunner() {
     if (!token.trim()) { setError('Enter the owner lifecycle token to run the queue.'); return; }
     setBusy('next'); setError(''); setMessage('');
     try {
+      if (selectedYoutubeAccountId && referenceUrl.trim()) {
+        await Promise.all(queued.filter(task => ['video', 'reel', 'anime', 'movie'].includes(String(task.deliverable_type || '').toLowerCase())).map(task => api('/api/tasks', { method: 'PUT', body: JSON.stringify({ id: task.id, youtube_account_id: selectedYoutubeAccountId, reference_url: referenceUrl.trim() }) })));
+      }
       const result = await api('/api/agent-run', {
         method: 'POST',
         headers: { Authorization: 'Bearer ' + token.trim() },
@@ -201,7 +228,7 @@ export default function AgentTaskRunner() {
         {queued.map(task => {
           const agent = assignedAgent(task);
           return <article key={task.id} className="rounded-2xl border border-white/10 bg-black/20 p-3">
-            <div className="flex flex-wrap items-start gap-2"><div className="min-w-0 flex-1"><p className="text-sm font-bold text-white">#{task.id} · {task.title}</p><p className="mt-0.5 text-[10px] text-slate-500">{task.building_slug} · {task.priority}{task.company_id ? ' · company #' + task.company_id : ''} · {task.deliverable_type || 'report'}</p></div><button onClick={() => void runTask(task)} disabled={busy !== null || !agent} className="rounded-full bg-emerald-400 px-3 py-2 text-[10px] font-black text-slate-950 disabled:opacity-50">{busy === task.id ? 'RUNNING…' : 'RUN TASK'}</button></div>
+            <div className="flex flex-wrap items-start gap-2"><div className="min-w-0 flex-1"><p className="text-sm font-bold text-white">#{task.id} · {task.title}</p><p className="mt-0.5 text-[10px] text-slate-500">{task.building_slug} · {task.priority}{task.company_id ? ' · company #' + task.company_id : ''} · {task.deliverable_type || 'report'}</p></div><button onClick={() => void runTask(task)} disabled={busy !== null || !agent || (['video', 'reel', 'anime', 'movie'].includes(String(task.deliverable_type || '').toLowerCase()) && (!selectedYoutubeAccountId || !referenceUrl.trim()))} className="rounded-full bg-emerald-400 px-3 py-2 text-[10px] font-black text-slate-950 disabled:opacity-50">{busy === task.id ? 'SAVING…' : ['video', 'reel', 'anime', 'movie'].includes(String(task.deliverable_type || '').toLowerCase()) ? 'SAVE & AUTO RUN' : 'RUN TASK'}</button></div>
             <select value={String(agent?.id || '')} onChange={e => setChoice(prev => ({ ...prev, [task.id]: e.target.value }))} className="mt-2 w-full rounded-xl border border-white/10 bg-[#151228] px-3 py-2 text-xs text-white">
               <option value="">Choose ECC agent…</option>
               {(task.company_id ? eligible.filter(option => option.lifecycle_status === 'company' && Number(option.company_id) === Number(task.company_id)) : eligible).map(option => <option key={option.id} value={option.id}>{option.name} — {option.role} · {option.building_slug}</option>)}
