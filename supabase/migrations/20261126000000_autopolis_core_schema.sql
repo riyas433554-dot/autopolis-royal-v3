@@ -2,13 +2,6 @@
 -- DDL only: intentionally excludes all demo/seed INSERT statements.
 -- IF NOT EXISTS keeps this additive for databases initialized from schema.sql.
 
-CREATE TABLE IF NOT EXISTS + seed guarded by ON CONFLICT / NOT EXISTS.
--- Secrets: NONE in this file. OAuth tokens (if ever added) must be stored encrypted
--- server-side only — never in frontend code, never in this file.
--- After running, verify at:  /api/bootstrap
--- ═══════════════════════════════════════════════════════════════════════════
-
--- ── Core city ────────────────────────────────────────────────────────────────
 create table if not exists buildings (
   id serial primary key, slug text not null, name text, purpose text, district text,
   description text, status text default 'operational', departments text,
