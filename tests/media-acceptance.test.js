@@ -34,6 +34,16 @@ test('preview evidence rejects non-HTTPS, credentials, localhost and mismatched 
   assert.equal(canPassMediaTask({ deliverable_type: 'audio', result: 'AUTOPOLIS_PREVIEW:image|https://cdn.example/a.png' }, null).allowed, false);
 });
 
+test('generic task types with Blender, audio or playable game briefs still require the matching preview', () => {
+  const blender = { deliverable_type: 'report', status: 'awaiting_review', title: 'Blender scene render', result: 'AUTOPOLIS_PREVIEW:image|https://cdn.example/scene.png' };
+  const audio = { deliverable_type: 'report', status: 'awaiting_review', title: 'Audio SFX', result: 'AUTOPOLIS_PREVIEW:audio|https://cdn.example/sfx.mp3' };
+  const game = { deliverable_type: 'report', status: 'awaiting_review', title: 'Game preview build', result: 'AUTOPOLIS_PREVIEW:playable|https://preview.example/game' };
+  assert.equal(canPassMediaTask(blender, null).allowed, true);
+  assert.equal(canPassMediaTask(audio, null).allowed, true);
+  assert.equal(canPassMediaTask(game, null).allowed, true);
+  assert.equal(canPassMediaTask({ ...audio, result: 'Report only' }, null).allowed, false);
+});
+
 test('design task becomes preview-gated when its brief names Blender, VFX, CGI or a 3D scene', () => {
   assert.equal(requiresPreviewReview({ deliverable_type: 'design', title: 'Blender scene render' }), true);
   assert.equal(requiresPreviewReview({ deliverable_type: 'design', title: 'Logo design' }), false);

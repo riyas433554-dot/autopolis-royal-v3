@@ -1,6 +1,7 @@
 import supabase from './db-client.js';
 import { normalizeArtifactPath, artifactMimeType, validateArtifactContent } from './artifact-utils.js';
 import { verifyPreviewUrl } from './preview-url-verifier.js';
+import { allowedPreviewKinds, requiresPreviewReview } from './media-acceptance.js';
 
 const DELIVERABLE_TYPES = new Set(['app','website','automation','game','ad','video','reel','anime','movie','proposal','report','design','code','other','audio','blender','vfx','cgi','3d']);
 const PRIORITIES = new Set(['low','medium','high','critical']);
@@ -22,15 +23,10 @@ export async function executeAgentTool(name, args = {}, context) {
   const { task, profile } = context;
   if (name === 'submit_preview') {
     requireCompanyContext(task, profile);
-    const type = String(task?.deliverable_type || '').trim().toLowerCase();
     const kind = String(args.kind || '').trim().toLowerCase();
-    const allowedKinds = type === 'game' ? new Set(['playable', 'interactive'])
-      : type === 'audio' ? new Set(['audio'])
-      : new Set(['image', 'video', 'interactive']);
-    if (!['game','audio','blender','vfx','cgi','3d','design'].includes(type)) {
-      throw new Error('Preview submission is only for game, audio, Blender, VFX, CGI, 3D or visual design tasks');
-    }
-    if (!allowedKinds.has(kind)) throw new Error('Preview kind does not match the deliverable type');
+    if (!requiresPreviewReview(task)) throw new Error('This task is not classified as a media deliverable requiring preview evidence');
+    const allowedKinds = allowedPreviewKinds(task);
+    if (!allowedKinds.has(kind)) throw new Error('Preview kind does not match the task media type');
     const url = await verifyPreviewUrl(args.url, kind);
     return { ok: true, preview_kind: kind, preview_url: url, note: 'Preview evidence captured. Include the exact returned preview URL in the final deliverable.' };
   }
