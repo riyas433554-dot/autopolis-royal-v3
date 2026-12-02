@@ -17,6 +17,8 @@ jobs:
       - run: npm test
       - name: Lint durable queue and media preview acceptance
         run: npx eslint api/video-render-queue-core.js api/video-render-queue.js api/media-acceptance.js api/preview-url-verifier.js api/tasks.js api/agent-tools.js api/agent-run.js api/video-render-callback.js api/video-render-storage.js api/youtube-publish.js api/company-output.js api/game-preview.js src/components/AgentTaskRunner.tsx
+      - name: Lint content gate modules and tests
+        run: npx eslint api/content-gate.js api/publish-policy.js api/__tests__/content-gate.test.js api/__tests__/publish-policy.test.js
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
