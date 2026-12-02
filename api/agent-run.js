@@ -348,7 +348,6 @@ export default async function handler(req, res) {
       if (filesAttachError) throw filesAttachError;
     }
     const completedAt = new Date().toISOString();
-    const isVideoTask = ['video', 'reel', 'anime', 'movie'].includes(String(task.deliverable_type || '').toLowerCase());
     const needsPreview = requiresPreviewReview(task);
     const taskFinalStatus = isVideoTask || (needsPreview && !previewEvidence)
       ? 'awaiting_preview'
