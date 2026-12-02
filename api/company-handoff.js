@@ -108,15 +108,29 @@ export default async function handler(req, res) {
       })), { task_id: String(taskId), depends_on_task_id: String(prerequisiteId), accepted: false }];
       const graph = validateTaskGraph(graphTasks, graphEdges);
       if (!graph.ok) return res.status(409).json({ error: 'Dependency graph invalid', details: graph.errors });
-      const { data, error } = await supabase.from('task_dependencies').insert({
-        task_id: taskId,
-        depends_on_task_id: prerequisiteId,
-        acceptance_criteria: criteria,
-        handoff_status: 'pending',
-      }).select().single();
-      if (error?.code === '23505') return res.status(409).json({ error: 'Dependency already exists' });
-      if (error) throw error;
-      return res.status(201).json({ ok: true, dependency: data });
+      const { data: linkResult, error: linkError } = await supabase.rpc('link_task_dependency', {
+        p_task_id: taskId,
+        p_depends_on_task_id: prerequisiteId,
+        p_acceptance_criteria: criteria,
+      });
+      if (linkError?.code === '23505') return res.status(409).json({ error: 'Dependency already exists' });
+      if (linkError) throw linkError;
+      if (!linkResult?.ok) {
+        const code = linkResult?.code || 'dependency_link_failed';
+        const status = ['task_not_found', 'prerequisite_not_found'].includes(code) ? 404
+          : code === 'invalid_acceptance_criteria' || code === 'invalid_task_id' ? 400 : 409;
+        const messages = {
+          task_not_found: 'Downstream task not found',
+          prerequisite_not_found: 'Prerequisite task not found',
+          downstream_not_queued: 'Dependencies can only be added while downstream task is queued',
+          self_dependency: 'A task cannot depend on itself',
+          cycle: 'Dependency would create a cycle',
+          invalid_acceptance_criteria: 'At least one acceptance criterion required',
+          invalid_task_id: 'Valid task IDs required',
+        };
+        return res.status(status).json({ error: messages[code] || 'Dependency link rejected', code });
+      }
+      return res.status(201).json({ ok: true, dependency: linkResult.dependency });
     }
 
     const dependencyId = cleanId(body.dependency_id);
