@@ -130,3 +130,10 @@ test('negative test: incomplete reel recipe is rejected before draft readiness',
   assert.equal(result.draftAllowed, false);
   assert.ok(result.reasons.some(r => r.code === 'recipe_missing_shots'));
 });
+
+test('negative test: repeated shot list is rejected as a generic template', () => {
+  const candidate = valid();
+  candidate.recipe.shots = ["wide", "wide", "wide", "wide"];
+  const result = evaluateContentGate(candidate, []);
+  assert.ok(result.reasons.some(r => r.code === 'recipe_shots_not_distinct'));
+});
