@@ -1,6 +1,6 @@
 # Company task dependencies and handoffs
 
-This feature is draft-only. The SQL migration is additive and has not been applied.
+This feature is draft-only. The SQL migrations have not been applied to the hosted Supabase project. A DDL-only core baseline was added from the table definitions in `supabase/schema.sql`; it excludes demo/seed inserts and uses `IF NOT EXISTS` so it can initialize fresh local databases while remaining additive when the existing schema has already been installed.
 
 ## Dependency direction
 
