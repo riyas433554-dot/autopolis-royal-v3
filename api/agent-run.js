@@ -134,7 +134,6 @@ export default async function handler(req, res) {
     if (!task) return res.status(404).json({ error: 'Task not found' });
     if (!agentRow) return res.status(404).json({ error: 'Agent not found' });
     const isVideoTask = ['video', 'reel', 'anime', 'movie'].includes(String(task.deliverable_type || '').toLowerCase());
-    if (selectedYoutubeAccountId && !isVideoTask) return res.status(400).json({ error: 'YouTube account selection is only valid for video deliverables' });
     if (selectedYoutubeAccountId) {
       const { data: selectedAccount, error: selectedAccountError } = await supabase.from('connected_accounts')
         .select('account_id,status').eq('provider', 'youtube').eq('account_id', selectedYoutubeAccountId).maybeSingle();
@@ -143,7 +142,6 @@ export default async function handler(req, res) {
         return res.status(400).json({ error: 'Selected YouTube account is not connected' });
       }
     }
-    if (selectedReferenceUrl && !isVideoTask) return res.status(400).json({ error: 'Reference URL is only valid for video deliverables' });
     const renderTask = selectedReferenceUrl ? { ...task, reference_url: selectedReferenceUrl } : task;
     if (task.status !== 'queued') return res.status(409).json({ error: 'Task must be queued before it can run' });
     if (['busy', 'working'].includes(String(agentRow.status).toLowerCase())) {
