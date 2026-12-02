@@ -43,8 +43,8 @@ CREATE TABLE public.agent_runs (
   error text
 );
 
--- Simulate the existing 5-argument claim function so migration replacement and ACL
--- preservation are tested against the current schema contract.
+-- Simulate the existing 5-argument claim function so replacement and ACL preservation
+-- are tested against the current schema contract.
 CREATE FUNCTION public.claim_agent_task(integer, integer, text, text, timestamptz)
 RETURNS jsonb LANGUAGE sql SECURITY DEFINER
 SET search_path = pg_catalog, public
@@ -69,7 +69,9 @@ AND NOT has_function_privilege('anon',
 SQL
 
 # Concurrent opposite edges must serialize: exactly one succeeds, the other sees a cycle.
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
 INSERT INTO public.tasks(id, status, title) VALUES (1, 'queued', 'A'), (2, 'queued', 'B');
+SQL
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT public.link_task_dependency(1,2,'[\"criterion\"]'::jsonb)" > /tmp/handoff-edge-a.out &
 pid_a=$!
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT public.link_task_dependency(2,1,'[\"criterion\"]'::jsonb)" > /tmp/handoff-edge-b.out &
@@ -77,17 +79,26 @@ pid_b=$!
 wait "$pid_a"
 wait "$pid_b"
 cat /tmp/handoff-edge-a.out /tmp/handoff-edge-b.out
-grep -q '"ok": true' /tmp/handoff-edge-a.out /tmp/handoff-edge-b.out
-grep -q '"code": "cycle"' /tmp/handoff-edge-a.out /tmp/handoff-edge-b.out
+if grep -q '"ok": true' /tmp/handoff-edge-a.out && grep -q '"code": "cycle"' /tmp/handoff-edge-b.out; then
+  :
+elif grep -q '"ok": true' /tmp/handoff-edge-b.out && grep -q '"code": "cycle"' /tmp/handoff-edge-a.out; then
+  :
+else
+  echo "Concurrent dependency link did not produce exactly one success and one cycle rejection" >&2
+  exit 1
+fi
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT count(*) FROM public.task_dependencies" | grep -qx '1'
 
 # Claim boundary must reject a queued producer/pending handoff, then allow claim only
 # after producer completion and receiver acceptance.
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
 INSERT INTO public.tasks(id, status, title, progress, attempts)
 VALUES (10, 'queued', 'Producer', 0, 0), (11, 'queued', 'Consumer', 0, 0);
 INSERT INTO public.agents(id, status, current_task) VALUES (10, 'idle', NULL);
-SELECT public.link_task_dependency(11,10,'[\"deliverable accepted\"]'::jsonb);
+SELECT public.link_task_dependency(11,10,'["deliverable accepted"]'::jsonb);
+SQL
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT public.claim_agent_task(11,10,'test-agent','lease-abc',now())->>'claimed'" | grep -qx 'false'
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
 UPDATE public.tasks SET status='done' WHERE id=10;
 UPDATE public.task_dependencies
 SET handoff_status='accepted',
@@ -99,6 +110,7 @@ SET handoff_status='accepted',
     accepted_at=now(),
     accepted_by='test-reviewer'
 WHERE task_id=11 AND depends_on_task_id=10;
+SQL
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT public.claim_agent_task(11,10,'test-agent','lease-abc',now())->>'claimed'" | grep -qx 'true'
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT status FROM public.tasks WHERE id=11" | grep -qx 'running'
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT status FROM public.agents WHERE id=10" | grep -qx 'busy'
