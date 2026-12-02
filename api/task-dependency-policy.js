@@ -177,3 +177,31 @@ export function validateArtifactEvidence(evidence = {}) {
   }
   return { ok: errors.length === 0, errors };
 }
+
+
+export function validateAcceptanceCriteria(criteria) {
+  if (!Array.isArray(criteria) || criteria.length === 0) {
+    return { ok: false, errors: ['At least one acceptance criterion is required'] };
+  }
+  if (criteria.some((criterion) => typeof criterion !== 'string' || !criterion.trim())) {
+    return { ok: false, errors: ['Acceptance criteria must be non-empty strings'] };
+  }
+  return { ok: true, criteria: criteria.map((criterion) => criterion.trim()) };
+}
+
+export function validateQcChecks(checks) {
+  if (!Array.isArray(checks) || checks.length === 0) {
+    return { ok: false, errors: ['At least one QC check is required'] };
+  }
+  if (checks.some((check) =>
+    !check || typeof check !== 'object' || Array.isArray(check) ||
+    typeof check.name !== 'string' || !check.name.trim() ||
+    check.passed !== true
+  )) {
+    return { ok: false, errors: ['Each QC check must have a non-empty name and passed: true'] };
+  }
+  return {
+    ok: true,
+    checks: checks.map((check) => ({ ...check, name: check.name.trim() })),
+  };
+}
