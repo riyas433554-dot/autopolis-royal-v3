@@ -102,22 +102,41 @@ def get_profile(profile):
     return {"slug": key, **value}
 
 
+def _recipe_line(recipe, key, fallback):
+    value = recipe.get(key, fallback)
+    if isinstance(value, (dict, list, tuple)):
+        return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+    return str(value)
+
+
 def build_profile_prompt(profile, script, recipe=None):
     cfg = get_profile(profile)
     recipe = recipe if isinstance(recipe, dict) else {}
     seed = str(recipe.get("seed") or "").strip()
     palette = recipe.get("palette")
     palette_text = ", ".join(str(x) for x in palette) if isinstance(palette, (list, tuple)) else str(palette or "derive a fresh profile-specific palette")
+    fields = [
+        ("HOOK (0-2 seconds)", "hook", "create a clear visual hook in the first 2 seconds"),
+        ("BEATS", "beats", "profile-specific beat plan with varied durations"),
+        ("SHOT LIST", "shots", cfg["camera"]),
+        ("CAMERA", "camera", cfg["camera"]),
+        ("TRANSITIONS", "transitions", "profile-appropriate, motivated transitions"),
+        ("CAPTION STYLE", "caption_style", "large, readable, safe-area captions"),
+        ("AUDIO", "audio", "original audio, rights-cleared"),
+        ("PACING", "pacing", "vary shot lengths to fit profile and story"),
+        ("TOOLS / TIER", "tools", cfg["tier"]),
+        ("DO NOT COPY", "do_not_copy", cfg["avoid"]),
+    ]
+    recipe_lines = "\\n".join(label + ": " + _recipe_line(recipe, key, fallback) for label, key, fallback in fields)
     return (
-        "CONTENT PROFILE: " + cfg["slug"] + "\n"
-        "PIPELINE: " + cfg["pipeline"] + "\n"
-        "VISUAL RECIPE: " + cfg["visual"] + "\n"
-        "CAMERA PLAN: " + cfg["camera"] + "\n"
-        "PALETTE: " + palette_text + "\n"
-        "ORIGINALITY SEED: " + seed + "\n"
-        "AVOID: " + cfg["avoid"] + "\n"
-        "Generate original visuals and 4+ distinct shots. Technique may be inspired, but never copy reference frames, characters, story or metadata.\n"
-        "STORY/NARRATION TO VISUALIZE:\n" + str(script or "").strip()
+        "CONTENT PROFILE: " + cfg["slug"] + "\\n"
+        "PIPELINE: " + cfg["pipeline"] + "\\n"
+        "VISUAL RECIPE: " + cfg["visual"] + "\\n"
+        "PALETTE: " + palette_text + "\\n"
+        "ORIGINALITY SEED: " + seed + "\\n"
+        + recipe_lines + "\\n"
+        "Generate original visuals and obey the supplied beat/shot plan. Use visibly different shot compositions and shot durations; do not loop a single pose or reuse a generic card template. Technique may be inspired, but never copy reference frames, characters, story or metadata.\n"
+        "STORY/NARRATION TO VISUALIZE:\\n" + str(script or "").strip()
     )
 
 
