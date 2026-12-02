@@ -18,7 +18,7 @@ These profiles define **reference techniques**, not content to copy. Every draft
 
 ## Freeze policy
 - `PUBLISH_MODE=draft`; `AUTO_PUBLISH=false`.
-- Render callback is draft-only even if environment flags are accidentally changed; public release must use a separate owner-controlled endpoint/flow.
+- Render callback is draft-only even if environment flags are accidentally changed. Direct YouTube owner upload also blocks `PUBLISH_MODE=draft`, `AUTO_PUBLISH=true`, public privacy, missing `owner_approved=true`, or missing passing Content/Diversity Gate evidence. Public release must use a separate owner-controlled flow.
 - No social upload before Content Gate and Diversity Gate pass, owner approval, private/unlisted upload, and later explicit public release.
 - No merge/deploy without owner approval.
 - Every reel recipe is JSON and includes hook, beats, shots, camera, transitions, caption style, palette, audio, pacing, tools, and `do_not_copy`.
