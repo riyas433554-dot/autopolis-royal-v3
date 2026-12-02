@@ -37,3 +37,50 @@ def test_black_sequence_is_detected():
     black = np.zeros((112, 64, 3), dtype=np.uint8)
     metrics = analyze_frame_sequence([black.copy() for _ in range(8)], sample_rate=2)
     assert metrics["blackFramePct"] == 100
+
+from content_profile_router import (
+    build_profile_prompt, get_profile, profile_audio_mode, profile_provider,
+    validate_renderer_profile,
+)
+
+
+def test_profile_prompts_are_distinct_and_profile_specific():
+    scenic = build_profile_prompt("anime-cinematic-scenic", "A traveller finds a door", {"seed": "s1", "palette": ["cyan", "peach"]})
+    comedy = build_profile_prompt("cute-anime-cartoon-comedy", "A tiny hero meets a giant", {"seed": "s2", "palette": ["red", "gold"]})
+    assert scenic != comedy
+    assert "painterly" in scenic.lower()
+    assert "chibi" in comedy.lower()
+
+
+def test_unknown_profile_has_no_generic_fallback():
+    try:
+        get_profile("generic-cinematic")
+    except ValueError as exc:
+        assert "Unknown content profile" in str(exc)
+    else:
+        raise AssertionError("unknown profile must fail closed")
+
+
+def test_generic_text_card_renderer_is_restricted_to_typographic_profile():
+    validate_renderer_profile("typographic-explainer", "motion_graphics")
+    try:
+        validate_renderer_profile("anime-cinematic-scenic", "motion_graphics")
+    except ValueError as exc:
+        assert "only allowed" in str(exc)
+    else:
+        raise AssertionError("non-typographic profile must not use generic text cards")
+
+
+def test_no_dialogue_profiles_use_music_mode():
+    assert profile_audio_mode("anime-cinematic-scenic") == "music_only"
+    assert profile_audio_mode("epic-creature-scale") == "music_only"
+    assert profile_audio_mode("cute-anime-cartoon-comedy") == "narration"
+
+
+def test_profile_provider_map_selects_profile_route():
+    routes = {
+        "anime-cinematic-scenic": "hf_zerogpu",
+        "epic-creature-scale": "agnes_video",
+    }
+    assert profile_provider("anime-cinematic-scenic", {"VIDEO_PROFILE_PROVIDER_MAP": __import__("json").dumps(routes)}) == "hf_zerogpu"
+    assert profile_provider("epic-creature-scale", {"VIDEO_PROFILE_PROVIDER_MAP": __import__("json").dumps(routes)}) == "agnes_video"
