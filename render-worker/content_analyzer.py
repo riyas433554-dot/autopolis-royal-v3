@@ -179,6 +179,7 @@ def analyze_video_content(path, payload):
     captions = str(recipe.get("captions") if "captions" in recipe else (payload.get("script") or ""))
     captions_required = bool(captions.strip())
     return {
+        "recipe": recipe,
         "profile": str(recipe.get("profile") or payload.get("profile") or ""),
         "template": str(recipe.get("template") or ""),
         "seed": str(recipe.get("seed") or ""),
