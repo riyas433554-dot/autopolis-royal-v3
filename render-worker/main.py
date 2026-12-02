@@ -29,6 +29,7 @@ from pydantic import BaseModel, Field, HttpUrl, field_validator
 from provider_router import resolve_render_provider
 from durable_queue import DurableQueueClient
 from content_analyzer import analyze_video_content
+from content_profile_router import build_profile_prompt, get_profile, profile_audio_mode, profile_provider, validate_renderer_profile
 
 DB_PATH = os.getenv("RENDER_WORKER_DB", "/data/render-worker.sqlite")
 AI_STUDIO_URL = os.getenv("AI_VIDEO_STUDIO_URL", "http://127.0.0.1:7860").rstrip("/")
@@ -1314,7 +1315,12 @@ def _render_provider_for_payload(payload: dict) -> str:
         if requested != "motion_graphics":
             raise RuntimeError("Private test renders are restricted to motion_graphics")
         return requested
-    return os.getenv("VIDEO_RENDER_PROVIDER", "hf_zerogpu").strip().lower()
+    recipe = payload.get("content_recipe") if isinstance(payload.get("content_recipe"), dict) else {}
+    profile = str(recipe.get("profile") or payload.get("profile") or "").strip().lower()
+    try:
+        return profile_provider(profile)
+    except ValueError as exc:
+        raise RuntimeError(str(exc)) from exc
 
 
 def render_and_callback(job_id: str):
@@ -1323,9 +1329,25 @@ def render_and_callback(job_id: str):
         raise RuntimeError("Render job disappeared from local queue")
     payload = json.loads(job["payload"])
     script = payload["script"]
+    private_test = payload.get("private_test") is True
+    recipe = payload.get("content_recipe") if isinstance(payload.get("content_recipe"), dict) else {}
+    if private_test:
+        profile_slug = "typographic-explainer"
+        render_prompt = script
+    else:
+        profile_slug = str(recipe.get("profile") or payload.get("profile") or "").strip().lower()
+        try:
+            get_profile(profile_slug)
+            render_prompt = build_profile_prompt(profile_slug, script, recipe)
+        except ValueError as exc:
+            raise RuntimeError(str(exc)) from exc
     provider = _render_provider_for_payload(payload)
     resolution = payload.get("resolution", "source")
     render_source = _select_render_source(provider, resolution)
+    try:
+        validate_renderer_profile(profile_slug, render_source)
+    except ValueError as exc:
+        raise RuntimeError(str(exc)) from exc
     if render_source == "ai_video_studio":
         word_count = len(script.split())
         is_reel = payload.get("deliverable_type") == "reel"
@@ -1334,7 +1356,7 @@ def render_and_callback(job_id: str):
         if is_reel and not skill_id:
             raise RuntimeError("Set AI_VIDEO_STUDIO_SOCIAL_SKILL_ID to a verified vertical/reel skill before rendering reel tasks")
         project_response = _studio_request("POST", "/projects/", json={
-            "name": payload["title"], "topic": payload["title"], "script": script,
+            "name": payload["title"], "topic": payload["title"], "script": render_prompt,
             "voice": os.getenv("AI_VIDEO_STUDIO_VOICE", "af_sarah"),
             "num_scenes": scenes, "skill_id": skill_id or None,
         }).json()
@@ -1364,15 +1386,15 @@ def render_and_callback(job_id: str):
                 raise RuntimeError("Reference-video matching is currently supported only by the verified HF ZeroGPU image-to-video path")
             reference_frames = _download_reference_frames(
                 str(payload["reference_url"]), temp,
-                max(1, min(8, len(_scene_prompts(script, limit=int(os.getenv("HF_ZEROGPU_SCENE_WORDS", "42")))))),
+                max(1, min(8, len(_scene_prompts(render_prompt, limit=int(os.getenv("HF_ZEROGPU_SCENE_WORDS", "42")))))),
             )
         source = os.path.join(temp, "studio-output.mp4")
         voice_audio = os.path.join(temp, "voicestudio-narration.wav")
         final = os.path.join(temp, "autopolis-final.mp4")
         if render_source == "hf_zerogpu":
-            source = _render_with_hf_zerogpu(script, payload["title"], payload["deliverable_type"], temp, reference_frames)
+            source = _render_with_hf_zerogpu(render_prompt, payload["title"], payload["deliverable_type"], temp, reference_frames)
         elif render_source == "agnes_video":
-            source = _render_with_agnes_video(script, payload["title"], payload["deliverable_type"], temp)
+            source = _render_with_agnes_video(render_prompt, payload["title"], payload["deliverable_type"], temp)
         elif render_source == "ltx_zerogpu":
             source = _render_with_ltx_zerogpu(
                 script, payload["title"], payload["deliverable_type"], resolution, temp,
