@@ -5,6 +5,8 @@ import {
   evaluateTaskReadiness,
   getDownstreamTaskIds,
   validateArtifactEvidence,
+  validateAcceptanceCriteria,
+  validateQcChecks,
 } from '../api/task-dependency-policy.js';
 
 const tasks = [
@@ -77,4 +79,18 @@ test('dependency linking is serialized and cycle-checked in the database', async
   assert.match(migration, /pg_advisory_xact_lock/i);
   assert.match(migration, /with recursive/i);
   assert.match(handoffApi, /\.rpc\(['"]link_task_dependency['"]/);
+});
+
+
+test('acceptance criteria must be non-empty text', () => {
+  assert.equal(validateAcceptanceCriteria(['approved spec', 'QC passes']).ok, true);
+  assert.equal(validateAcceptanceCriteria(['approved spec', '  ']).ok, false);
+  assert.equal(validateAcceptanceCriteria([{}]).ok, false);
+});
+
+test('QC checks require named passing results', () => {
+  assert.equal(validateQcChecks([{ name: 'integrity', passed: true }]).ok, true);
+  assert.equal(validateQcChecks([{ name: 'integrity', passed: false }]).ok, false);
+  assert.equal(validateQcChecks([{ name: 'integrity' }]).ok, false);
+  assert.equal(validateQcChecks([{}]).ok, false);
 });
