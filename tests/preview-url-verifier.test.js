@@ -31,7 +31,7 @@ test('rejects preview hosts that are not explicitly allowlisted', async () => {
 test('rejects non-2xx responses and mismatched content types', async () => {
   await assert.rejects(
     verifyPreviewUrl('https://media.example/audio.mp3', 'audio', { AUTOPOLIS_PREVIEW_HOSTS: 'media.example' }, async () => response(404, 'audio/mpeg')),
-    /preview URL returned HTTP 404/,
+    /Preview URL returned HTTP 404/,
   );
   await assert.rejects(
     verifyPreviewUrl('https://media.example/audio.mp3', 'audio', { AUTOPOLIS_PREVIEW_HOSTS: 'media.example' }, async () => response(200, 'text/html')),
