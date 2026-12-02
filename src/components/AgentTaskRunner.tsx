@@ -188,17 +188,10 @@ export default function AgentTaskRunner() {
     if (!token.trim()) { setError('Enter the owner lifecycle token to run the queue.'); return; }
     setBusy('next'); setError(''); setMessage('');
     try {
-      if (selectedYoutubeAccountId && referenceUrl.trim()) {
-        await Promise.all(queued.filter(task => ['video', 'reel', 'anime', 'movie'].includes(String(task.deliverable_type || '').toLowerCase())).map(task => api('/api/tasks', { method: 'PUT', body: JSON.stringify({ id: task.id, youtube_account_id: selectedYoutubeAccountId, reference_url: referenceUrl.trim() }) })));
-      }
       const result = await api('/api/agent-run', {
         method: 'POST',
         headers: { Authorization: 'Bearer ' + token.trim() },
-        body: JSON.stringify({
-          action: 'run_next',
-          ...(selectedYoutubeAccountId ? { youtube_account_id: selectedYoutubeAccountId } : {}),
-          ...(referenceUrl.trim() ? { reference_url: referenceUrl.trim() } : {}),
-        }),
+        body: JSON.stringify({ action: 'run_next' }),
       });
       if (result?.no_work) setMessage(result.message || 'No queued task currently has an eligible idle agent.');
       else setMessage('Auto-assigned task #' + result.task_id + ' to ' + (result.agent_name || 'ECC agent') + '. Deliverable saved.\n' + String(result.result || '').slice(0, 1200));
