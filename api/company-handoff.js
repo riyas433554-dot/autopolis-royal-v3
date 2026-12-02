@@ -1,5 +1,6 @@
 import supabase from './db-client.js';
 import { validateTaskGraph, validateArtifactEvidence } from './task-dependency-policy.js';
+import { invalidateDownstreamHandoffs } from './task-handoff-invalidation.js';
 
 function isOwner(req) {
   const token = process.env.AUTOPOLIS_LIFECYCLE_ADMIN_TOKEN || '';
@@ -104,26 +105,7 @@ export default async function handler(req, res) {
       }).eq('id', dependencyId).select().single();
       if (error) throw error;
 
-      // A changed upstream artifact invalidates accepted handoffs downstream.
-      const queue = [Number(edge.task_id)];
-      const visited = new Set();
-      while (queue.length) {
-        const upstreamId = queue.shift();
-        if (visited.has(upstreamId)) continue;
-        visited.add(upstreamId);
-        const { data: downstreamEdges, error: downstreamError } = await supabase.from('task_dependencies')
-          .select('id,task_id,handoff_status').eq('depends_on_task_id', upstreamId);
-        if (downstreamError) throw downstreamError;
-        for (const downstream of downstreamEdges || []) {
-          if (downstream.handoff_status === 'accepted' || downstream.handoff_status === 'submitted') {
-            const { error: staleError } = await supabase.from('task_dependencies')
-              .update({ handoff_status: 'stale', accepted_at: null, accepted_by: null, rejection_reason: 'Upstream artifact changed; resubmit and re-review.' })
-              .eq('id', downstream.id);
-            if (staleError) throw staleError;
-          }
-          queue.push(Number(downstream.task_id));
-        }
-      }
+      await invalidateDownstreamHandoffs(supabase, edge.depends_on_task_id, 'Upstream artifact changed; resubmit and re-review.', dependencyId);
       return res.status(200).json({ ok: true, dependency: data, downstream_invalidated: true });
     }
 
