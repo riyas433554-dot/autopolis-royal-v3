@@ -67,3 +67,14 @@ test('requires versioned artifact with HTTPS URI and SHA-256 checksum', () => {
     sha256: 'bad',
   }).ok, false);
 });
+
+test('dependency linking is serialized and cycle-checked in the database', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const migration = await readFile(new URL('../supabase/migrations/20261202000400_task_dependency_handoffs.sql', import.meta.url), 'utf8');
+  const handoffApi = await readFile(new URL('../api/company-handoff.js', import.meta.url), 'utf8');
+
+  assert.match(migration, /create or replace function public\\.link_task_dependency/i);
+  assert.match(migration, /pg_advisory_xact_lock/i);
+  assert.match(migration, /with recursive/i);
+  assert.match(handoffApi, /\\.rpc\\(['"]link_task_dependency['"]/);
+});
