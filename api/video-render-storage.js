@@ -5,22 +5,22 @@ function isRenderer(req) {
   return Boolean(token && req.headers?.authorization === 'Bearer ' + token);
 }
 
-function validJobId(value) {export function resolveStorageObjectPath(taskId, jobId, action) {
+function validJobId(value) {
+  const jobId = String(value || '').trim();
+  return /^[a-zA-Z0-9-]{1,160}$/.test(jobId) ? jobId : null;
+}
+
+export function resolveStorageObjectPath(taskId, jobId, action) {
   if (!Number.isSafeInteger(Number(taskId)) || Number(taskId) <= 0 || !validJobId(jobId)) {
     throw new Error('Valid task_id and job_id are required');
   }
   if (['audio_upload_url', 'audio_download_url'].includes(String(action))) {
-    return `previews/task-${Number(taskId)}/audio-${String(jobId)}.wav`;
+    return \`previews/task-\${Number(taskId)}/audio-\${String(jobId)}.wav\`;
   }
   if (['upload_url', 'download_url'].includes(String(action))) {
-    return `videos/task-${Number(taskId)}/${String(jobId)}.mp4`;
+    return \`videos/task-\${Number(taskId)}/\${String(jobId)}.mp4\`;
   }
   throw new Error('Unsupported storage action');
-}
-
-
-  const jobId = String(value || '').trim();
-  return /^[a-zA-Z0-9-]{1,160}$/.test(jobId) ? jobId : null;
 }
 
 async function ensureBucket(bucket) {
@@ -69,6 +69,6 @@ export default async function handler(req, res) {
       : { video_url: data.signedUrl, path: objectPath, bucket });
   } catch (error) {
     console.error('Video render storage URL failed:', String(error?.message || error).slice(0, 400));
-    return res.status(500).json({ error: 'Could not create video storage URL' });
+    return res.status(500).json({ error: 'Could not create media storage URL' });
   }
 }
