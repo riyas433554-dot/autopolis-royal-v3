@@ -141,12 +141,8 @@ export function evaluateContentGate(candidate, history = [], options = {}) {
   const m = candidate?.analysis || {};
   const compliance = candidate?.compliance || {};
   const metadata = candidate?.metadata || {};
-  const requireNumber = (value, name) => {
-    if (!numeric(value)) fail(reasons, 'missing_metric', { metric: name });
-    return numeric(value);
-  };
-
   if (!candidate?.profile || !candidate?.template || !candidate?.seed) fail(reasons, 'missing_recipe_identity', 'profile/template/seed required');
+  if (!String(candidate?.title || '').trim() || !String(candidate?.script || '').trim()) fail(reasons, 'missing_content_text', 'title and original script are required');
   if (!numeric(m.durationSeconds) || m.durationSeconds <= 0) fail(reasons, 'invalid_duration', m.durationSeconds);
   if (!numeric(m.sceneCount) || m.sceneCount < cfg.minScenes) fail(reasons, 'insufficient_scenes', { actual: m.sceneCount, minimum: cfg.minScenes });
   if (!numeric(m.textOnlyFramePct) || m.textOnlyFramePct >= cfg.maxTextOnlyFramePct) fail(reasons, 'text_only_frame_ratio', { actual: m.textOnlyFramePct, maximumExclusive: cfg.maxTextOnlyFramePct });
