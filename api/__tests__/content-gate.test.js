@@ -1,0 +1,93 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { evaluateContentGate, evaluateDiversityGate } from '../content-gate.js';
+
+const valid = () => ({
+  profile: 'cute-anime-cartoon-comedy',
+  template: 'chibi-punchline-v2',
+  seed: 'agent-83-seed-109',
+  title: 'Tiny hero solves the giant snack problem',
+  script: 'A tiny hero guards the village snack stand. A giant arrives and asks for one tiny biscuit. The hero salutes and shares it.',
+  captions: 'Tiny hero guards the snack stand. Giant asks for one biscuit. Hero shares it.',
+  analysis: {
+    durationSeconds: 18, sceneCount: 5, textOnlyFramePct: 12, motionScore: 0.08,
+    maxFrozenSeconds: 0.4, blackFramePct: 0.2, audioRmsDb: -22,
+    loudnessLufs: -16, aspectRatio: 9 / 16, hookVisualAt2s: true,
+    captionReadable: true, captionSafeArea: true, sampledFrames: 8,
+    analyzerVersion: 'ffmpeg-scene-analyzer-test-1',
+  },
+  compliance: {
+    realPersonLikeness: false, copyrightedIp: false, musicRights: 'original',
+    realisticAi: false, aiDisclosurePresent: false,
+  },
+  metadata: { titleUnique: true, descriptionUnique: true, thumbnailUnique: true },
+  keyframePHash: '0123456789abcdef',
+  colorHistogram: [0.1, 0.2, 0.3, 0.4],
+  shotLengthDistribution: [0.2, 0.2, 0.25, 0.15, 0.2],
+});
+
+test('valid evidence can only become a draft-ready owner review, never publish', () => {
+  const result = evaluateContentGate(valid(), [], { nowMs: Date.parse('2026-12-02T00:00:00Z') });
+  assert.equal(result.passed, true);
+  assert.equal(result.draftAllowed, true);
+  assert.equal(result.publishAllowed, false);
+  assert.equal(result.status, 'draft_ready_owner_review');
+});
+
+test('negative test: text-card slideshow is rejected', () => {
+  const candidate = valid();
+  candidate.analysis.textOnlyFramePct = 48;
+  candidate.analysis.motionScore = 0.001;
+  candidate.analysis.sceneCount = 2;
+  const result = evaluateContentGate(candidate, []);
+  assert.equal(result.passed, false);
+  assert.ok(result.reasons.some(r => r.code === 'text_only_frame_ratio'));
+  assert.ok(result.reasons.some(r => r.code === 'frozen_or_static_video'));
+  assert.ok(result.reasons.some(r => r.code === 'insufficient_scenes'));
+});
+
+test('negative test: silent video is rejected', () => {
+  const candidate = valid();
+  candidate.analysis.audioRmsDb = -90;
+  const result = evaluateContentGate(candidate, []);
+  assert.ok(result.reasons.some(r => r.code === 'silent_or_near_silent_audio'));
+});
+
+test('negative test: frozen video is rejected', () => {
+  const candidate = valid();
+  candidate.analysis.motionScore = 0;
+  candidate.analysis.maxFrozenSeconds = 15;
+  const result = evaluateContentGate(candidate, []);
+  assert.ok(result.reasons.some(r => r.code === 'frozen_or_static_video'));
+  assert.ok(result.reasons.some(r => r.code === 'frozen_segment_too_long'));
+});
+
+test('negative test: black video is rejected', () => {
+  const candidate = valid();
+  candidate.analysis.blackFramePct = 100;
+  const result = evaluateContentGate(candidate, []);
+  assert.ok(result.reasons.some(r => r.code === 'black_video_or_excess_black_frames'));
+});
+
+test('negative test: duplicate video is rejected by keyframe and text similarity', () => {
+  const candidate = valid();
+  const prior = { ...candidate, videoId: 'previous-001', createdAt: '2026-12-01T12:00:00Z' };
+  const result = evaluateDiversityGate(candidate, [prior], { nowMs: Date.parse('2026-12-02T12:00:00Z') });
+  assert.equal(result.passed, false);
+  assert.ok(result.reasons.some(r => r.code === 'near_duplicate_keyframe'));
+  assert.ok(result.reasons.some(r => r.code === 'script_ngram_too_similar'));
+});
+
+test('same profile/template within 7 days is rejected', () => {
+  const candidate = valid();
+  const prior = { profile: candidate.profile, template: candidate.template, createdAt: '2026-12-01T12:00:00Z', videoId: 'recent-002' };
+  const result = evaluateDiversityGate(candidate, [prior], { nowMs: Date.parse('2026-12-02T12:00:00Z') });
+  assert.ok(result.reasons.some(r => r.code === 'profile_template_repeat_7d'));
+});
+
+test('only last 20 history entries are compared', () => {
+  const candidate = valid();
+  const history = Array.from({ length: 25 }, (_, i) => ({ videoId: String(i), title: 'unrelated '+i, createdAt: '2026-11-01T00:00:00Z' }));
+  const result = evaluateDiversityGate(candidate, history);
+  assert.equal(result.comparedVideoCount, 20);
+});
