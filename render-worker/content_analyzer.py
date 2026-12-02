@@ -114,8 +114,11 @@ def _phash(frame):
 
 
 def _audio_metrics(path):
-    vol = _run(["ffmpeg", "-i", str(path), "-af", "volumedetect", "-f", "null", "-"], timeout=180)
-    mean_match = re.search(r"mean_volume:\s*(-?\d+(?:\.\d+)?)\s*dB", vol)
+    vol = subprocess.run(
+        ["ffmpeg", "-i", str(path), "-af", "volumedetect", "-f", "null", "-"],
+        capture_output=True, text=True, timeout=180,
+    )
+    mean_match = re.search(r"mean_volume:\s*(-?\d+(?:\.\d+)?)\s*dB", vol.stderr)
     if not mean_match:
         return None, None
     rms_db = float(mean_match.group(1))
@@ -123,7 +126,7 @@ def _audio_metrics(path):
         "ffmpeg", "-i", str(path), "-af",
         "loudnorm=I=-16:TP=-1.5:LRA=11:print_format=json", "-f", "null", "-",
     ], capture_output=True, text=True, timeout=180)
-    match = re.search(r"\{\s*\n\s*\\"input_i\\"[\s\S]*?\}", loud.stderr)
+    match = re.search(r'\{\s*\n\s*"input_i"[\s\S]*?\}', loud.stderr)
     lufs = None
     if match:
         try:
