@@ -52,7 +52,7 @@ class RenderJobRequest(BaseModel):
 class AudioPreviewRequest(BaseModel):
     task_id: int = Field(gt=0)
     script: str = Field(min_length=1, max_length=4000)
-    voice: str = Field(default="Bella", max_length=80)
+    voice: str | None = Field(default=None, max_length=80)
 
     @field_validator("script")
     @classmethod
