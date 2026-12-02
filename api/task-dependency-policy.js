@@ -92,7 +92,15 @@ export function evaluateTaskReadiness(taskId, tasks = [], dependencies = []) {
       blockers.push({ task_id: prerequisiteId, reason: 'not_done' });
       continue;
     }
-    if (edge.accepted !== true) {
+    if (edge.handoff_status === 'rejected') {
+      blockers.push({ task_id: prerequisiteId, reason: 'handoff_rejected' });
+      continue;
+    }
+    if (edge.handoff_status === 'stale') {
+      blockers.push({ task_id: prerequisiteId, reason: 'handoff_stale' });
+      continue;
+    }
+    if (edge.accepted !== true && edge.handoff_status !== 'accepted') {
       awaitingAcceptance = true;
       blockers.push({ task_id: prerequisiteId, reason: 'handoff_not_accepted' });
     }
@@ -101,6 +109,8 @@ export function evaluateTaskReadiness(taskId, tasks = [], dependencies = []) {
   if (blockers.some((blocker) => blocker.reason === 'failed' || blocker.reason === 'missing_task')) {
     return { state: 'blocked_failed', blockers };
   }
+  if (blockers.some((blocker) => blocker.reason === 'handoff_rejected')) return { state: 'handoff_rejected', blockers };
+  if (blockers.some((blocker) => blocker.reason === 'handoff_stale')) return { state: 'handoff_stale', blockers };
   if (hasPending) return { state: 'blocked_pending', blockers };
   if (awaitingAcceptance) return { state: 'awaiting_acceptance', blockers };
   return { state: 'ready', blockers: [] };
@@ -110,23 +120,44 @@ export function getDownstreamTaskIds(taskId, dependencies = []) {
   const startId = normalizeId(taskId);
   if (!startId) return [];
   const adjacency = new Map();
+  const allNodes = new Set([startId]);
   for (const edge of dependencies) {
     const prerequisiteId = normalizeId(edge?.depends_on_task_id);
     const taskIdValue = normalizeId(edge?.task_id);
     if (!prerequisiteId || !taskIdValue) continue;
+    allNodes.add(prerequisiteId);
+    allNodes.add(taskIdValue);
     if (!adjacency.has(prerequisiteId)) adjacency.set(prerequisiteId, []);
     adjacency.get(prerequisiteId).push(taskIdValue);
   }
 
-  const visited = new Set();
-  const result = [];
-  const queue = [...(adjacency.get(startId) || [])];
+  const reachable = new Set();
+  const queue = [startId];
   while (queue.length) {
     const id = queue.shift();
-    if (id === startId || visited.has(id)) continue;
-    visited.add(id);
+    for (const downstreamId of adjacency.get(id) || []) {
+      if (downstreamId === startId || reachable.has(downstreamId)) continue;
+      reachable.add(downstreamId);
+      queue.push(downstreamId);
+    }
+  }
+
+  const indegree = new Map([...reachable].map(id => [id, 0]));
+  for (const prerequisiteId of [startId, ...reachable]) {
+    for (const downstreamId of adjacency.get(prerequisiteId) || []) {
+      if (reachable.has(downstreamId)) indegree.set(downstreamId, indegree.get(downstreamId) + 1);
+    }
+  }
+  const ready = [...reachable].filter(id => indegree.get(id) === 0);
+  const result = [];
+  while (ready.length) {
+    const id = ready.shift();
     result.push(id);
-    queue.push(...(adjacency.get(id) || []));
+    for (const downstreamId of adjacency.get(id) || []) {
+      if (!reachable.has(downstreamId)) continue;
+      indegree.set(downstreamId, indegree.get(downstreamId) - 1);
+      if (indegree.get(downstreamId) === 0) ready.push(downstreamId);
+    }
   }
   return result;
 }
