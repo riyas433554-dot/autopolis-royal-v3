@@ -46,6 +46,8 @@ from content_profile_router import (
 
 def test_profile_prompts_are_distinct_and_profile_specific():
     recipe = {
+        "agent_id": "agent-17",
+        "model_route": "hf-video-route-scenic",
         "hook": "0-2s original portal hook",
         "beats": [{"event": "open"}, {"event": "approach"}, {"event": "reveal"}],
         "shots": ["extreme wide", "traveller low angle", "portal close-up"],
@@ -116,6 +118,8 @@ def test_profile_provider_refuses_global_fallback():
 
 def test_profile_prompt_consumes_complete_reel_recipe_card():
     recipe = {
+        "agent_id": "agent-42",
+        "model_route": "tier12-animatic-route",
         "seed": "agent-42-profile-scenic",
         "palette": ["indigo", "peach"],
         "hook": "0-2s: tiny traveller sees a glowing door",
@@ -135,7 +139,7 @@ def test_profile_prompt_consumes_complete_reel_recipe_card():
 
 def test_profile_prompt_rejects_incomplete_recipe_before_render():
     try:
-        build_profile_prompt("anime-cinematic-scenic", "Story", {"seed": "x", "palette": ["blue", "pink"]})
+        build_profile_prompt("anime-cinematic-scenic", "Story", {"agent_id": "agent-x", "model_route": "tier1", "seed": "x", "palette": ["blue", "pink"]})
     except ValueError as exc:
         assert "missing required fields" in str(exc)
     else:
