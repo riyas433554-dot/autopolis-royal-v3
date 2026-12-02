@@ -1,4 +1,5 @@
 import os
+import time
 from urllib.parse import urlparse
 
 import requests
@@ -31,15 +32,27 @@ class DurableQueueClient:
     def _request(self, action, **payload):
         if not self.enabled:
             raise RuntimeError("Durable render queue is not configured")
-        response = self.http.post(
-            self.api_url,
-            headers={
+        request = {
+            "headers": {
                 "authorization": "Bearer " + self.token,
                 "content-type": "application/json",
             },
-            json={"action": action, **payload},
-            timeout=30,
-        )
+            "json": {"action": action, **payload},
+            "timeout": 30,
+        }
+        response = None
+        for attempt in range(3):
+            try:
+                response = self.http.post(self.api_url, **request)
+                break
+            except requests.exceptions.RequestException:
+                if attempt == 2:
+                    raise
+                # Render's public TLS edge can occasionally close a connection
+                # before a response is read. Retry the queue poll so one
+                # transient EOF does not stall the worker's durable queue loop.
+                time.sleep(0.25 * (2 ** attempt)
+                )
         if not response.ok:
             raise RuntimeError(f"Durable render queue returned HTTP {response.status_code}")
         body = response.json()
