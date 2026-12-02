@@ -84,6 +84,21 @@ function numeric(value) {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
+const PROFILE_DURATION_RANGES = {
+  'anime-cinematic-scenic': [20, 30],
+  'epic-creature-scale': [18, 28],
+  'cute-anime-cartoon-comedy': [12, 20],
+  'cartoon-music-education': [15, 25],
+  'anime-school-slice-of-life': [20, 30],
+  'live-action-cinematic': [20, 30],
+  'casual-home-video-realism': [10, 20],
+  'desi-remix-comedy': [12, 20],
+  'game-feel-car-speed-edit': [15, 25],
+  'vfx-trick': [10, 20],
+  'typographic-explainer': [15, 30],
+  'talking-head-inserts': [20, 35],
+};
+
 function fail(reasons, code, detail) {
   reasons.push({ code, detail });
 }
@@ -167,6 +182,12 @@ export function evaluateContentGate(candidate, history = [], options = {}) {
   if (!candidate?.profile || !candidate?.template || !candidate?.seed) fail(reasons, 'missing_recipe_identity', 'profile/template/seed required');
   if (!String(candidate?.title || '').trim() || !String(candidate?.script || '').trim()) fail(reasons, 'missing_content_text', 'title and original script are required');
   if (!numeric(m.durationSeconds) || m.durationSeconds <= 0) fail(reasons, 'invalid_duration', m.durationSeconds);
+  const durationRange = PROFILE_DURATION_RANGES[candidate?.profile];
+  if (durationRange && numeric(m.durationSeconds) &&
+      (m.durationSeconds < durationRange[0] || m.durationSeconds > durationRange[1])) {
+    fail(reasons, 'profile_duration_out_of_range', { actual: m.durationSeconds, range: durationRange, profile: candidate.profile });
+  }
+  if (!durationRange) fail(reasons, 'unknown_content_profile', candidate?.profile || null);
   if (!numeric(m.sceneCount) || m.sceneCount < cfg.minScenes) fail(reasons, 'insufficient_scenes', { actual: m.sceneCount, minimum: cfg.minScenes });
   if (!numeric(m.textOnlyFramePct) || m.textOnlyFramePct >= cfg.maxTextOnlyFramePct) fail(reasons, 'text_only_frame_ratio', { actual: m.textOnlyFramePct, maximumExclusive: cfg.maxTextOnlyFramePct });
   if (!numeric(m.motionScore) || m.motionScore < cfg.minMotionScore) fail(reasons, 'frozen_or_static_video', { actual: m.motionScore, minimum: cfg.minMotionScore });
