@@ -28,7 +28,7 @@ export async function executeAgentTool(name, args = {}, context) {
       throw new Error('VoiceStudio audio preview is only for audio deliverables');
     }
     const script = requiredText(args.script, 'script', 4000);
-    const base = String(process.env.VIDEO_RENDERER_URL || '').trim().replace(/\\/$/, '');
+    const base = String(process.env.VIDEO_RENDERER_URL || '').trim().replace(/\/$/, '');
     const token = String(process.env.VIDEO_RENDERER_TOKEN || '').trim();
     if (!base || !token) throw new Error('VIDEO_RENDERER_URL and VIDEO_RENDERER_TOKEN are required for VoiceStudio audio preview');
     const response = await fetch(base + '/v1/audio/previews', {
