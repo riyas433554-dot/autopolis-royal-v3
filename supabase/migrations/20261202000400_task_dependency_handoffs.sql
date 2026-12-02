@@ -69,3 +69,80 @@ alter table public.company_handoff_reviewers enable row level security;
 revoke all on public.company_handoff_reviewers from public, anon, authenticated;
 grant select, insert, update, delete on public.company_handoff_reviewers to service_role;
 grant usage, select on sequence public.company_handoff_reviewers_id_seq to service_role;
+
+
+-- Enforce dependency readiness atomically at the task claim boundary.
+-- This closes the race between API preflight and concurrent handoff re-submission/re-queue.
+create or replace function public.claim_agent_task(p_task_id integer,p_agent_id integer,p_agent_name text,p_lease_token text,p_now timestamptz)
+returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $$
+declare
+  v_task public.tasks%rowtype;
+  v_agent public.agents%rowtype;
+  v_prerequisite record;
+  v_dependency record;
+begin
+  select * into v_task
+  from public.tasks
+  where id=p_task_id and status='queued'
+  for update;
+  if not found then
+    return jsonb_build_object('claimed',false,'reason','task_claimed');
+  end if;
+
+  -- Lock producer task rows first, in stable order, before locking handoff rows.
+  for v_prerequisite in
+    select p.id,p.status
+    from public.tasks p
+    join public.task_dependencies d on d.depends_on_task_id=p.id
+    where d.task_id=p_task_id
+    order by p.id
+    for update of p
+  loop
+    if v_prerequisite.status <> 'done' then
+      return jsonb_build_object('claimed',false,'reason','dependency_blocked','producer_task_id',v_prerequisite.id);
+    end if;
+  end loop;
+
+  for v_dependency in
+    select d.id,d.handoff_status
+    from public.task_dependencies d
+    where d.task_id=p_task_id
+    order by d.id
+    for update
+  loop
+    if v_dependency.handoff_status <> 'accepted' then
+      return jsonb_build_object('claimed',false,'reason','handoff_not_accepted','dependency_id',v_dependency.id,'handoff_status',v_dependency.handoff_status);
+    end if;
+  end loop;
+
+  update public.agents
+    set status='busy', current_task='Running task #'||p_task_id||' · lease '||left(p_lease_token,8)||': '||(select title from public.tasks where id=p_task_id)
+    where id=p_agent_id and lower(coalesce(status,'')) in ('idle','active','available','error')
+    returning * into v_agent;
+  if not found then
+    return jsonb_build_object('claimed',false,'reason','agent_busy');
+  end if;
+
+  update public.tasks
+    set status='running', progress=10, started_at=p_now, completed_at=null,
+        error=null, attempts=coalesce(attempts,0)+1, agent_name=p_agent_name,
+        claimed_agent_id=p_agent_id, lease_expires_at=p_now+interval '10 minutes',
+        lease_token=p_lease_token
+    where id=p_task_id and status='queued'
+    returning * into v_task;
+  if not found then
+    update public.agents set status='idle',current_task=null where id=p_agent_id and status='busy'
+      and current_task like 'Running task #'||p_task_id||' · lease '||left(p_lease_token,8)||':%';
+    return jsonb_build_object('claimed',false,'reason','task_claimed');
+  end if;
+
+  return jsonb_build_object('claimed',true,'task',to_jsonb(v_task),'agent',to_jsonb(v_agent));
+end;
+$$;
+
+revoke all on function public.claim_agent_task(integer,integer,text,text,timestamptz) from public, anon, authenticated;
+grant execute on function public.claim_agent_task(integer,integer,text,text,timestamptz) to service_role;
