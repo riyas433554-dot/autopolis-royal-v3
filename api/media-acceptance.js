@@ -25,22 +25,22 @@ export function normalizePreviewUrl(value) {
 }
 
 function taskMediaText(task = {}) {
-  return String(task.title || '') + '\\n' + String(task.description || '');
+  return String(task.title || '') + '\n' + String(task.description || '');
 }
 
 export function requiresPreviewReview(task = {}) {
   const type = String(task.deliverable_type || '').trim().toLowerCase();
   if (VIDEO_TYPES.has(type) || PREVIEW_TYPES.has(type)) return true;
-  return /\\b(blender|vfx|cgi|3d scene|3d render|visual effects|audio|voiceover|voice-over|sound effects|sfx|gameplay preview|game build|playable game)\\b/i.test(taskMediaText(task));
+  return /\b(blender|vfx|cgi|3d scene|3d render|visual effects|audio|voiceover|voice-over|sound effects|sfx|gameplay preview|game build|playable game)\b/i.test(taskMediaText(task));
 }
 
 export function allowedPreviewKinds(task = {}) {
   const type = String(task.deliverable_type || '').trim().toLowerCase();
   const text = taskMediaText(task);
-  if (type === 'audio' || /\\b(audio|voiceover|voice-over|sound effects|sfx)\\b/i.test(text)) return new Set(['audio']);
-  if (type === 'game' || /\\b(gameplay preview|game build|playable game)\\b/i.test(text)) return new Set(['playable', 'interactive']);
+  if (type === 'audio' || /\b(audio|voiceover|voice-over|sound effects|sfx)\b/i.test(text)) return new Set(['audio']);
+  if (type === 'game' || /\b(gameplay preview|game build|playable game)\b/i.test(text)) return new Set(['playable', 'interactive']);
   if (type === 'blender' || type === 'vfx' || type === 'cgi' || type === '3d' ||
-      /\\b(blender|vfx|cgi|3d scene|3d render|visual effects)\\b/i.test(text)) return new Set(['image', 'video', 'interactive']);
+      /\b(blender|vfx|cgi|3d scene|3d render|visual effects)\b/i.test(text)) return new Set(['image', 'video', 'interactive']);
   return new Set(['image', 'video', 'interactive']);
 }
 
