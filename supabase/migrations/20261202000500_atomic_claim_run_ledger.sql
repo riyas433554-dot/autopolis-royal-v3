@@ -104,7 +104,6 @@ as $$
 declare
   v_task record;
   v_count integer := 0;
-  v_marker text;
 begin
   for v_task in
     select id,claimed_agent_id,lease_token,agent_name
@@ -113,19 +112,16 @@ begin
     order by id
     for update
   loop
-    select 'Running task #'||v_task.id||' · lease '||left(v_task.lease_token,8)||': '||coalesce(title,'Untitled task')
-      into v_marker
-    from public.tasks where id=v_task.id;
-
     update public.tasks
       set status='error',progress=0,completed_at=p_now,claimed_agent_id=null,
           lease_expires_at=null,lease_token=null,
           error='Worker lease expired. Inspect saved draft/files before requeueing.'
-      where id=v_task.id and lease_token=v_task.lease_token;
+      where id=v_task.id and lease_token is not distinct from v_task.lease_token;
 
     update public.agents
       set status='idle',current_task=null
-      where id=v_task.claimed_agent_id and status='busy' and current_task=v_marker;
+      where id=v_task.claimed_agent_id and status='busy'
+        and current_task like 'Running task #'||v_task.id||'%';
 
     update public.agent_runs
       set status='failed',completed_at=p_now,error='Worker lease expired'
