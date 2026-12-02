@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildVideoRenderPayload, dispatchVideoRender, extractVideoNarration, extractYoutubeDescription, extractYoutubeTitle, validateVideoDuration } from '../api/video-renderer.js';
+import { buildVideoRenderPayload, dispatchVideoRender, extractJsonMarker, extractVideoNarration, extractYoutubeDescription, extractYoutubeTitle, validateVideoDuration } from '../api/video-renderer.js';
 
 test('builds a video render job from a completed task and script', () => {
   const payload = buildVideoRenderPayload({
@@ -199,4 +199,31 @@ test('rejects non-HTTPS and local reference URLs', () => {
     task: { id: 44, title: 'Reference short', deliverable_type: 'video', reference_url: 'http://localhost/reference.mp4' },
     result: 'Script',
   }), /public, credential-free HTTPS/);
+});
+
+test('parses nested profile recipe markers and passes declarations to worker payload', () => {
+  const result = [
+    '## Voiceover Script',
+    'A tiny hero faces a giant.',
+    '## YouTube Title',
+    'Tiny Hero, Huge Problem',
+    'AUTOPOLIS_CONTENT_RECIPE_JSON: {"profile":"cute-anime-cartoon-comedy","template":"chibi-v3","seed":"worker-83-s5","palette":["coral","gold"],"captions":"Hero: I challenge you!"}',
+    'AUTOPOLIS_CONTENT_COMPLIANCE_JSON: {"realPersonLikeness":false,"copyrightedIp":false,"musicRights":"original","realisticAi":false,"aiDisclosurePresent":false}',
+    'AUTOPOLIS_CONTENT_METADATA_JSON: {"titleUnique":true,"descriptionUnique":true,"thumbnailUnique":true}',
+    'AUTOPOLIS_CONTENT_VISUAL_REVIEW_JSON: {"hookVisualAt2s":true,"captionReadable":true,"captionSafeArea":true}',
+  ].join('\\n');
+  const payload = buildVideoRenderPayload({
+    task: { id: 51, title: 'Fallback title', deliverable_type: 'reel' },
+    result,
+  });
+  assert.equal(payload.profile, 'cute-anime-cartoon-comedy');
+  assert.equal(payload.content_recipe.template, 'chibi-v3');
+  assert.equal(payload.content_recipe.seed, 'worker-83-s5');
+  assert.equal(payload.content_compliance.musicRights, 'original');
+  assert.equal(payload.content_metadata.titleUnique, true);
+  assert.equal(payload.content_visual_review.captionSafeArea, true);
+});
+
+test('malformed profile JSON marker fails closed', () => {
+  assert.throws(() => extractJsonMarker('AUTOPOLIS_CONTENT_RECIPE_JSON: {"profile":', 'AUTOPOLIS_CONTENT_RECIPE_JSON'), /incomplete/);
 });
