@@ -1,0 +1,42 @@
+name: Task handoff SQL migration validation
+
+on:
+  push:
+    branches:
+      - draft/company-pipeline-dependencies
+    paths:
+      - "supabase/migrations/20261202000400_task_dependency_handoffs.sql"
+      - "scripts/validate-task-handoff-migration.sh"
+      - ".github/workflows/task-handoff-sql-validation.yml"
+  pull_request:
+    paths:
+      - "supabase/migrations/20261202000400_task_dependency_handoffs.sql"
+      - "scripts/validate-task-handoff-migration.sh"
+      - ".github/workflows/task-handoff-sql-validation.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  migration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: handoff_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d handoff_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/handoff_test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply migration and exercise database invariants
+        run: bash scripts/validate-task-handoff-migration.sh
