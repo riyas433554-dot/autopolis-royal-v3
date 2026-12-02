@@ -176,7 +176,8 @@ def analyze_video_content(path, payload):
     compliance = payload.get("content_compliance") if isinstance(payload.get("content_compliance"), dict) else {}
     metadata = payload.get("content_metadata") if isinstance(payload.get("content_metadata"), dict) else {}
     visual = payload.get("content_visual_review") if isinstance(payload.get("content_visual_review"), dict) else {}
-    captions = str(recipe.get("captions") or payload.get("script") or "")
+    captions = str(recipe.get("captions") if "captions" in recipe else (payload.get("script") or ""))
+    captions_required = bool(captions.strip())
     return {
         "profile": str(recipe.get("profile") or payload.get("profile") or ""),
         "template": str(recipe.get("template") or ""),
@@ -199,8 +200,8 @@ def analyze_video_content(path, payload):
             "loudnessLufs": lufs,
             "aspectRatio": width / height if height else 0,
             "hookVisualAt2s": visual.get("hookVisualAt2s") is True,
-            "captionReadable": visual.get("captionReadable") is True,
-            "captionSafeArea": visual.get("captionSafeArea") is True,
+            "captionReadable": visual.get("captionReadable") is True if captions_required else True,
+            "captionSafeArea": visual.get("captionSafeArea") is True if captions_required else True,
             "sampledFrames": 8,
             "analyzerVersion": ANALYZER_VERSION,
         },
