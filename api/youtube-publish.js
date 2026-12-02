@@ -1,5 +1,6 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import supabase from './db-client.js';
+import { getOwnerUploadPolicy } from './publish-policy.js';
 
 const MAX_VIDEO_BYTES = 100 * 1024 * 1024;
 
@@ -119,11 +120,25 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   if (!isOwner(req)) return res.status(401).json({ error: 'Owner lifecycle token required' });
 
+  const requestedPrivacy = String(req.body?.privacy_status || process.env.PUBLISH_MODE || 'draft').trim().toLowerCase();
+  const uploadPolicy = getOwnerUploadPolicy(process.env, requestedPrivacy);
+  if (!uploadPolicy.allowed) {
+    return res.status(423).json({
+      error: 'YouTube upload blocked by publishing policy',
+      reason: uploadPolicy.reason,
+      mode: uploadPolicy.mode,
+      privacy_status: uploadPolicy.privacy,
+    });
+  }
+  if (req.body?.owner_approved !== true) {
+    return res.status(403).json({ error: 'Explicit owner approval is required for private/unlisted upload' });
+  }
+
   const taskId = Number(req.body?.task_id);
   const accountId = typeof req.body?.account_id === 'string' ? req.body.account_id.trim() : '';
   const title = typeof req.body?.title === 'string' ? req.body.title.trim().slice(0, 100) : '';
   const description = typeof req.body?.description === 'string' ? req.body.description.trim().slice(0, 5000) : '';
-  const privacyStatus = ['public', 'unlisted', 'private'].includes(req.body?.privacy_status) ? req.body.privacy_status : 'public';
+  const privacyStatus = requestedPrivacy;
   if (!Number.isInteger(taskId) || taskId <= 0 || !accountId || !title) {
     return res.status(400).json({ error: 'task_id, exact connected YouTube account_id, and title are required' });
   }
@@ -140,6 +155,19 @@ export default async function handler(req, res) {
     if (taskError) throw taskError;
     if (accountError) throw accountError;
     if (!task) return res.status(404).json({ error: 'Task not found' });
+
+    const { data: gateRender, error: gateRenderError } = await supabase.from('video_render_jobs')
+      .select('status,qc_passed,qc_report,video_url')
+      .eq('task_id', taskId).order('created_at', { ascending: false }).limit(1).maybeSingle();
+    if (gateRenderError) throw gateRenderError;
+    const gateEvidence = gateRender?.qc_report?.content_gate;
+    if (!gateRender || gateRender.status !== 'ready' || gateRender.qc_passed !== true ||
+        gateEvidence?.passed !== true || gateEvidence?.draftAllowed !== true) {
+      return res.status(409).json({
+        error: 'Content Gate + Diversity Gate evidence is required before owner upload',
+        reason: 'missing_or_failed_gate_evidence',
+      });
+    }
     if (task.status !== 'done') {
       const { data: renderJob, error: renderJobError } = await supabase.from('video_render_jobs')
         .select('status,qc_passed,youtube_account_id')
