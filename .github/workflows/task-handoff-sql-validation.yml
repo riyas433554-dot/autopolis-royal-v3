@@ -67,3 +67,31 @@ jobs:
       - name: Stop local stack
         if: always()
         run: supabase stop --no-backup
+
+  baseline-existing-schema:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: baseline_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d baseline_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/baseline_test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply existing schema.sql, then additive baseline
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/schema.sql
+          before="$(psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT (SELECT count(*) FROM buildings), (SELECT count(*) FROM companies), (SELECT count(*) FROM agents), (SELECT count(*) FROM tasks)")"
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261126000000_autopolis_core_schema.sql
+          after="$(psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT (SELECT count(*) FROM buildings), (SELECT count(*) FROM companies), (SELECT count(*) FROM agents), (SELECT count(*) FROM tasks)")"
+          test "$before" = "$after"
