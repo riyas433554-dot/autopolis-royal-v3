@@ -7,11 +7,13 @@ on:
     paths:
       - "supabase/migrations/20261202000400_task_dependency_handoffs.sql"
       - "scripts/validate-task-handoff-migration.sh"
+      - "tests/task-dependency-policy.test.js"
       - ".github/workflows/task-handoff-sql-validation.yml"
   pull_request:
     paths:
       - "supabase/migrations/20261202000400_task_dependency_handoffs.sql"
       - "scripts/validate-task-handoff-migration.sh"
+      - "tests/task-dependency-policy.test.js"
       - ".github/workflows/task-handoff-sql-validation.yml"
 
 permissions:
@@ -95,3 +97,13 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261126000000_autopolis_core_schema.sql
           after="$(psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT (SELECT count(*) FROM buildings), (SELECT count(*) FROM companies), (SELECT count(*) FROM agents), (SELECT count(*) FROM tasks)")"
           test "$before" = "$after"
+
+  policy-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run dependency policy and atomic-ledger contract tests
+        run: node --test tests/task-dependency-policy.test.js
