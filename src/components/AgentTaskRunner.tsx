@@ -39,11 +39,10 @@ type CityTask = {
 };
 
 function requiresReferenceVideo(task: Pick<CityTask, 'title' | 'description'>) {
-  return /\\breference[-\\s]matched\\b|\\bowner[-\\s]supplied direct public https mp4 reference\\b/i.test(
-    String(task.title || '') + '\\n' + String(task.description || ''),
+  return /\breference[-\s]matched\b|\bowner[-\s]supplied direct public https mp4 reference\b/i.test(
+    String(task.title || '') + '\n' + String(task.description || ''),
   );
 }
-
 export default function AgentTaskRunner() {
   const [tasks, setTasks] = useState<CityTask[]>([]);
   const [profiles, setProfiles] = useState<LifecycleProfile[]>([]);
