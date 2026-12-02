@@ -280,9 +280,28 @@ def _generate_voice_studio_audio(script: str, target: str, voice_override: str |
                 body["model"] = model
             if language:
                 body["language"] = language
-            response = requests.post(base + "/v1/audio/speech", headers=headers, json=body, timeout=(20, 900))
-            if not response.ok:
-                raise RuntimeError(f"VoiceStudio TTS failed with HTTP {response.status_code}: {response.text[:300]}")
+            response = None
+            for attempt in range(3):
+                try:
+                    response = requests.post(
+                        base + "/v1/audio/speech",
+                        headers=headers,
+                        json=body,
+                        timeout=(20, 900),
+                    )
+                except requests.exceptions.RequestException as exc:
+                    if attempt == 2:
+                        raise RuntimeError(f"VoiceStudio TTS transport failed: {exc}") from exc
+                    time.sleep(0.5 * (2 ** attempt))
+                    continue
+                if response.ok:
+                    break
+                if 500 <= response.status_code < 600 and attempt < 2:
+                    time.sleep(0.5 * (2 ** attempt))
+                    continue
+                raise RuntimeError(
+                    f"VoiceStudio TTS failed with HTTP {response.status_code}: {response.text[:300]}"
+                )
             if not response.content or not response.headers.get("content-type", "").lower().startswith("audio/"):
                 raise RuntimeError("VoiceStudio did not return an audio/* response")
             chunk_path = os.path.join(temp, f"voice-{index:04d}.wav")
