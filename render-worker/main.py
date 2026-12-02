@@ -56,7 +56,7 @@ class RenderJobRequest(BaseModel):
     @field_validator("resolution")
     @classmethod
     def require_enabled_high_resolution_provider(cls, value: str) -> str:
-        provider = os.getenv("VIDEO_RENDER_PROVIDER", "hf_zerogpu").strip().lower()
+        provider = _render_provider_for_payload(payload)
         ltx_enabled = os.getenv("LTX_ZEROGPU_ENABLED", "false").strip().lower() in {"1", "true", "yes"}
         agnes_enabled = os.getenv("AGNES_VIDEO_ENABLED", "false").strip().lower() in {"1", "true", "yes"}
         resolve_render_provider(
@@ -1154,6 +1154,15 @@ def _validate_callback_response(response, action: str) -> dict:
         reason = str(body.get("error") or body.get("message") or "callback explicitly reported failure") if isinstance(body, dict) else "callback response was not an object"
         raise RuntimeError(f"Autopolis {action} was not accepted: {reason[:400]}")
     return body
+
+
+def _render_provider_for_payload(payload: dict) -> str:
+    if payload.get("private_test") is True:
+        requested = str(payload.get("render_provider") or "motion_graphics").strip().lower()
+        if requested != "motion_graphics":
+            raise RuntimeError("Private test renders are restricted to motion_graphics")
+        return requested
+    return os.getenv("VIDEO_RENDER_PROVIDER", "hf_zerogpu").strip().lower()
 
 
 def render_and_callback(job_id: str):
