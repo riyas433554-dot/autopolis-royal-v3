@@ -127,16 +127,16 @@ def build_profile_prompt(profile, script, recipe=None):
         ("TOOLS / TIER", "tools", cfg["tier"]),
         ("DO NOT COPY", "do_not_copy", cfg["avoid"]),
     ]
-    recipe_lines = "\\n".join(label + ": " + _recipe_line(recipe, key, fallback) for label, key, fallback in fields)
+    recipe_lines = "\n".join(label + ": " + _recipe_line(recipe, key, fallback) for label, key, fallback in fields)
     return (
-        "CONTENT PROFILE: " + cfg["slug"] + "\\n"
-        "PIPELINE: " + cfg["pipeline"] + "\\n"
-        "VISUAL RECIPE: " + cfg["visual"] + "\\n"
-        "PALETTE: " + palette_text + "\\n"
-        "ORIGINALITY SEED: " + seed + "\\n"
-        + recipe_lines + "\\n"
+        "CONTENT PROFILE: " + cfg["slug"] + "\n"
+        "PIPELINE: " + cfg["pipeline"] + "\n"
+        "VISUAL RECIPE: " + cfg["visual"] + "\n"
+        "PALETTE: " + palette_text + "\n"
+        "ORIGINALITY SEED: " + seed + "\n"
+        + recipe_lines + "\n"
         "Generate original visuals and obey the supplied beat/shot plan. Use visibly different shot compositions and shot durations; do not loop a single pose or reuse a generic card template. Technique may be inspired, but never copy reference frames, characters, story or metadata.\n"
-        "STORY/NARRATION TO VISUALIZE:\\n" + str(script or "").strip()
+        "STORY/NARRATION TO VISUALIZE:\n" + str(script or "").strip()
     )
 
 
