@@ -23,6 +23,7 @@ type ConnectedData = { providers?: { id: string; accounts?: ConnectedAccount[] }
 type CityTask = {
   id: number;
   title: string;
+  description?: string;
   building_slug: string;
   agent_name: string;
   status: string;
@@ -37,6 +38,11 @@ type CityTask = {
   result?: string | null;
 };
 
+function requiresReferenceVideo(task: Pick<CityTask, 'title' | 'description'>) {
+  return /\breference[-\s]matched\b|\bowner[-\s]supplied direct public https mp4 reference\b/i.test(
+    String(task.title || '') + '\n' + String(task.description || ''),
+  );
+}
 export default function AgentTaskRunner() {
   const [tasks, setTasks] = useState<CityTask[]>([]);
   const [profiles, setProfiles] = useState<LifecycleProfile[]>([]);
@@ -122,8 +128,11 @@ export default function AgentTaskRunner() {
       setError('Enter the owner lifecycle token to save video routing.');
       return;
     }
-    if (!selectedYoutubeAccountId || !referenceUrl.trim()) {
-      setError('Choose a connected YouTube channel and provide a direct HTTPS MP4 reference first.');
+    const referenceRequired = requiresReferenceVideo(task);
+    if (!selectedYoutubeAccountId || (referenceRequired && !referenceUrl.trim())) {
+      setError(referenceRequired
+        ? 'Choose a connected YouTube channel and provide a direct HTTPS MP4 reference first.'
+        : 'Choose a connected YouTube channel first. A reference clip is optional for original videos.');
       return;
     }
     setBusy(task.id);
@@ -136,10 +145,10 @@ export default function AgentTaskRunner() {
         body: JSON.stringify({
           id: task.id,
           youtube_account_id: selectedYoutubeAccountId,
-          reference_url: referenceUrl.trim(),
+          reference_url: referenceUrl.trim() || null,
         }),
       });
-      setMessage(`Saved video destination and reference on task #${task.id}. The autonomous company runner will pick it up.`);
+      setMessage(`Saved video destination${referenceUrl.trim() ? ' and reference' : ''} on task #${task.id}. The autonomous company runner will pick it up.`);
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save video task settings');
