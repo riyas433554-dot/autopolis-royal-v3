@@ -45,6 +45,7 @@ export function jaccardSimilarity(a, b) {
 }
 
 function textSimilarity(a, b) {
+  if (!words(a).length || !words(b).length) return 0;
   return jaccardSimilarity(ngrams(a), ngrams(b));
 }
 
@@ -95,6 +96,9 @@ export function evaluateDiversityGate(candidate, history = [], options = {}) {
   if (typeof candidate?.keyframePHash !== 'string' || !/^[a-f0-9]{16,}$/i.test(candidate.keyframePHash)) {
     fail(reasons, 'missing_keyframe_phash', 'hex perceptual hash required');
   }
+  if (!Array.isArray(candidate?.keyframePHashes) || candidate.keyframePHashes.length < 8 || candidate.keyframePHashes.some(value => typeof value !== 'string' || !/^[a-f0-9]{16,}$/i.test(value))) {
+    fail(reasons, 'missing_keyframe_phash_set', '8 valid keyframe perceptual hashes required');
+  }
   if (!Array.isArray(candidate?.colorHistogram) || candidate.colorHistogram.length < 8) {
     fail(reasons, 'missing_color_histogram', 'at least 8 histogram bins required');
   }
@@ -114,12 +118,21 @@ export function evaluateDiversityGate(candidate, history = [], options = {}) {
       fail(reasons, 'profile_template_repeat_7d', { profile: candidate.profile, template: candidate.template, videoId: comparison.videoId });
     }
 
-    const phashDistance = hammingDistanceHex(candidate.keyframePHash, prior.keyframePHash);
-    if (phashDistance !== null) {
-      const similarity = 1 - phashDistance / (candidate.keyframePHash.length * 4);
-      comparison.similarities.phash = similarity;
-      if (similarity >= cfg.phashSimilarityReject) fail(reasons, 'near_duplicate_keyframe', { videoId: comparison.videoId, similarity });
+    const candidateHashes = Array.isArray(candidate.keyframePHashes) ? candidate.keyframePHashes : [candidate.keyframePHash];
+    const priorHashes = Array.isArray(prior.keyframePHashes) ? prior.keyframePHashes : [prior.keyframePHash];
+    if (!priorHashes.some(value => typeof value === 'string' && value)) {
+      fail(reasons, 'history_fingerprint_missing', { videoId: comparison.videoId, field: 'keyframePHash' });
+    } else {
+      let bestSimilarity = 0;
+      for (const left of candidateHashes) for (const right of priorHashes) {
+        const distance = hammingDistanceHex(left, right);
+        if (distance !== null) bestSimilarity = Math.max(bestSimilarity, 1 - distance / (left.length * 4));
+      }
+      comparison.similarities.phash = bestSimilarity;
+      if (bestSimilarity >= cfg.phashSimilarityReject) fail(reasons, 'near_duplicate_keyframe', { videoId: comparison.videoId, similarity: bestSimilarity });
     }
+    if (!Array.isArray(prior.colorHistogram) || prior.colorHistogram.length < 8) fail(reasons, 'history_fingerprint_missing', { videoId: comparison.videoId, field: 'colorHistogram' });
+    if (!Array.isArray(prior.shotLengthDistribution) || prior.shotLengthDistribution.length < 3) fail(reasons, 'history_fingerprint_missing', { videoId: comparison.videoId, field: 'shotLengthDistribution' });
     const histogram = cosineSimilarity(candidate.colorHistogram, prior.colorHistogram);
     if (histogram !== null) {
       comparison.similarities.colorHistogram = histogram;
