@@ -94,8 +94,10 @@ begin
   if p_task_id = p_depends_on_task_id then
     return jsonb_build_object('ok', false, 'code', 'self_dependency');
   end if;
-  if jsonb_typeof(p_acceptance_criteria) <> 'array'
-     or jsonb_array_length(p_acceptance_criteria) = 0 then
+  if jsonb_typeof(p_acceptance_criteria) is distinct from 'array' then
+    return jsonb_build_object('ok', false, 'code', 'invalid_acceptance_criteria');
+  end if;
+  if jsonb_array_length(p_acceptance_criteria) = 0 then
     return jsonb_build_object('ok', false, 'code', 'invalid_acceptance_criteria');
   end if;
 
