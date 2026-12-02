@@ -3,6 +3,19 @@ import assert from 'node:assert/strict';
 import { evaluateContentGate, evaluateDiversityGate } from '../content-gate.js';
 
 const valid = () => ({
+  recipe: {
+    hook: "0-2s: tiny hero challenges giant",
+    beats: [{ duration: 2, action: "challenge" }, { duration: 5, action: "giant reveal" }, { duration: 6, action: "comic reversal" }],
+    shots: ["low-angle scale wide", "hero close-up", "giant reaction", "punchline insert"],
+    camera: "low-angle wide then fast reaction punch-in",
+    transitions: "match cut into punchline",
+    caption_style: "large white outlined captions in safe area",
+    palette: ["coral", "gold", "deep violet"],
+    audio: "original synthesized comedic score; no licensed track",
+    pacing: "fast setup, pause before punchline, short hold",
+    tools: "Tier 1/2 code-animated 2D animatic; FFmpeg",
+    do_not_copy: "no existing anime character, costume, logo or scene",
+  },
   profile: 'cute-anime-cartoon-comedy',
   template: 'chibi-punchline-v2',
   seed: 'agent-83-seed-109',
@@ -108,4 +121,12 @@ test('profile duration outside recipe range is rejected', () => {
   candidate.analysis.durationSeconds = 10;
   const result = evaluateContentGate(candidate, []);
   assert.ok(result.reasons.some(r => r.code === 'profile_duration_out_of_range'));
+});
+
+test('negative test: incomplete reel recipe is rejected before draft readiness', () => {
+  const candidate = valid();
+  candidate.recipe.shots = [];
+  const result = evaluateContentGate(candidate, []);
+  assert.equal(result.draftAllowed, false);
+  assert.ok(result.reasons.some(r => r.code === 'recipe_missing_shots'));
 });
