@@ -70,6 +70,87 @@ revoke all on public.company_handoff_reviewers from public, anon, authenticated;
 grant select, insert, update, delete on public.company_handoff_reviewers to service_role;
 grant usage, select on sequence public.company_handoff_reviewers_id_seq to service_role;
 
+-- Serialize dependency graph writes and enforce acyclic links in the database.
+-- The transaction-scoped advisory lock makes the recursive cycle check race-safe.
+create or replace function public.link_task_dependency(
+  p_task_id integer,
+  p_depends_on_task_id integer,
+  p_acceptance_criteria jsonb
+)
+returns jsonb
+language plpgsql
+set search_path = pg_catalog, public
+as $$
+declare
+  v_downstream_status text;
+  v_prerequisite_id integer;
+  v_dependency public.task_dependencies%rowtype;
+  v_cycle boolean;
+begin
+  if p_task_id is null or p_depends_on_task_id is null
+     or p_task_id < 1 or p_depends_on_task_id < 1 then
+    return jsonb_build_object('ok', false, 'code', 'invalid_task_id');
+  end if;
+  if p_task_id = p_depends_on_task_id then
+    return jsonb_build_object('ok', false, 'code', 'self_dependency');
+  end if;
+  if jsonb_typeof(p_acceptance_criteria) <> 'array'
+     or jsonb_array_length(p_acceptance_criteria) = 0 then
+    return jsonb_build_object('ok', false, 'code', 'invalid_acceptance_criteria');
+  end if;
+
+  perform pg_advisory_xact_lock(20261202, 84);
+
+  select status into v_downstream_status
+  from public.tasks
+  where id = p_task_id
+  for update;
+  if not found then
+    return jsonb_build_object('ok', false, 'code', 'task_not_found');
+  end if;
+  if v_downstream_status <> 'queued' then
+    return jsonb_build_object('ok', false, 'code', 'downstream_not_queued');
+  end if;
+
+  select id into v_prerequisite_id
+  from public.tasks
+  where id = p_depends_on_task_id;
+  if not found then
+    return jsonb_build_object('ok', false, 'code', 'prerequisite_not_found');
+  end if;
+
+  with recursive dependency_path(task_id) as (
+    select p_depends_on_task_id
+    union
+    select d.depends_on_task_id
+    from public.task_dependencies d
+    join dependency_path path on d.task_id = path.task_id
+  )
+  select exists (
+    select 1 from dependency_path where task_id = p_task_id
+  ) into v_cycle;
+
+  if v_cycle then
+    return jsonb_build_object('ok', false, 'code', 'cycle');
+  end if;
+
+  insert into public.task_dependencies (
+    task_id, depends_on_task_id, acceptance_criteria, handoff_status
+  )
+  values (
+    p_task_id, p_depends_on_task_id, p_acceptance_criteria, 'pending'
+  )
+  returning * into v_dependency;
+
+  return jsonb_build_object('ok', true, 'dependency', to_jsonb(v_dependency));
+end;
+$$;
+
+revoke all on function public.link_task_dependency(integer, integer, jsonb)
+  from public, anon, authenticated;
+grant execute on function public.link_task_dependency(integer, integer, jsonb)
+  to service_role;
+
 -- Enforce dependency readiness atomically at the task claim boundary.
 -- Lock producer task rows before handoff rows, in stable order.
 create or replace function public.claim_agent_task(
