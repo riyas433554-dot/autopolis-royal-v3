@@ -21,7 +21,7 @@ const valid = () => ({
     realisticAi: false, aiDisclosurePresent: false,
   },
   metadata: { titleUnique: true, descriptionUnique: true, thumbnailUnique: true },
-  keyframePHash: '0123456789abcdef',
+  keyframePHash: '0123456789abcdef',\n  keyframePHashes: Array(8).fill('0123456789abcdef'),
   colorHistogram: [0.1, 0.2, 0.3, 0.4, 0.1, 0.2, 0.3, 0.4],
   shotLengthDistribution: [0.2, 0.2, 0.25, 0.15, 0.2],
 });
@@ -90,4 +90,12 @@ test('only last 20 history entries are compared', () => {
   const history = Array.from({ length: 25 }, (_, i) => ({ videoId: String(i), title: 'unrelated '+i, createdAt: '2026-11-01T00:00:00Z' }));
   const result = evaluateDiversityGate(candidate, history);
   assert.equal(result.comparedVideoCount, 20);
+});
+
+
+test('diversity gate fails closed when recent history has no visual fingerprints', () => {
+  const candidate = valid();
+  const prior = { videoId: 'legacy-without-fingerprint', title: 'Older published video', script: 'Different older script', createdAt: '2026-11-01T00:00:00Z' };
+  const result = evaluateDiversityGate(candidate, [prior]);
+  assert.ok(result.reasons.some(r => r.code === 'history_fingerprint_missing'));
 });
