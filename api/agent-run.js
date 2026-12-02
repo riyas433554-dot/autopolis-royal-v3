@@ -112,6 +112,7 @@ export default async function handler(req, res) {
         task_id: String(row.task_id),
         depends_on_task_id: String(row.depends_on_task_id),
         accepted: row.handoff_status === 'accepted',
+        handoff_status: row.handoff_status,
       }))).state === 'ready');
     const priorityRank = { critical: 0, high: 1, medium: 2, low: 3 };
     const orderedTasks = readyQueuedTasks.slice().sort((a, b) =>
@@ -179,6 +180,7 @@ export default async function handler(req, res) {
       task_id: String(row.task_id),
       depends_on_task_id: String(row.depends_on_task_id),
       accepted: row.handoff_status === 'accepted',
+      handoff_status: row.handoff_status,
     })));
     if (readiness.state !== 'ready') {
       return res.status(409).json({ error: 'Task is blocked by upstream dependencies', dependency_state: readiness.state, blockers: readiness.blockers });
