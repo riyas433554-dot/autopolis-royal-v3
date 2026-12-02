@@ -231,6 +231,7 @@ export default async function handler(req, res) {
       '- Produce a complete, self-contained deliverable for this assigned task.\n' +
       '- Actual tools are available only when listed in the tool schema. A tool result is the only proof that an action occurred.\n' +
       '- For any task whose deliverable type OR title/brief identifies a game, audio/SFX, Blender, VFX, CGI, 3D scene, or visual effects output, create an actual playable/audio/rendered preview and call submit_preview with its real public HTTPS URL. A report or source files alone are NOT completion.\n' +
+      '- For Blender/VFX/CGI/3D visual tasks, create a self-contained canvas/SVG scene preview and call publish_visual_preview. This is a browser visual preview, not a native Blender render; never claim Blender rendered a .blend unless a real Blender render tool produced it.\\n' +
       '- For audio tasks, call generate_audio_preview with the actual narration/voice script; it uses VoiceStudio and returns a WAV player URL. Do not pass an audio task with only a script or report.\\n' +
       '- For any task whose deliverable type OR title/brief identifies a game, produce a self-contained playable browser preview using publish_game_preview; source files or reports alone do not count as preview. This is a browser preview, not a native Godot export.\\n' +
       '- For video tasks, produce a full render; the task stays awaiting_preview until QC and public YouTube publication are confirmed, then awaits owner preview review.\n' +
@@ -252,6 +253,11 @@ export default async function handler(req, res) {
         name: 'write_artifact_file',
         description: 'Write one private source file into this company task deliverable. Use safe relative project paths and text source only. Never write secrets, .env files, dependencies, or binary data.',
         parameters: { type: 'object', properties: { path: { type: 'string', maxLength: 160 }, content: { type: 'string', maxLength: 100000 } }, required: ['path','content'], additionalProperties: false },
+      }},
+      { type: 'function', function: {
+        name: 'publish_visual_preview',
+        description: 'Publish a self-contained canvas/SVG visual scene preview for Blender, VFX, CGI or 3D tasks. External scripts/network requests are blocked; this is a browser visual preview, not a native Blender render.',
+        parameters: { type: 'object', properties: { html: { type: 'string', maxLength: 200000 } }, required: ['html'], additionalProperties: false },
       }},
       { type: 'function', function: {
         name: 'generate_audio_preview',
@@ -305,7 +311,7 @@ export default async function handler(req, res) {
             try {
               const args = JSON.parse(toolCall.function?.arguments || '{}');
               toolResult = await executeAgentTool(toolCall.function?.name, args, { task, agent: agentRow, profile });
-              if (['submit_preview', 'publish_game_preview', 'generate_audio_preview'].includes(toolCall.function?.name) && toolResult?.ok === true) {
+              if (['submit_preview', 'publish_game_preview', 'publish_visual_preview', 'generate_audio_preview'].includes(toolCall.function?.name) && toolResult?.ok === true) {
                 previewEvidence = { kind: toolResult.preview_kind, url: toolResult.preview_url };
               }
             } catch (toolError) {
