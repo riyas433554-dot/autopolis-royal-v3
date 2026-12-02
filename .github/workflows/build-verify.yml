@@ -17,6 +17,11 @@ jobs:
       - run: npm test
       - name: Lint durable queue API
         run: npx eslint api/video-render-queue-core.js api/video-render-queue.js
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install fastapi pytest
+      - run: pytest -q voice-studio-api/test_config.py
       - name: Check server JavaScript syntax
         run: for file in api/*.js server.js; do node --check "$file"; done
       - run: npm run build
