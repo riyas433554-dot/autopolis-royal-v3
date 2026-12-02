@@ -37,14 +37,22 @@ CREATE TABLE public.tasks (
   company_id integer
 );
 CREATE TABLE public.agent_runs (
+  id bigserial PRIMARY KEY,
   task_id integer,
-  status text,
-  completed_at timestamptz,
-  error text
+  agent_id integer,
+  lifecycle_profile_id bigint,
+  provider text,
+  model text,
+  status text CHECK (status IN ('running', 'succeeded', 'failed')),
+  input_text text,
+  output_text text,
+  error text,
+  started_at timestamptz,
+  completed_at timestamptz
 );
 
--- Simulate the existing 5-argument claim function so replacement and ACL preservation
--- are tested against the current schema contract.
+-- Simulate the existing 5-argument function from migration 016; the draft migration
+-- must drop it so there is no dependency-gate or ledger-bypass overload.
 CREATE FUNCTION public.claim_agent_task(integer, integer, text, text, timestamptz)
 RETURNS jsonb LANGUAGE sql SECURITY DEFINER
 SET search_path = pg_catalog, public
@@ -54,18 +62,19 @@ SQL
 
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$MIGRATION"
 
-# Function privileges must remain backend-only.
+# The only claim signature is the ledger-atomic one, and execute is backend-only.
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At <<'SQL' | grep -qx 't'
 SELECT has_function_privilege('service_role',
-  'public.claim_agent_task(integer,integer,text,text,timestamptz)', 'EXECUTE')
+  'public.claim_agent_task(integer,integer,text,text,timestamptz,bigint,text,text,text,uuid)', 'EXECUTE')
 AND NOT has_function_privilege('anon',
-  'public.claim_agent_task(integer,integer,text,text,timestamptz)', 'EXECUTE')
+  'public.claim_agent_task(integer,integer,text,text,timestamptz,bigint,text,text,text,uuid)', 'EXECUTE')
 AND NOT has_function_privilege('authenticated',
-  'public.claim_agent_task(integer,integer,text,text,timestamptz)', 'EXECUTE')
+  'public.claim_agent_task(integer,integer,text,text,timestamptz,bigint,text,text,text,uuid)', 'EXECUTE')
 AND has_function_privilege('service_role',
   'public.link_task_dependency(integer,integer,jsonb)', 'EXECUTE')
 AND NOT has_function_privilege('anon',
-  'public.link_task_dependency(integer,integer,jsonb)', 'EXECUTE');
+  'public.link_task_dependency(integer,integer,jsonb)', 'EXECUTE')
+AND to_regprocedure('public.claim_agent_task(integer,integer,text,text,timestamptz)') IS NULL;
 SQL
 
 # Concurrent opposite edges must serialize: exactly one succeeds, the other sees a cycle.
@@ -78,26 +87,25 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT public.link_task_dependen
 pid_b=$!
 wait "$pid_a"
 wait "$pid_b"
-cat /tmp/handoff-edge-a.out /tmp/handoff-edge-b.out
 if grep -q '"ok": true' /tmp/handoff-edge-a.out && grep -q '"code": "cycle"' /tmp/handoff-edge-b.out; then
   :
 elif grep -q '"ok": true' /tmp/handoff-edge-b.out && grep -q '"code": "cycle"' /tmp/handoff-edge-a.out; then
   :
 else
+  cat /tmp/handoff-edge-a.out /tmp/handoff-edge-b.out
   echo "Concurrent dependency link did not produce exactly one success and one cycle rejection" >&2
   exit 1
 fi
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT count(*) FROM public.task_dependencies" | grep -qx '1'
 
-# Claim boundary must reject a queued producer/pending handoff, then allow claim only
-# after producer completion and receiver acceptance.
+# Dependency claim gate: blocked before producer completion + acceptance, then ledgered atomically.
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
 INSERT INTO public.tasks(id, status, title, progress, attempts)
 VALUES (10, 'queued', 'Producer', 0, 0), (11, 'queued', 'Consumer', 0, 0);
 INSERT INTO public.agents(id, status, current_task) VALUES (10, 'idle', NULL);
 SELECT public.link_task_dependency(11,10,'["deliverable accepted"]'::jsonb);
 SQL
-psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT public.claim_agent_task(11,10,'test-agent','lease-abc',now())->>'claimed'" | grep -qx 'false'
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT public.claim_agent_task(11,10,'test-agent','lease-abc',now(),NULL::bigint,'test-provider','test-model','Consumer task','00000000-0000-4000-8000-000000000011')->>'claimed'" | grep -qx 'false'
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
 UPDATE public.tasks SET status='done' WHERE id=10;
 UPDATE public.task_dependencies
@@ -111,8 +119,69 @@ SET handoff_status='accepted',
     accepted_by='test-reviewer'
 WHERE task_id=11 AND depends_on_task_id=10;
 SQL
-psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT public.claim_agent_task(11,10,'test-agent','lease-abc',now())->>'claimed'" | grep -qx 'true'
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT public.claim_agent_task(11,10,'test-agent','lease-abc',now(),NULL::bigint,'test-provider','test-model','Consumer task','00000000-0000-4000-8000-000000000011')->>'claimed'" | grep -qx 'true'
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT status FROM public.tasks WHERE id=11" | grep -qx 'running'
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT status FROM public.agents WHERE id=10" | grep -qx 'busy'
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT count(*) FROM public.agent_runs WHERE task_id=11 AND run_key='00000000-0000-4000-8000-000000000011' AND status='running'" | grep -qx '1'
 
-echo "Migration syntax, function ACL, concurrent cycle prevention, and claim gate passed."
+# Ten independent database sessions race to claim the same queued task: one winner only.
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+INSERT INTO public.tasks(id, status, title, progress, attempts) VALUES (20, 'queued', 'Race task', 0, 0);
+INSERT INTO public.agents(id, status, current_task)
+SELECT id, 'idle', NULL FROM generate_series(20,29) AS id;
+SQL
+pids=()
+for n in $(seq 20 29); do
+  run_key=$(printf '00000000-0000-4000-8000-%012d' "$n")
+  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT public.claim_agent_task(20,$n,'race-agent-$n','race-lease-$n',now(),NULL::bigint,'test-provider','test-model','Race task','$run_key')" > "/tmp/handoff-race-$n.out" &
+  pids+=("$!")
+done
+for pid in "${pids[@]}"; do wait "$pid"; done
+winners=$(grep -h '"claimed": true' /tmp/handoff-race-*.out | wc -l | tr -d ' ')
+losers=$(grep -h '"claimed": false' /tmp/handoff-race-*.out | wc -l | tr -d ' ')
+test "$winners" = '1'
+test "$losers" = '9'
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT count(*) FROM public.agent_runs WHERE task_id=20" | grep -qx '1'
+
+# Same agent raced across two tasks: the conditional agent update allows one winner.
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+INSERT INTO public.tasks(id, status, title, progress, attempts)
+VALUES (40, 'queued', 'Same-agent task A', 0, 0), (41, 'queued', 'Same-agent task B', 0, 0);
+INSERT INTO public.agents(id, status, current_task) VALUES (40, 'idle', NULL);
+SQL
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT public.claim_agent_task(40,40,'same-agent','same-lease-a',now(),NULL::bigint,'test-provider','test-model','Task A','00000000-0000-4000-8000-000000000040')" > /tmp/handoff-same-agent-a.out &
+pid_a=$!
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT public.claim_agent_task(41,40,'same-agent','same-lease-b',now(),NULL::bigint,'test-provider','test-model','Task B','00000000-0000-4000-8000-000000000041')" > /tmp/handoff-same-agent-b.out &
+pid_b=$!
+wait "$pid_a"
+wait "$pid_b"
+same_agent_winners=$(grep -h '"claimed": true' /tmp/handoff-same-agent-*.out | wc -l | tr -d ' ')
+test "$same_agent_winners" = '1'
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT count(*) FROM public.agent_runs WHERE task_id IN (40,41)" | grep -qx '1'
+
+# Lease expiry recovery clears task/agent lease and marks its ledger row failed.
+race_agent_id=$(psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT claimed_agent_id FROM public.tasks WHERE id=20")
+test -n "$race_agent_id"
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+UPDATE public.tasks SET lease_expires_at=now()-interval '1 minute' WHERE id=20;
+SQL
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT public.recover_stale_agent_tasks(now())" | grep -qx '1'
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT status || ':' || coalesce(lease_token,'null') || ':' || coalesce(claimed_agent_id::text,'null') FROM public.tasks WHERE id=20" | grep -qx 'error:null:null'
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT status || ':' || coalesce(current_task,'null') FROM public.agents WHERE id=$race_agent_id" | grep -qx 'idle:null'
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT status FROM public.agent_runs WHERE task_id=20" | grep -qx 'failed'
+
+# Duplicate run_key makes the ledger insert fail; task/agent updates must roll back.
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+INSERT INTO public.tasks(id, status, title, progress, attempts) VALUES (30, 'queued', 'Ledger rollback', 0, 0);
+INSERT INTO public.agents(id, status, current_task) VALUES (30, 'idle', NULL);
+SQL
+set +e
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT public.claim_agent_task(30,30,'ledger-agent','ledger-lease',now(),NULL::bigint,'test-provider','test-model','Ledger rollback','00000000-0000-4000-8000-000000000020')" > /tmp/handoff-ledger-failure.out 2>&1
+ledger_rc=$?
+set -e
+test "$ledger_rc" -ne 0
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT status FROM public.tasks WHERE id=30" | grep -qx 'queued'
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT status FROM public.agents WHERE id=30" | grep -qx 'idle'
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT count(*) FROM public.agent_runs WHERE task_id=30" | grep -qx '0'
+
+echo "Migration syntax, ACL, dependency gate, 10-way atomic claim race, same-agent race, lease recovery, and transactional run ledger passed."
