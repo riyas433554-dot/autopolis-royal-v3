@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getPublishPolicy } from '../publish-policy.js';
+import { getOwnerUploadPolicy, getPublishPolicy } from '../publish-policy.js';
 
 test('defaults to draft and auto-publish off', () => {
   assert.deepEqual(getPublishPolicy({}), {
@@ -37,4 +37,18 @@ test('even public mode with auto-publish enabled cannot bypass owner release flo
   const policy = getPublishPolicy({ PUBLISH_MODE: 'public', AUTO_PUBLISH: 'true' });
   assert.equal(policy.allowed, false);
   assert.equal(policy.reason, 'owner_approval_required_separate_release_flow');
+});
+
+test('owner upload remains blocked in draft freeze even with explicit approval', () => {
+  const policy = getOwnerUploadPolicy({ PUBLISH_MODE: 'draft', AUTO_PUBLISH: 'false' }, 'private');
+  assert.equal(policy.allowed, false);
+  assert.equal(policy.reason, 'publishing_freeze_draft_mode');
+});
+
+test('owner-approved upload can only be private or unlisted with auto-publish off', () => {
+  assert.equal(getOwnerUploadPolicy({ PUBLISH_MODE: 'private', AUTO_PUBLISH: 'false' }, 'private').allowed, true);
+  assert.equal(getOwnerUploadPolicy({ PUBLISH_MODE: 'unlisted', AUTO_PUBLISH: 'false' }, 'unlisted').allowed, true);
+  assert.equal(getOwnerUploadPolicy({ PUBLISH_MODE: 'private', AUTO_PUBLISH: 'true' }, 'private').allowed, false);
+  assert.equal(getOwnerUploadPolicy({ PUBLISH_MODE: 'private', AUTO_PUBLISH: 'false' }, 'unlisted').allowed, false);
+  assert.equal(getOwnerUploadPolicy({ PUBLISH_MODE: 'public', AUTO_PUBLISH: 'false' }, 'public').allowed, false);
 });
