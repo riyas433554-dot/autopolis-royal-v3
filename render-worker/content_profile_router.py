@@ -106,7 +106,7 @@ def validate_recipe_card(profile, recipe):
     get_profile(profile)
     if not isinstance(recipe, dict):
         raise ValueError("Complete reel recipe card is required before rendering")
-    required = ["hook", "beats", "shots", "camera", "transitions", "caption_style", "palette", "audio", "pacing", "tools", "do_not_copy"]
+    required = ["agent_id", "model_route", "hook", "beats", "shots", "camera", "transitions", "caption_style", "palette", "audio", "pacing", "tools", "do_not_copy"]
     missing = [key for key in required if key not in recipe or recipe[key] is None or recipe[key] == "" or recipe[key] == [] or recipe[key] == {}]
     if missing:
         raise ValueError("Reel recipe card missing required fields: " + ", ".join(missing))
@@ -143,6 +143,8 @@ def build_profile_prompt(profile, script, recipe=None):
     palette = recipe.get("palette")
     palette_text = ", ".join(str(x) for x in palette) if isinstance(palette, (list, tuple)) else str(palette or "derive a fresh profile-specific palette")
     fields = [
+        ("ASSIGNED AGENT", "agent_id", "must be a distinct profile-trained agent"),
+        ("MODEL ROUTE", "model_route", "explicit per-agent model/tier route; never assume a shared default"),
         ("HOOK (0-2 seconds)", "hook", "create a clear visual hook in the first 2 seconds"),
         ("BEATS", "beats", "profile-specific beat plan with varied durations"),
         ("SHOT LIST", "shots", cfg["camera"]),
