@@ -1,4 +1,7 @@
 import asyncio
+import hashlib
+import logging
+import threading
 import base64
 import hmac
 import json
@@ -18,6 +21,10 @@ import requests
 from gradio_client import Client
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field, HttpUrl, field_validator
+
+from durable_queue import DurableQueueClient
+
+logger = logging.getLogger('autopolis.render.worker')
 
 DB_PATH = os.getenv("RENDER_WORKER_DB", "/data/render-worker.sqlite")
 AI_STUDIO_URL = os.getenv("AI_VIDEO_STUDIO_URL", "http://127.0.0.1:7860").rstrip("/")
@@ -356,6 +363,14 @@ def _probe_audio_duration(path: str) -> float:
     return duration
 
 
+def _sha256_file(path: str) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as source:
+        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def _probe(path: str) -> dict:
     proc = subprocess.run(
         ["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", path],
@@ -613,6 +628,9 @@ def render_and_callback(job_id: str):
         _compress_video(source, voice_audio, final, source_qc["duration_seconds"], voice_duration, subtitle_path)
         qc = _probe(final)
         qc["size_bytes"] = os.path.getsize(final)
+        qc["private_test"] = payload.get("private_test") is True
+        if payload.get("private_test") is True:
+            qc["artifact_sha256"] = _sha256_file(final)
         qc["captions_burned"] = bool(subtitle_path)
         if caption_error:
             qc["caption_error"] = caption_error
@@ -627,12 +645,34 @@ def render_and_callback(job_id: str):
     callback_token = os.getenv("VIDEO_RENDERER_CALLBACK_TOKEN", "")
     if not callback_token:
         raise RuntimeError("VIDEO_RENDERER_CALLBACK_TOKEN is required on the worker")
+    callback_body = {
+        "job_id": job_id, "task_id": int(payload["task_id"]), "job_created_at": int(job.get("created_at") or 0),
+        "provider": "private_test" if payload.get("private_test") is True else "external",
+        "private_test": payload.get("private_test") is True,
+        "video_url": media_url, "qc_passed": True, "qc_report": qc,
+    }
+    if payload.get("dispatch_started_at_ms") is not None:
+        callback_body["dispatch_started_at_ms"] = int(payload["dispatch_started_at_ms"])
+    if qc.get("artifact_sha256"):
+        callback_body["artifact_sha256"] = qc["artifact_sha256"]
     callback = requests.post(callback_url, headers={"authorization": "Bearer " + callback_token},
-                             json={"job_id": job_id, "video_url": media_url, "qc_passed": True, "qc_report": qc},
-                             timeout=120)
-    if not callback.ok:
-        raise RuntimeError(f"Autopolis callback failed with HTTP {callback.status_code}: {callback.text[:400]}")
-    return {"video_url": media_url, "qc_report": qc, "callback_status": callback.status_code}
+                             json=callback_body, timeout=120)
+    callback_result = _validate_callback_response(callback, "render callback")
+    return {"video_url": media_url, "qc_report": qc, "callback_status": callback.status_code,
+            "callback_result": callback_result}
+
+
+def _validate_callback_response(response, action: str) -> dict:
+    if not response.ok:
+        raise RuntimeError(f"Autopolis {action} failed with HTTP {response.status_code}: {response.text[:400]}")
+    try:
+        body = response.json()
+    except Exception as exc:
+        raise RuntimeError(f"Autopolis {action} returned invalid JSON") from exc
+    if not isinstance(body, dict) or body.get("ok") is False or body.get("status") == "failed":
+        reason = str(body.get("error") or body.get("message") or "callback explicitly reported failure") if isinstance(body, dict) else "callback response was not an object"
+        raise RuntimeError(f"Autopolis {action} was not accepted: {reason[:400]}")
+    return body
 
 
 def retry_callback_for_job(job_id: str) -> dict:
@@ -647,38 +687,214 @@ def retry_callback_for_job(job_id: str) -> dict:
     callback_token = os.getenv("VIDEO_RENDERER_CALLBACK_TOKEN", "")
     if not callback_token:
         raise RuntimeError("VIDEO_RENDERER_CALLBACK_TOKEN is required on the worker")
-    response = requests.post(
-        callback_url,
-        headers={"authorization": "Bearer " + callback_token},
-        json={"job_id": job_id, "video_url": video_url, "qc_passed": True, "qc_report": qc_report or {}},
-        timeout=120,
-    )
-    if not response.ok:
-        raise RuntimeError(f"Autopolis callback retry failed with HTTP {response.status_code}: {response.text[:400]}")
-    return response.json() if response.content else {"status": "callback_accepted"}
+    callback_body = {
+        "job_id": job_id, "task_id": int(payload["task_id"]), "job_created_at": int(job.get("created_at") or 0),
+        "provider": "private_test" if payload.get("private_test") is True else "external",
+        "private_test": payload.get("private_test") is True,
+        "video_url": video_url, "qc_passed": True, "qc_report": qc_report or {},
+    }
+    if payload.get("dispatch_started_at_ms") is not None:
+        callback_body["dispatch_started_at_ms"] = int(payload["dispatch_started_at_ms"])
+    if (qc_report or {}).get("artifact_sha256"):
+        callback_body["artifact_sha256"] = (qc_report or {})["artifact_sha256"]
+    response = requests.post(callback_url, headers={"authorization": "Bearer " + callback_token},
+                             json=callback_body, timeout=120)
+    return _validate_callback_response(response, "callback retry")
+
+
+def cache_claimed_job(queue_message: dict):
+    message_id = int(queue_message.get("msg_id") or 0)
+    envelope = queue_message.get("message")
+    if message_id <= 0 or not isinstance(envelope, dict):
+        raise RuntimeError("Invalid durable render queue envelope")
+    job_id = str(envelope.get("job_id") or "").strip()
+    payload = envelope.get("payload")
+    created_at = int(envelope.get("job_created_at") or 0)
+    if not job_id or not isinstance(payload, dict) or created_at <= 0:
+        raise RuntimeError("Durable render queue message is missing job metadata")
+    payload_task_id = int(payload.get("task_id") or 0)
+    envelope_task_id = int(envelope.get("task_id") or 0)
+    if payload_task_id <= 0 or payload_task_id != envelope_task_id or not payload.get("callback_url"):
+        raise RuntimeError("Durable render queue message has an invalid render payload")
+
+    now = int(time.time())
+    idempotency_key = "pgmq:" + str(message_id)
+    with sqlite3.connect(DB_PATH) as db:
+        db.row_factory = sqlite3.Row
+        existing = db.execute(
+            "select * from jobs where job_id=? or idempotency_key=?",
+            (job_id, idempotency_key),
+        ).fetchone()
+        if existing:
+            if existing["job_id"] != job_id:
+                raise RuntimeError("Durable queue message ID conflicts with a cached render job")
+            if existing["status"] == "done":
+                return job_id, "done"
+            if existing["status"] == "failed_callback_accepted":
+                return job_id, "failed_callback_accepted"
+            db.execute(
+                "update jobs set idempotency_key=?,payload=?,status='running',result=null,error=null,updated_at=? where job_id=?",
+                (idempotency_key, json.dumps(payload), now, job_id),
+            )
+            return job_id, "running"
+        db.execute(
+            "insert into jobs(job_id,idempotency_key,task_id,payload,status,created_at,updated_at) values(?,?,?,?,?,?,?)",
+            (job_id, idempotency_key, int(payload["task_id"]), json.dumps(payload), "running", created_at, now),
+        )
+    return job_id, "running"
+
+
+def _queue_heartbeat_loop(queue_client: DurableQueueClient, message_id: int, stop_event: threading.Event):
+    while not stop_event.wait(60):
+        try:
+            if not queue_client.heartbeat(message_id):
+                logger.warning("Durable render queue lease was not extended message_id=%s", message_id)
+        except Exception:
+            logger.exception("Durable render queue heartbeat failed message_id=%s", message_id)
 
 
 def process_next_job():
-    now = int(time.time())
-    with sqlite3.connect(DB_PATH) as db:
-        db.row_factory = sqlite3.Row
-        row = db.execute("select job_id from jobs where status='queued' order by created_at limit 1").fetchone()
-        if not row:
-            return False
-        job_id = row["job_id"]
-        changed = db.execute("update jobs set status='running',updated_at=? where job_id=? and status='queued'",
-                             (now, job_id)).rowcount
-        if not changed:
+    queue_client = DurableQueueClient()
+    queue_message = None
+    queue_message_id = None
+    job_id = None
+    if queue_client.enabled:
+        try:
+            queue_message = queue_client.claim()
+        except Exception:
+            logger.exception("Could not claim a durable render queue message; checking legacy local jobs")
+
+    if queue_message:
+        queue_message_id = int(queue_message["msg_id"])
+        try:
+            job_id, cache_status = cache_claimed_job(queue_message)
+        except Exception:
+            logger.exception("Invalid durable render queue message_id=%s; discarding poison message", queue_message_id)
+            try:
+                queue_client.ack(queue_message_id)
+            except Exception:
+                logger.exception("Could not acknowledge invalid durable render message_id=%s", queue_message_id)
             return True
+        if cache_status == "done":
+            try:
+                retry_callback_for_job(job_id)
+                if not queue_client.ack(queue_message_id):
+                    logger.warning("Completed render queue message was not acknowledged message_id=%s", queue_message_id)
+            except Exception:
+                logger.exception("Could not retry callback/ack completed render message_id=%s", queue_message_id)
+            return True
+        if cache_status == "failed_callback_accepted":
+            try:
+                if not queue_client.ack(queue_message_id):
+                    logger.warning("Failed render queue message was not acknowledged message_id=%s", queue_message_id)
+            except Exception:
+                logger.exception("Could not acknowledge previously failed render message_id=%s", queue_message_id)
+            return True
+    else:
+        now = int(time.time())
+        with sqlite3.connect(DB_PATH) as db:
+            db.row_factory = sqlite3.Row
+            row = db.execute(
+                "select job_id from jobs where status='queued' and idempotency_key not like 'pgmq:%' order by created_at limit 1"
+            ).fetchone()
+            if not row:
+                return False
+            job_id = row["job_id"]
+            changed = db.execute(
+                "update jobs set status='running',updated_at=? where job_id=? and status='queued'",
+                (now, job_id),
+            ).rowcount
+            if not changed:
+                return True
+
+    job = get_job(job_id)
+    if not job:
+        logger.error("Claimed render job is missing from local cache job_id=%s", job_id)
+        return True
+    task_id = int(job["task_id"])
+    heartbeat_stop = threading.Event()
+    heartbeat_thread = None
+    if queue_message_id:
+        heartbeat_thread = threading.Thread(
+            target=_queue_heartbeat_loop,
+            args=(queue_client, queue_message_id, heartbeat_stop),
+            daemon=True,
+        )
+        heartbeat_thread.start()
+
     try:
         result = render_and_callback(job_id)
         with sqlite3.connect(DB_PATH) as db:
-            db.execute("update jobs set status='done',result=?,error=null,updated_at=? where job_id=?",
-                       (json.dumps(result), int(time.time()), job_id))
+            db.execute(
+                "update jobs set status='done',result=?,error=null,updated_at=? where job_id=?",
+                (json.dumps(result), int(time.time()), job_id),
+            )
+        if queue_message_id:
+            try:
+                if not queue_client.ack(queue_message_id):
+                    logger.warning("Completed render message remains queued for redelivery message_id=%s", queue_message_id)
+            except Exception:
+                logger.exception("Could not acknowledge completed render message_id=%s", queue_message_id)
+        logger.info("Render job completed job_id=%s task_id=%s", job_id, task_id)
     except Exception as exc:
+        error_message = str(exc)[:1000]
+        logger.exception("Render job failed job_id=%s task_id=%s error=%s", job_id, task_id, error_message)
         with sqlite3.connect(DB_PATH) as db:
-            db.execute("update jobs set status='failed',error=?,updated_at=? where job_id=?",
-                       (str(exc)[:1000], int(time.time()), job_id))
+            db.execute(
+                "update jobs set status='failed',error=?,updated_at=? where job_id=?",
+                (error_message, int(time.time()), job_id),
+            )
+        callback_accepted = False
+        try:
+            failed_job = get_job(job_id)
+            if not failed_job:
+                raise RuntimeError("Failed render job disappeared before callback")
+            payload = json.loads(failed_job["payload"])
+            callback_url = check_callback_url(str(payload.get("callback_url") or ""))
+            callback_token = os.getenv("VIDEO_RENDERER_CALLBACK_TOKEN", "").strip()
+            if not callback_token:
+                raise RuntimeError("VIDEO_RENDERER_CALLBACK_TOKEN is required for failure callback")
+            callback_body = {
+                "job_id": job_id,
+                "task_id": task_id,
+                "job_created_at": int(failed_job.get("created_at") or 0),
+                "provider": "private_test" if payload.get("private_test") is True else "external",
+                "private_test": payload.get("private_test") is True,
+                "qc_passed": False,
+                "error": error_message,
+            }
+            if payload.get("dispatch_started_at_ms") is not None:
+                callback_body["dispatch_started_at_ms"] = int(payload["dispatch_started_at_ms"])
+            response = requests.post(
+                callback_url,
+                headers={"authorization": "Bearer " + callback_token},
+                json=callback_body,
+                timeout=120,
+            )
+            response.raise_for_status()
+            callback_result = response.json()
+            if not isinstance(callback_result, dict) or callback_result.get("ok") is not True:
+                raise RuntimeError("Autopolis failure callback did not confirm acceptance")
+            callback_accepted = True
+            logger.info("Render failure callback accepted job_id=%s task_id=%s", job_id, task_id)
+        except Exception as callback_error:
+            logger.exception("Render failure callback failed job_id=%s error=%s", job_id, str(callback_error)[:500])
+
+        if queue_message_id and callback_accepted:
+            with sqlite3.connect(DB_PATH) as db:
+                db.execute(
+                    "update jobs set status='failed_callback_accepted',updated_at=? where job_id=?",
+                    (int(time.time()), job_id),
+                )
+            try:
+                if not queue_client.ack(queue_message_id):
+                    logger.warning("Failed render message remains queued for redelivery message_id=%s", queue_message_id)
+            except Exception:
+                logger.exception("Could not acknowledge failed render message_id=%s", queue_message_id)
+    finally:
+        if heartbeat_thread:
+            heartbeat_stop.set()
+            heartbeat_thread.join(timeout=2)
     return True
 
 

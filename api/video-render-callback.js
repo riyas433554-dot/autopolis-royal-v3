@@ -67,6 +67,27 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true, status: 'failed', error: durationError });
     }
 
+    // Private validation renders must never enter the YouTube publication path.
+    if (String(job.provider || '') === 'private_test') {
+      if (Number(req.body?.task_id) !== Number(job.task_id) ||
+          String(req.body?.provider || '') !== 'private_test' || req.body?.private_test !== true) {
+        return res.status(400).json({ error: 'Private render callback markers do not match the job' });
+      }
+      const artifactHash = String(req.body?.artifact_sha256 || '').toLowerCase();
+      const reportHash = String(req.body?.qc_report?.artifact_sha256 || '').toLowerCase();
+      if (!artifactHash || artifactHash !== reportHash) {
+        return res.status(400).json({ error: 'Private render artifact hash mismatch' });
+      }
+      const { data: claimed, error: privateReadyError } = await supabase.from('video_render_jobs').update({
+        status: 'ready', video_url: videoUrl, qc_passed: true,
+        qc_report: { ...(req.body?.qc_report || {}), private_test: true },
+        rendered_at: new Date().toISOString(), updated_at: new Date().toISOString(), error: null,
+      }).eq('id', job.id).eq('status', job.status).select('id').maybeSingle();
+      if (privateReadyError) throw privateReadyError;
+      if (!claimed) return res.status(202).json({ ok: true, status: 'already_processing', private_test: true });
+      return res.status(200).json({ ok: true, status: 'ready', private_test: true, video_url: videoUrl });
+    }
+
     const { data: account, error: accountError } = await supabase.from('connected_accounts')
       .select('account_id,account_name').eq('provider', 'youtube').eq('status', 'connected').limit(1).maybeSingle();
     if (accountError) throw accountError;

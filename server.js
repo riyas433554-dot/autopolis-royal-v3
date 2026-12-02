@@ -32,7 +32,7 @@ const handlerFiles = [
   'activity', 'agents', 'agent-run', 'awards', 'bookmarks', 'bootstrap', 'buildings',
   'clients', 'comments', 'companies', 'connected', 'deliverable-files', 'download-deliverable', 'dispatch', 'eccimport', 'lifecycle', 'members',
   'messages', 'notifications', 'outputs', 'oauth', 'posts', 'profiles', 'resources',
-  'reviews', 'scheduled', 'tasks', 'treasury', 'youtube-publish', 'video-render-callback', 'video-render-retry', 'video-render-storage', 'execution-report',
+  'reviews', 'scheduled', 'tasks', 'treasury', 'youtube-publish', 'video-render-callback', 'video-render-queue', 'video-render-retry', 'video-render-storage', 'execution-report',
 ];
 
 for (const name of handlerFiles) {
