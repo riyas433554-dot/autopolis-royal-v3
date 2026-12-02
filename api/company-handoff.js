@@ -70,6 +70,12 @@ export default async function handler(req, res) {
     if (!edge) return res.status(404).json({ error: 'Dependency not found' });
 
     if (action === 'submit') {
+      const { data: producerTask, error: producerError } = await supabase.from('tasks')
+        .select('id,status').eq('id', edge.depends_on_task_id).maybeSingle();
+      if (producerError) throw producerError;
+      if (!producerTask || producerTask.status !== 'done') return res.status(409).json({ error: 'Producer task must be completed first' });
+      const criteria = jsonArray(edge.acceptance_criteria);
+      if (!criteria.length) return res.status(409).json({ error: 'Acceptance criteria required' });
       const evidence = {
         artifact_url: body.artifact_uri,
         version: body.artifact_version,
@@ -80,6 +86,7 @@ export default async function handler(req, res) {
       const specVersion = typeof body.spec_version === 'string' ? body.spec_version.trim() : '';
       if (!specVersion) return res.status(400).json({ error: 'spec_version required' });
       const qcEvidence = body.qc_evidence && typeof body.qc_evidence === 'object' && !Array.isArray(body.qc_evidence) ? body.qc_evidence : {};
+      if (typeof qcEvidence.reviewer !== 'string' || !qcEvidence.reviewer.trim() || !Array.isArray(qcEvidence.checks) || qcEvidence.checks.length === 0) return res.status(400).json({ error: 'QC reviewer and checks required' });
       const { data, error } = await supabase.from('task_dependencies').update({
         handoff_status: 'submitted',
         artifact_uri: evidence.artifact_url,
