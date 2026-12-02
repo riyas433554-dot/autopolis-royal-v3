@@ -394,6 +394,33 @@ def _generate_kokoro_hf_audio(script: str, target: str):
 
 
 
+def _generate_profile_music_bed(target: str, duration: float, profile: str):
+    """Generate a simple original synthetic music bed for no-dialogue profiles."""
+    notes = {
+        "anime-cinematic-scenic": [220, 330, 440],
+        "epic-creature-scale": [110, 220, 330],
+        "game-feel-car-speed-edit": [196, 392, 587],
+        "vfx-trick": [174, 349, 523],
+    }
+    frequencies = notes.get(profile, [220, 330, 440])
+    inputs = []
+    filters = []
+    for index, frequency in enumerate(frequencies):
+        inputs.extend(["-f", "lavfi", "-i", f"sine=frequency={frequency}:sample_rate=24000:duration={duration:.3f}"])
+        filters.append(f"[{index}:a]volume={0.055 / (index + 1):.4f}[a{index}]")
+    labels = "".join(f"[a{i}]" for i in range(len(frequencies)))
+    fade_out = max(0.0, duration - 0.8)
+    filters.append(f"{labels}amix=inputs={len(frequencies)}:duration=longest,afade=t=in:st=0:d=0.4,afade=t=out:st={fade_out:.3f}:d=0.8,volume=1.8[out]")
+    subprocess.run([
+        "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+        *inputs, "-filter_complex", ";".join(filters), "-map", "[out]",
+        "-t", f"{duration:.3f}", "-ar", "24000", "-ac", "1",
+        "-c:a", "pcm_s16le", target,
+    ], capture_output=True, text=True, timeout=600, check=True)
+    if not os.path.isfile(target) or not os.path.getsize(target):
+        raise RuntimeError("Original profile synth bed was empty")
+
+
 def _seconds_to_srt(value: float) -> str:
     milliseconds = max(0, int(round(value * 1000)))
     hours, remainder = divmod(milliseconds, 3600000)
@@ -1407,40 +1434,46 @@ def render_and_callback(job_id: str):
             _download_studio_video(project_id, source)
         source_qc = _probe(source, require_audio=False)
         _validate_resolution_qc(source_qc, resolution, payload["deliverable_type"])
+        audio_mode = profile_audio_mode(profile_slug)
         voice_provider = "VoiceStudio"
-        try:
-            _generate_voice_studio_audio(script, voice_audio)
-        except Exception as voice_error:
-            if not _hf_tts_fallback_enabled():
-                raise RuntimeError(
-                    "VoiceStudio TTS failed; HF Kokoro fallback is disabled: "
-                    + str(voice_error)[:400]
-                ) from voice_error
+        if audio_mode == "music_only":
+            _generate_profile_music_bed(voice_audio, source_qc["duration_seconds"], profile_slug)
+            voice_provider = "OriginalSynthBed"
+        else:
             try:
-                _generate_kokoro_hf_audio(script, voice_audio)
-                voice_provider = "Kokoro-HF-fallback"
-            except Exception as fallback_error:
-                raise RuntimeError(
-                    "VoiceStudio TTS failed and Kokoro fallback failed: "
-                    + str(voice_error)[:250] + " | " + str(fallback_error)[:250]
-                ) from fallback_error
+                _generate_voice_studio_audio(script, voice_audio)
+            except Exception as voice_error:
+                if not _hf_tts_fallback_enabled():
+                    raise RuntimeError(
+                        "VoiceStudio TTS failed; HF Kokoro fallback is disabled: "
+                        + str(voice_error)[:400]
+                    ) from voice_error
+                try:
+                    _generate_kokoro_hf_audio(script, voice_audio)
+                    voice_provider = "Kokoro-HF-fallback"
+                except Exception as fallback_error:
+                    raise RuntimeError(
+                        "VoiceStudio TTS failed and Kokoro fallback failed: "
+                        + str(voice_error)[:250] + " | " + str(fallback_error)[:250]
+                    ) from fallback_error
         voice_duration = _probe_audio_duration(voice_audio)
         subtitle_path = None
         caption_error = None
         caption_source = None
-        try:
-            subtitle_path = _transcribe_voice_studio_audio(voice_audio, os.path.join(temp, "captions.srt"))
-            if subtitle_path:
-                caption_source = "voice_transcription"
-        except Exception as caption_exc:
-            caption_error = str(caption_exc)[:300]
-        if not subtitle_path:
-            estimated_captions = _script_to_srt(script, voice_duration)
-            if estimated_captions:
-                subtitle_path = os.path.join(temp, "captions-script.srt")
-                with open(subtitle_path, "w", encoding="utf-8") as captions:
-                    captions.write(estimated_captions)
-                caption_source = "script_estimated_timing"
+        if audio_mode != "music_only":
+            try:
+                subtitle_path = _transcribe_voice_studio_audio(voice_audio, os.path.join(temp, "captions.srt"))
+                if subtitle_path:
+                    caption_source = "voice_transcription"
+            except Exception as caption_exc:
+                caption_error = str(caption_exc)[:300]
+            if not subtitle_path:
+                estimated_captions = _script_to_srt(script, voice_duration)
+                if estimated_captions:
+                    subtitle_path = os.path.join(temp, "captions-script.srt")
+                    with open(subtitle_path, "w", encoding="utf-8") as captions:
+                        captions.write(estimated_captions)
+                    caption_source = "script_estimated_timing"
         if resolution != "source":
             _validate_visual_coverage(source_qc["duration_seconds"], voice_duration)
         _compress_video(source, voice_audio, final, source_qc["duration_seconds"], voice_duration, subtitle_path)
@@ -1459,7 +1492,7 @@ def render_and_callback(job_id: str):
         if caption_error:
             qc["caption_error"] = caption_error
         qc["voice_provider"] = voice_provider
-        qc["voice_model"] = os.getenv("VOICE_STUDIO_MODEL", "phone-selected" if voice_provider == "VoiceStudio" and os.getenv("VOICE_STUDIO_TTS_MODE", "").lower() == "phone" else ("kokoro:" + os.getenv("KOKORO_HF_VOICE", "af_heart") if voice_provider.startswith("Kokoro") else "unconfigured"))
+        qc["voice_model"] = "original-profile-synth-bed" if voice_provider == "OriginalSynthBed" else os.getenv("VOICE_STUDIO_MODEL", "phone-selected" if voice_provider == "VoiceStudio" and os.getenv("VOICE_STUDIO_TTS_MODE", "").lower() == "phone" else ("kokoro:" + os.getenv("KOKORO_HF_VOICE", "af_heart") if voice_provider.startswith("Kokoro") else "unconfigured"))
         qc["voice_duration_seconds"] = round(voice_duration, 2)
         qc["private_test"] = payload.get("private_test") is True
         if payload.get("private_test") is not True:
