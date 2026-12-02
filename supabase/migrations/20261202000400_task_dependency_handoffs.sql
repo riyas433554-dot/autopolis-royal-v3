@@ -100,6 +100,14 @@ begin
   if jsonb_array_length(p_acceptance_criteria) = 0 then
     return jsonb_build_object('ok', false, 'code', 'invalid_acceptance_criteria');
   end if;
+  if exists (
+    select 1
+    from jsonb_array_elements(p_acceptance_criteria) criterion
+    where jsonb_typeof(criterion) <> 'string'
+       or length(trim(criterion #>> '{}')) = 0
+  ) then
+    return jsonb_build_object('ok', false, 'code', 'invalid_acceptance_criteria');
+  end if;
 
   perform pg_advisory_xact_lock(20261202, 84);
 
