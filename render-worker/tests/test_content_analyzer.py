@@ -45,8 +45,29 @@ from content_profile_router import (
 
 
 def test_profile_prompts_are_distinct_and_profile_specific():
-    scenic = build_profile_prompt("anime-cinematic-scenic", "A traveller finds a door", {"seed": "s1", "palette": ["cyan", "peach"]})
-    comedy = build_profile_prompt("cute-anime-cartoon-comedy", "A tiny hero meets a giant", {"seed": "s2", "palette": ["red", "gold"]})
+    recipe = {
+        "hook": "0-2s original portal hook",
+        "beats": [{"event": "open"}, {"event": "approach"}, {"event": "reveal"}],
+        "shots": ["extreme wide", "traveller low angle", "portal close-up"],
+        "camera": "slow parallax",
+        "transitions": ["portal match cut"],
+        "caption_style": "none",
+        "palette": ["cyan", "peach"],
+        "audio": "original music, no dialogue",
+        "pacing": "slow music-driven",
+        "tools": "Tier 1/2 animatic",
+        "do_not_copy": ["no copied frames or character designs"],
+        "seed": "s1",
+    }
+    scenic = build_profile_prompt("anime-cinematic-scenic", "A traveller finds a door", recipe)
+    comedy_recipe = {
+        **recipe,
+        "hook": "0-2s tiny hero challenge",
+        "shots": ["hero wide", "villain reveal", "punchline close-up"],
+        "seed": "s2",
+        "palette": ["red", "gold"],
+    }
+    comedy = build_profile_prompt("cute-anime-cartoon-comedy", "A tiny hero meets a giant", comedy_recipe)
     assert scenic != comedy
     assert "painterly" in scenic.lower()
     assert "chibi" in comedy.lower()
@@ -111,3 +132,11 @@ def test_profile_prompt_consumes_complete_reel_recipe_card():
     prompt = build_profile_prompt("anime-cinematic-scenic", "Original traveller story", recipe)
     for phrase in ["0-2s: tiny traveller", "extreme wide", "slow dissolve", "indigo, peach", "agent-42-profile-scenic"]:
         assert phrase in prompt
+
+def test_profile_prompt_rejects_incomplete_recipe_before_render():
+    try:
+        build_profile_prompt("anime-cinematic-scenic", "Story", {"seed": "x", "palette": ["blue", "pink"]})
+    except ValueError as exc:
+        assert "missing required fields" in str(exc)
+    else:
+        raise AssertionError("incomplete recipe must not render")
