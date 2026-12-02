@@ -192,3 +192,11 @@ test('forwards a validated reference URL to the renderer for style matching', ()
   });
   assert.equal(payload.reference_url, 'https://example.com/reference.mp4');
 });
+
+
+test('rejects non-HTTPS and local reference URLs', () => {
+  assert.throws(() => buildVideoRenderPayload({
+    task: { id: 44, title: 'Reference short', deliverable_type: 'video', reference_url: 'http://localhost/reference.mp4' },
+    result: 'Script',
+  }), /public, credential-free HTTPS/);
+});
