@@ -84,8 +84,8 @@ export default async function handler(req, res) {
     if (req.method === 'PUT') {
       const body = req.body || {};
       const { id, status, progress, agent_name } = body;
-      if ((status === 'done' || Object.hasOwn(body, 'youtube_account_id') || Object.hasOwn(body, 'reference_url')) && !isOwner(req)) {
-        return res.status(401).json({ error: 'Owner lifecycle token required for video settings or task pass' });
+      if ((Object.hasOwn(body, 'youtube_account_id') || Object.hasOwn(body, 'reference_url')) && !isOwner(req)) {
+        return res.status(401).json({ error: 'Owner lifecycle token required to configure video publishing' });
       }
       const patch = {};
       if (status === 'done') {
@@ -94,6 +94,7 @@ export default async function handler(req, res) {
         if (existingTaskError) throw existingTaskError;
         if (!existingTask) return res.status(404).json({ error: 'Task not found' });
         if (requiresPreviewReview(existingTask)) {
+          if (!isOwner(req)) return res.status(401).json({ error: 'Owner lifecycle token required to pass a media preview' });
           if (req.body?.acceptance_action !== 'pass_after_preview') {
             return res.status(409).json({ error: 'Media tasks can only pass after the owner reviews the actual preview.' });
           }
