@@ -1,6 +1,6 @@
 # Profile-specific QC checklist
 
-The technical analyzer is shared, but a draft cannot pass until its own profile-specific visual checklist is reviewed. The renderer/agent cannot self-certify this: the candidate must include `profileQc.reviewedBy` and a valid `profileQc.reviewedAt`, plus every required boolean below set to true.
+Every runtime recipe must also carry `agent_id` and `model_route`; the assigned creator agent cannot be its own QC reviewer. The technical analyzer is shared, but a draft cannot pass until its own profile-specific visual checklist is reviewed. The renderer/agent cannot self-certify this: the candidate must include `profileQc.reviewedBy` and a valid `profileQc.reviewedAt`, plus every required boolean below set to true.
 
 | Profile | Required visual QC |
 |---|---|
