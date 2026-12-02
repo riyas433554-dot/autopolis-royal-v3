@@ -241,6 +241,10 @@ export function evaluateContentGate(candidate, history = [], options = {}) {
 
   const recipe = candidate?.recipe && typeof candidate.recipe === 'object' ? candidate.recipe : {};
   const recipeText = value => typeof value === 'string' ? value.trim().length > 0 : Array.isArray(value) ? value.length > 0 : value && typeof value === 'object' ? Object.keys(value).length > 0 : false;
+  if (!recipeText(recipe.agent_id) || !recipeText(recipe.model_route)) {
+    fail(reasons, 'recipe_missing_agent_or_model_route', 'recipe must include assigned agent_id and model_route');
+  }
+
   if (!recipeText(recipe.hook)) fail(reasons, 'recipe_missing_hook', 'hook must define the 0-2 second opening');
   if (!Array.isArray(recipe.beats) || recipe.beats.length < 3) {
     fail(reasons, 'recipe_missing_beats', 'at least 3 story beats required');
