@@ -92,6 +92,16 @@ export function evaluateDiversityGate(candidate, history = [], options = {}) {
   const recent = (Array.isArray(history) ? history : []).slice(0, cfg.historyLimit);
   const reasons = [];
   const comparisons = [];
+  if (typeof candidate?.keyframePHash !== 'string' || !/^[a-f0-9]{16,}$/i.test(candidate.keyframePHash)) {
+    fail(reasons, 'missing_keyframe_phash', 'hex perceptual hash required');
+  }
+  if (!Array.isArray(candidate?.colorHistogram) || candidate.colorHistogram.length < 8) {
+    fail(reasons, 'missing_color_histogram', 'at least 8 histogram bins required');
+  }
+  if (!Array.isArray(candidate?.shotLengthDistribution) || candidate.shotLengthDistribution.length < 3 ||
+      candidate.shotLengthDistribution.some(value => !numeric(value) || value < 0)) {
+    fail(reasons, 'missing_shot_length_distribution', 'at least 3 finite nonnegative bins required');
+  }
   const now = Number.isFinite(options.nowMs) ? options.nowMs : Date.now();
   const repeatWindowMs = cfg.repeatWindowDays * 24 * 60 * 60 * 1000;
 
