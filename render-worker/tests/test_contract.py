@@ -370,3 +370,18 @@ def test_hf_kokoro_fallback_is_disabled_by_default(monkeypatch):
 
     monkeypatch.setenv("ENABLE_HF_TTS_FALLBACK", "true")
     assert main._hf_tts_fallback_enabled()
+
+
+def test_render_request_accepts_only_public_https_reference_video():
+    request = main.RenderJobRequest(
+        task_id=24, title="Autopolis launch", deliverable_type="video",
+        script="Narration", callback_url="https://autopolis.example/callback",
+        reference_url="https://cdn.example/reference.mp4",
+    )
+    assert str(request.reference_url) == "https://cdn.example/reference.mp4"
+    with pytest.raises(ValidationError, match="reference_url"):
+        main.RenderJobRequest(
+            task_id=24, title="Autopolis launch", deliverable_type="video",
+            script="Narration", callback_url="https://autopolis.example/callback",
+            reference_url="http://127.0.0.1/private.mp4",
+        )
