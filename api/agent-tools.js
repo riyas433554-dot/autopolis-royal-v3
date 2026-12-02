@@ -1,6 +1,6 @@
 import supabase from './db-client.js';
 import { normalizeArtifactPath, artifactMimeType, validateArtifactContent } from './artifact-utils.js';
-import { normalizePreviewUrl } from './media-acceptance.js';
+import { verifyPreviewUrl } from './preview-url-verifier.js';
 
 const DELIVERABLE_TYPES = new Set(['app','website','automation','game','ad','video','reel','anime','movie','proposal','report','design','code','other','audio','blender','vfx','cgi','3d']);
 const PRIORITIES = new Set(['low','medium','high','critical']);
@@ -31,8 +31,7 @@ export async function executeAgentTool(name, args = {}, context) {
       throw new Error('Preview submission is only for game, audio, Blender, VFX, CGI, 3D or visual design tasks');
     }
     if (!allowedKinds.has(kind)) throw new Error('Preview kind does not match the deliverable type');
-    const url = normalizePreviewUrl(args.url);
-    if (!url) throw new Error('Preview URL must be public, credential-free HTTPS');
+    const url = await verifyPreviewUrl(args.url, kind);
     return { ok: true, preview_kind: kind, preview_url: url, note: 'Preview evidence captured. Include the exact returned preview URL in the final deliverable.' };
   }
 
