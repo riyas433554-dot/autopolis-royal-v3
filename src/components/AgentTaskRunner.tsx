@@ -99,7 +99,7 @@ export default function AgentTaskRunner() {
   const passAfterPreview = async (task: CityTask) => {
     setBusy(task.id); setError(''); setMessage('');
     try {
-      await api('/api/tasks', { method: 'PUT', body: JSON.stringify({ id: task.id, status: 'done', acceptance_action: 'pass_after_preview' }) });
+      await api('/api/tasks', { method: 'PUT', headers: { Authorization: 'Bearer ' + token.trim() }, body: JSON.stringify({ id: task.id, status: 'done', acceptance_action: 'pass_after_preview' }) });
       setMessage('Task #' + task.id + ' passed after preview review.');
       await load();
     } catch (err) {
@@ -118,6 +118,10 @@ export default function AgentTaskRunner() {
   };
 
   const saveVideoSettings = async (task: CityTask) => {
+    if (!token.trim()) {
+      setError('Enter the owner lifecycle token to save video routing.');
+      return;
+    }
     if (!selectedYoutubeAccountId || !referenceUrl.trim()) {
       setError('Choose a connected YouTube channel and provide a direct HTTPS MP4 reference first.');
       return;
@@ -128,6 +132,7 @@ export default function AgentTaskRunner() {
     try {
       await api('/api/tasks', {
         method: 'PUT',
+        headers: { Authorization: 'Bearer ' + token.trim() },
         body: JSON.stringify({
           id: task.id,
           youtube_account_id: selectedYoutubeAccountId,
@@ -253,7 +258,7 @@ export default function AgentTaskRunner() {
             <a href={preview.url} target="_blank" rel="noreferrer" className="mt-2 inline-block text-[11px] font-bold text-cyan-200 underline">Open full preview</a>
           </div> : <p className="mt-2 text-[11px] text-amber-200">No preview evidence found. This task must not pass yet.</p>}
           {isVideo && <p className="mt-2 text-[10px] text-emerald-200">Public YouTube release confirmed by publisher callback.</p>}
-          <button onClick={() => void passAfterPreview(task)} disabled={busy !== null || !preview} className="mt-3 rounded-full bg-cyan-300 px-3 py-2 text-[10px] font-black text-slate-950 disabled:opacity-40">{busy === task.id ? 'PASSING…' : 'PASS AFTER PREVIEW'}</button>
+          <button onClick={() => void passAfterPreview(task)} disabled={busy !== null || !preview || !token.trim()} className="mt-3 rounded-full bg-cyan-300 px-3 py-2 text-[10px] font-black text-slate-950 disabled:opacity-40">{busy === task.id ? 'PASSING…' : 'PASS AFTER PREVIEW'}</button>
         </article>;
       })}</div></div>}
       {awaitingPreview.length > 0 && <div className="mt-3 rounded-xl border border-amber-300/20 bg-amber-400/5 p-3"><p className="text-xs font-bold text-amber-100">Waiting for actual preview/public release</p><ul className="mt-1 space-y-1 text-[11px] text-amber-200">{awaitingPreview.map(task => <li key={task.id}>#{task.id} · {task.title} — {task.error || 'agent has not submitted a playable/rendered preview yet'}</li>)}</ul></div>}
@@ -261,7 +266,7 @@ export default function AgentTaskRunner() {
         {queued.map(task => {
           const agent = assignedAgent(task);
           return <article key={task.id} className="rounded-2xl border border-white/10 bg-black/20 p-3">
-            <div className="flex flex-wrap items-start gap-2"><div className="min-w-0 flex-1"><p className="text-sm font-bold text-white">#{task.id} · {task.title}</p><p className="mt-0.5 text-[10px] text-slate-500">{task.building_slug} · {task.priority}{task.company_id ? ' · company #' + task.company_id : ''} · {task.deliverable_type || 'report'}</p></div><button onClick={() => void runTask(task)} disabled={busy !== null || !agent || (['video', 'reel', 'anime', 'movie'].includes(String(task.deliverable_type || '').toLowerCase()) && (!selectedYoutubeAccountId || !referenceUrl.trim()))} className="rounded-full bg-emerald-400 px-3 py-2 text-[10px] font-black text-slate-950 disabled:opacity-50">{busy === task.id ? 'SAVING…' : ['video', 'reel', 'anime', 'movie'].includes(String(task.deliverable_type || '').toLowerCase()) ? 'SAVE & AUTO RUN' : 'RUN TASK'}</button></div>
+            <div className="flex flex-wrap items-start gap-2"><div className="min-w-0 flex-1"><p className="text-sm font-bold text-white">#{task.id} · {task.title}</p><p className="mt-0.5 text-[10px] text-slate-500">{task.building_slug} · {task.priority}{task.company_id ? ' · company #' + task.company_id : ''} · {task.deliverable_type || 'report'}</p></div><button onClick={() => void runTask(task)} disabled={busy !== null || !agent || (['video', 'reel', 'anime', 'movie'].includes(String(task.deliverable_type || '').toLowerCase()) && (!token.trim() || !selectedYoutubeAccountId || !referenceUrl.trim()))} className="rounded-full bg-emerald-400 px-3 py-2 text-[10px] font-black text-slate-950 disabled:opacity-50">{busy === task.id ? 'SAVING…' : ['video', 'reel', 'anime', 'movie'].includes(String(task.deliverable_type || '').toLowerCase()) ? 'SAVE & AUTO RUN' : 'RUN TASK'}</button></div>
             <select value={String(agent?.id || '')} onChange={e => setChoice(prev => ({ ...prev, [task.id]: e.target.value }))} className="mt-2 w-full rounded-xl border border-white/10 bg-[#151228] px-3 py-2 text-xs text-white">
               <option value="">Choose ECC agent…</option>
               {(task.company_id ? eligible.filter(option => option.lifecycle_status === 'company' && Number(option.company_id) === Number(task.company_id)) : eligible).map(option => <option key={option.id} value={option.id}>{option.name} — {option.role} · {option.building_slug}</option>)}
