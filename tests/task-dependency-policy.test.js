@@ -35,7 +35,8 @@ test('rejects missing dependencies and cycles', () => {
 
 test('unlocks only after upstream task is done and handoff is accepted', () => {
   assert.equal(evaluateTaskReadiness('edit', tasks, deps).state, 'ready');
-  const completedEditTasks = tasks.map((task) => task.id === 'edit' ? { ...task, status: 'done' } : task);\n  assert.equal(evaluateTaskReadiness('qc', completedEditTasks, deps).state, 'awaiting_acceptance');
+  const completedEditTasks = tasks.map((task) => task.id === 'edit' ? { ...task, status: 'done' } : task);
+  assert.equal(evaluateTaskReadiness('qc', completedEditTasks, deps).state, 'awaiting_acceptance');
   const failedTasks = tasks.map((task) => task.id === 'asset' ? { ...task, status: 'failed' } : task);
   assert.equal(evaluateTaskReadiness('edit', failedTasks, deps).state, 'blocked_failed');
 });
