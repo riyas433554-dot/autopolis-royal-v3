@@ -118,7 +118,7 @@ export default async function handler(req, res) {
 
     if (action === 'submit') {
       const { data: producerTask, error: producerError } = await supabase.from('tasks')
-        .select('id,status').eq('id', edge.depends_on_task_id).maybeSingle();
+        .select('id,status,company_id').eq('id', edge.depends_on_task_id).maybeSingle();
       if (producerError) throw producerError;
       if (!producerTask || producerTask.status !== 'done') return res.status(409).json({ error: 'Producer task must be completed first' });
       if (!producerTask.company_id) return res.status(409).json({ error: 'Handoff producer must belong to a company' });
