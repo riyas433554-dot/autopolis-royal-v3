@@ -1,5 +1,5 @@
 import supabase from './db-client.js';
-import { validateTaskGraph, validateArtifactEvidence } from './task-dependency-policy.js';
+import { validateTaskGraph, validateArtifactEvidence, validateAcceptanceCriteria, validateQcChecks } from './task-dependency-policy.js';
 import { invalidateDownstreamHandoffs } from './task-handoff-invalidation.js';
 
 function isOwner(req) {
@@ -98,8 +98,9 @@ export default async function handler(req, res) {
       }
       const downstreamTask = (tasks || []).find(task => Number(task.id) === taskId);
       if (downstreamTask.status !== 'queued') return res.status(409).json({ error: 'Dependencies can only be added while downstream task is queued' });
-      const criteria = jsonArray(body.acceptance_criteria);
-      if (!criteria.length) return res.status(400).json({ error: 'At least one acceptance criterion required' });
+      const criteriaValidation = validateAcceptanceCriteria(body.acceptance_criteria);
+      if (!criteriaValidation.ok) return res.status(400).json({ error: 'Acceptance criteria invalid', details: criteriaValidation.errors });
+      const criteria = criteriaValidation.criteria;
       const graphTasks = (tasks || []).map(task => ({ id: String(task.id), status: task.status }));
       const graphEdges = [...(edges || []).map(edge => ({
         task_id: String(edge.task_id),
@@ -161,12 +162,13 @@ export default async function handler(req, res) {
       const specVersion = typeof body.spec_version === 'string' ? body.spec_version.trim() : '';
       if (!specVersion) return res.status(400).json({ error: 'spec_version required' });
       const suppliedQc = body.qc_evidence && typeof body.qc_evidence === 'object' && !Array.isArray(body.qc_evidence) ? body.qc_evidence : {};
-      if (!Array.isArray(suppliedQc.checks) || suppliedQc.checks.length === 0) return res.status(400).json({ error: 'At least one QC check required' });
+      const qcValidation = validateQcChecks(suppliedQc.checks);
+      if (!qcValidation.ok) return res.status(400).json({ error: 'QC evidence invalid', details: qcValidation.errors });
       const qcEvidence = {
         reviewer: authUser.email || authUser.id,
         reviewer_user_id: authUser.id,
         reviewer_company_id: producerTask.company_id,
-        checks: suppliedQc.checks,
+        checks: qcValidation.checks,
       };
       const { data, error } = await supabase.from('task_dependencies').update({
         handoff_status: 'submitted',
