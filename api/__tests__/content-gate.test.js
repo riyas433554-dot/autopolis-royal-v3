@@ -4,6 +4,8 @@ import { evaluateContentGate, evaluateDiversityGate } from '../content-gate.js';
 
 const valid = () => ({
   recipe: {
+    agent_id: "agent-83",
+    model_route: "tier12-code2d-comedy",
     hook: "0-2s: tiny hero challenges giant",
     beats: [{ duration: 2, action: "challenge" }, { duration: 5, action: "giant reveal" }, { duration: 6, action: "comic reversal" }],
     shots: ["low-angle scale wide", "hero close-up", "giant reaction", "punchline insert"],
@@ -16,6 +18,8 @@ const valid = () => ({
     tools: "Tier 1/2 code-animated 2D animatic; FFmpeg",
     do_not_copy: "no existing anime character, costume, logo or scene",
   },
+  agentId: "agent-83",
+  modelRoute: "tier12-code2d-comedy",
   profileQc: {
     reviewedBy: "profile-reviewer-02",
     reviewedAt: "2026-12-02T12:00:00Z",
@@ -156,4 +160,25 @@ test('profile-specific visual QC requires reviewer and timestamp', () => {
   candidate.profileQc.reviewedBy = '';
   const result = evaluateContentGate(candidate, []);
   assert.ok(result.reasons.some(r => r.code === 'profile_qc_review_missing'));
+});
+
+test('creator agent cannot self-certify profile QC', () => {
+  const candidate = valid();
+  candidate.profileQc.reviewedBy = candidate.agentId;
+  const result = evaluateContentGate(candidate, []);
+  assert.ok(result.reasons.some(r => r.code === 'profile_qc_self_review'));
+});
+
+test('missing agent or model route rejects draft readiness', () => {
+  const candidate = valid();
+  candidate.modelRoute = '';
+  const result = evaluateContentGate(candidate, []);
+  assert.ok(result.reasons.some(r => r.code === 'missing_agent_or_model_route'));
+});
+
+test('reused recipe seed is rejected in diversity history', () => {
+  const candidate = valid();
+  const prior = { ...candidate, videoId: 'seed-repeat', createdAt: '2026-12-01T12:00:00Z' };
+  const result = evaluateDiversityGate(candidate, [prior], { nowMs: Date.parse('2026-12-02T12:00:00Z') });
+  assert.ok(result.reasons.some(r => r.code === 'recipe_seed_reused'));
 });
