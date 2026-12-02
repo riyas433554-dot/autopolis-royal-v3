@@ -4,8 +4,8 @@ const PREVIEW_KIND_BY_TYPE = Object.freeze({
   game: new Set(['playable', 'interactive']),
   audio: new Set(['audio']),
   blender: new Set(['image', 'video', 'interactive']),
-  vfx: new Set(['image', 'video']),
-  cgi: new Set(['image', 'video']),
+  vfx: new Set(['image', 'video', 'interactive']),
+  cgi: new Set(['image', 'video', 'interactive']),
   '3d': new Set(['image', 'video', 'interactive']),
 });
 

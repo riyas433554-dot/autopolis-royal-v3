@@ -2,7 +2,7 @@ import supabase from './db-client.js';
 import { normalizeArtifactPath, artifactMimeType, validateArtifactContent } from './artifact-utils.js';
 import { verifyPreviewUrl } from './preview-url-verifier.js';
 import { allowedPreviewKinds, requiresPreviewReview } from './media-acceptance.js';
-import { prepareGamePreviewHtml } from './game-preview.js';
+import { prepareGamePreviewHtml, prepareInteractivePreviewHtml } from './game-preview.js';
 
 const DELIVERABLE_TYPES = new Set(['app','website','automation','game','ad','video','reel','anime','movie','proposal','report','design','code','other','audio','blender','vfx','cgi','3d']);
 const PRIORITIES = new Set(['low','medium','high','critical']);
@@ -41,6 +41,23 @@ export async function executeAgentTool(name, args = {}, context) {
     const payload = await response.json();
     const previewUrl = await verifyPreviewUrl(payload.audio_url, 'audio');
     return { ok: true, preview_kind: 'audio', preview_url: previewUrl, note: 'VoiceStudio generated and uploaded a WAV preview. Owner must listen before passing the task.' };
+  }
+
+  if (name === 'publish_visual_preview') {
+    requireCompanyContext(task, profile);
+    if (!requiresPreviewReview(task) || !allowedPreviewKinds(task).has('interactive')) {
+      throw new Error('Interactive visual preview is only for Blender, VFX, CGI, 3D or visual media tasks');
+    }
+    const html = prepareInteractivePreviewHtml(args.html);
+    const path = 'previews/task-' + Number(task.id) + '/visual-' + Date.now() + '.html';
+    const { error: uploadError } = await supabase.storage.from('autopolis-media').upload(path, Buffer.from(html, 'utf8'), {
+      contentType: 'text/html; charset=utf-8', cacheControl: '3600', upsert: true,
+    });
+    if (uploadError) throw uploadError;
+    const { data: signed, error: signedError } = await supabase.storage.from('autopolis-media').createSignedUrl(path, 2592000);
+    if (signedError) throw signedError;
+    const previewUrl = await verifyPreviewUrl(signed?.signedUrl, 'interactive');
+    return { ok: true, preview_kind: 'interactive', preview_url: previewUrl, note: 'Uploaded a sandboxed browser visual preview. This is not a native Blender render; owner must inspect it before passing.' };
   }
 
   if (name === 'publish_game_preview') {

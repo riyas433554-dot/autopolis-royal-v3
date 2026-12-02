@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { prepareGamePreviewHtml } from '../api/game-preview.js';
+import { prepareGamePreviewHtml, prepareInteractivePreviewHtml } from '../api/game-preview.js';
 
 test('accepts a self-contained playable canvas preview and injects a restrictive CSP', () => {
   const html = '<!doctype html><html><head><title>Mini Game</title></head><body><canvas id="game"></canvas><script>const c=document.querySelector("canvas");</script></body></html>';
@@ -8,6 +8,13 @@ test('accepts a self-contained playable canvas preview and injects a restrictive
   assert.match(prepared, /<canvas/i);
   assert.match(prepared, /Content-Security-Policy/i);
   assert.match(prepared, /connect-src 'none'/);
+});
+
+test('accepts a self-contained SVG visual scene preview', () => {
+  const html = '<html><body><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="20"/></svg></body></html>';
+  const prepared = prepareInteractivePreviewHtml(html);
+  assert.match(prepared, /<svg/i);
+  assert.match(prepared, /Content-Security-Policy/i);
 });
 
 test('rejects report-only HTML without a playable visual surface', () => {
