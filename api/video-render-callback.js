@@ -2,6 +2,7 @@ import supabase from './db-client.js';
 import youtubePublishHandler from './youtube-publish.js';
 import { extractYoutubeDescription, extractYoutubeTitle, validateVideoDuration } from './video-renderer.js';
 import { getPublishPolicy } from './publish-policy.js';
+import { evaluateContentGate } from './content-gate.js';
 
 function isRenderer(req) {
   const token = process.env.VIDEO_RENDERER_CALLBACK_TOKEN;
@@ -115,6 +116,60 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true, status: 'ready', private_test: true, video_url: videoUrl });
     }
 
+    // Content + diversity analysis is mandatory; technical MP4 QC is not enough.
+    const suppliedCandidate = req.body?.content_candidate;
+    if (!suppliedCandidate || typeof suppliedCandidate !== 'object') {
+      const message = 'Content Gate rejected: renderer did not provide measured content-analysis evidence';
+      await supabase.from('video_render_jobs').update({
+        status: 'failed', qc_passed: false, error: message,
+        qc_report: { ...(req.body?.qc_report || {}), content_gate: { passed: false, reasons: [{ code: 'missing_content_candidate' }] } },
+        updated_at: new Date().toISOString(),
+      }).eq('id', job.id);
+      return res.status(200).json({ ok: true, status: 'rejected', gate: 'content', error: message });
+    }
+
+    const { data: recentJobs, error: historyError } = await supabase.from('video_render_jobs')
+      .select('task_id,qc_report,created_at').eq('status', 'published')
+      .order('created_at', { ascending: false }).limit(20);
+    if (historyError) throw historyError;
+    const recentTaskIds = [...new Set((recentJobs || []).map(row => Number(row.task_id)).filter(Number.isFinite))];
+    let recentTasks = [];
+    if (recentTaskIds.length) {
+      const { data, error } = await supabase.from('tasks').select('id,title,result,created_at').in('id', recentTaskIds);
+      if (error) throw error;
+      recentTasks = data || [];
+    }
+    const taskById = new Map(recentTasks.map(row => [Number(row.id), row]));
+    const history = (recentJobs || []).map(row => {
+      const priorTask = taskById.get(Number(row.task_id)) || {};
+      const stored = row.qc_report?.content_candidate || {};
+      const resultText = String(priorTask.result || '');
+      const scriptMatch = resultText.match(/## Voiceover Script\\s*([\\s\\S]*?)(?:\\n## |AUTOPOLIS_|$)/i);
+      return {
+        ...stored,
+        videoId: row.task_id,
+        createdAt: row.created_at,
+        title: stored.title || priorTask.title || '',
+        script: stored.script || (scriptMatch ? scriptMatch[1] : resultText),
+        captions: stored.captions || (scriptMatch ? scriptMatch[1] : ''),
+      };
+    });
+    const candidate = {
+      ...suppliedCandidate,
+      title: String(suppliedCandidate.title || task.title || ''),
+      script: String(suppliedCandidate.script || ''),
+    };
+    const contentGate = evaluateContentGate(candidate, history);
+    if (!contentGate.passed) {
+      const message = 'Content/Diversity Gate rejected: ' + contentGate.reasons.map(reason => reason.code).join(', ');
+      await supabase.from('video_render_jobs').update({
+        status: 'failed', qc_passed: false, error: message,
+        qc_report: { ...(req.body?.qc_report || {}), content_candidate: candidate, content_gate: contentGate },
+        updated_at: new Date().toISOString(),
+      }).eq('id', job.id);
+      return res.status(200).json({ ok: true, status: 'rejected', gate: 'content_and_diversity', reasons: contentGate.reasons });
+    }
+
     // Fail closed: QC-passed media becomes a draft unless public auto-publishing is explicitly enabled.
     // Owner-approved private/unlisted upload is handled by a separate gated workflow, not this callback.
     const publishPolicy = getPublishPolicy(process.env);
@@ -122,7 +177,7 @@ export default async function handler(req, res) {
       const freezeReason = 'PUBLISHING FREEZE: draft-only; owner review and separate release flow required (' + publishPolicy.reason + ')';
       const { error: draftError } = await supabase.from('video_render_jobs').update({
         status: 'ready', video_url: videoUrl, qc_passed: true,
-        qc_report: { ...(req.body?.qc_report || {}), publish_mode: publishPolicy.mode, auto_publish: publishPolicy.autoPublish },
+        qc_report: { ...(req.body?.qc_report || {}), content_candidate: candidate, content_gate: contentGate, publish_mode: publishPolicy.mode, auto_publish: publishPolicy.autoPublish },
         rendered_at: new Date().toISOString(), updated_at: new Date().toISOString(), error: freezeReason,
       }).eq('id', job.id);
       if (draftError) throw draftError;
