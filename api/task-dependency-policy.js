@@ -120,13 +120,10 @@ export function getDownstreamTaskIds(taskId, dependencies = []) {
   const startId = normalizeId(taskId);
   if (!startId) return [];
   const adjacency = new Map();
-  const allNodes = new Set([startId]);
   for (const edge of dependencies) {
     const prerequisiteId = normalizeId(edge?.depends_on_task_id);
     const taskIdValue = normalizeId(edge?.task_id);
     if (!prerequisiteId || !taskIdValue) continue;
-    allNodes.add(prerequisiteId);
-    allNodes.add(taskIdValue);
     if (!adjacency.has(prerequisiteId)) adjacency.set(prerequisiteId, []);
     adjacency.get(prerequisiteId).push(taskIdValue);
   }
