@@ -84,3 +84,11 @@ def test_profile_provider_map_selects_profile_route():
     }
     assert profile_provider("anime-cinematic-scenic", {"VIDEO_PROFILE_PROVIDER_MAP": __import__("json").dumps(routes)}) == "hf_zerogpu"
     assert profile_provider("epic-creature-scale", {"VIDEO_PROFILE_PROVIDER_MAP": __import__("json").dumps(routes)}) == "agnes_video"
+
+def test_profile_provider_refuses_global_fallback():
+    try:
+        profile_provider("anime-cinematic-scenic", {})
+    except ValueError as exc:
+        assert "VIDEO_PROFILE_PROVIDER_MAP is required" in str(exc)
+    else:
+        raise AssertionError("global provider fallback must be disabled")
