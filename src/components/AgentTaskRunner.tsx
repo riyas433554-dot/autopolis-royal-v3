@@ -18,6 +18,7 @@ type LifecycleProfile = {
   agent?: CityAgent | null;
 };
 type ConnectedAccount = { id: number; account_name: string; account_id: string; status: string };
+type ConnectedData = { providers?: { id: string; accounts?: ConnectedAccount[] }[] };
 
 type CityTask = {
   id: number;
@@ -54,14 +55,12 @@ export default function AgentTaskRunner() {
       const [taskRows, profileRows, connectedData] = await Promise.all([
         api<CityTask[]>('/api/tasks'),
         api<LifecycleProfile[]>('/api/lifecycle'),
-        api<any>('/api/connected'),
+        api<ConnectedData>('/api/connected'),
       ]);
       setTasks(Array.isArray(taskRows) ? taskRows : []);
       setProfiles(Array.isArray(profileRows) ? profileRows : []);
-      const youtubeProvider = connectedData?.providers?.find((provider: any) => provider.id === 'youtube');
-      const accounts = Array.isArray(youtubeProvider?.accounts)
-        ? youtubeProvider.accounts.filter((account: ConnectedAccount) => account.status === 'connected')
-        : [];
+      const youtubeProvider = connectedData?.providers?.find(provider => provider.id === 'youtube');
+      const accounts = youtubeProvider?.accounts?.filter(account => account.status === 'connected') || [];
       setYoutubeAccounts(accounts);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not load the task queue');
@@ -69,7 +68,7 @@ export default function AgentTaskRunner() {
       setLoading(false);
     }
   }, []);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void Promise.resolve().then(load); }, [load]);
 
   const eligible = useMemo(() => profiles.flatMap(profile => {
     if (!['city_staff', 'company'].includes(profile.lifecycle_status) || !profile.agent ||
