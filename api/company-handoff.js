@@ -12,6 +12,19 @@ function cleanId(value) {
   return Number.isInteger(id) && id > 0 ? id : null;
 }
 
+function bearerToken(req) {
+  const header = req.headers?.authorization || req.headers?.Authorization || '';
+  return typeof header === 'string' && header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+}
+
+async function hasReviewerRole(companyId, userId, role) {
+  const { data, error } = await supabase.from('company_handoff_reviewers')
+    .select('id').eq('company_id', companyId).eq('auth_user_id', userId)
+    .eq('role', role).eq('is_active', true).maybeSingle();
+  if (error) throw error;
+  return Boolean(data);
+}
+
 function jsonArray(value) {
   return Array.isArray(value) ? value : [];
 }
@@ -22,11 +35,41 @@ export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
   if (req.method === 'OPTIONS') return res.status(204).end();
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
-  if (!isOwner(req)) return res.status(401).json({ error: 'Unauthorized' });
 
   try {
     const body = req.body || {};
     const action = String(body.action || '');
+    let authUser = null;
+    if (action === 'link' || action === 'assign_reviewer') {
+      if (!isOwner(req)) return res.status(401).json({ error: 'Owner lifecycle token required' });
+    } else if (['submit', 'accept', 'reject'].includes(action)) {
+      const token = bearerToken(req);
+      if (!token) return res.status(401).json({ error: 'Supabase user access token required' });
+      const { data, error } = await supabase.auth.getUser(token);
+      if (error || !data?.user) return res.status(401).json({ error: 'Invalid or expired Supabase user token' });
+      authUser = data.user;
+    } else {
+      return res.status(400).json({ error: 'Unsupported action' });
+    }
+
+    if (action === 'assign_reviewer') {
+      const companyId = cleanId(body.company_id);
+      const userId = typeof body.user_id === 'string' ? body.user_id.trim() : '';
+      const role = String(body.role || '');
+      if (!companyId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userId) || !['receiver', 'qc'].includes(role)) {
+        return res.status(400).json({ error: 'Valid company_id, Supabase user_id UUID, and role receiver|qc required' });
+      }
+      const { data: company, error: companyError } = await supabase.from('companies').select('id').eq('id', companyId).maybeSingle();
+      if (companyError) throw companyError;
+      if (!company) return res.status(404).json({ error: 'Company not found' });
+      const { data: userResult, error: userError } = await supabase.auth.admin.getUserById(userId);
+      if (userError || !userResult?.user) return res.status(404).json({ error: 'Supabase Auth user not found' });
+      const { data, error } = await supabase.from('company_handoff_reviewers').upsert({
+        company_id: companyId, auth_user_id: userId, role, is_active: true,
+      }, { onConflict: 'company_id,auth_user_id,role' }).select().single();
+      if (error) throw error;
+      return res.status(201).json({ ok: true, reviewer: data });
+    }
     if (action === 'link') {
       const taskId = cleanId(body.task_id);
       const prerequisiteId = cleanId(body.depends_on_task_id);
@@ -78,6 +121,10 @@ export default async function handler(req, res) {
         .select('id,status').eq('id', edge.depends_on_task_id).maybeSingle();
       if (producerError) throw producerError;
       if (!producerTask || producerTask.status !== 'done') return res.status(409).json({ error: 'Producer task must be completed first' });
+      if (!producerTask.company_id) return res.status(409).json({ error: 'Handoff producer must belong to a company' });
+      if (!await hasReviewerRole(producerTask.company_id, authUser.id, 'qc')) {
+        return res.status(403).json({ error: 'User is not an active QC reviewer for the producer company' });
+      }
       const criteria = jsonArray(edge.acceptance_criteria);
       if (!criteria.length) return res.status(409).json({ error: 'Acceptance criteria required' });
       const evidence = {
@@ -89,8 +136,14 @@ export default async function handler(req, res) {
       if (!validation.ok) return res.status(400).json({ error: 'Artifact evidence invalid', details: validation.errors });
       const specVersion = typeof body.spec_version === 'string' ? body.spec_version.trim() : '';
       if (!specVersion) return res.status(400).json({ error: 'spec_version required' });
-      const qcEvidence = body.qc_evidence && typeof body.qc_evidence === 'object' && !Array.isArray(body.qc_evidence) ? body.qc_evidence : {};
-      if (typeof qcEvidence.reviewer !== 'string' || !qcEvidence.reviewer.trim() || !Array.isArray(qcEvidence.checks) || qcEvidence.checks.length === 0) return res.status(400).json({ error: 'QC reviewer and checks required' });
+      const suppliedQc = body.qc_evidence && typeof body.qc_evidence === 'object' && !Array.isArray(body.qc_evidence) ? body.qc_evidence : {};
+      if (!Array.isArray(suppliedQc.checks) || suppliedQc.checks.length === 0) return res.status(400).json({ error: 'At least one QC check required' });
+      const qcEvidence = {
+        reviewer: authUser.email || authUser.id,
+        reviewer_user_id: authUser.id,
+        reviewer_company_id: producerTask.company_id,
+        checks: suppliedQc.checks,
+      };
       const { data, error } = await supabase.from('task_dependencies').update({
         handoff_status: 'submitted',
         artifact_uri: evidence.artifact_url,
@@ -110,6 +163,12 @@ export default async function handler(req, res) {
     }
 
     if (action === 'accept') {
+      const { data: downstreamTask, error: downstreamError } = await supabase.from('tasks')
+        .select('id,company_id').eq('id', edge.task_id).maybeSingle();
+      if (downstreamError) throw downstreamError;
+      if (!downstreamTask?.company_id || !await hasReviewerRole(downstreamTask.company_id, authUser.id, 'receiver')) {
+        return res.status(403).json({ error: 'User is not an active receiver for the downstream company' });
+      }
       if (edge.handoff_status !== 'submitted') return res.status(409).json({ error: 'Only submitted handoffs can be accepted' });
       if (!edge.artifact_uri || !edge.artifact_sha256 || !edge.artifact_version || !edge.spec_version) {
         return res.status(409).json({ error: 'Handoff artifact evidence is incomplete' });
@@ -117,7 +176,7 @@ export default async function handler(req, res) {
       const { data, error } = await supabase.from('task_dependencies').update({
         handoff_status: 'accepted',
         accepted_at: new Date().toISOString(),
-        accepted_by: typeof body.accepted_by === 'string' && body.accepted_by.trim() ? body.accepted_by.trim().slice(0, 120) : 'owner-review',
+        accepted_by: authUser.email || authUser.id,
         rejection_reason: null,
       }).eq('id', dependencyId).eq('handoff_status', 'submitted').select().maybeSingle();
       if (error) throw error;
@@ -126,6 +185,12 @@ export default async function handler(req, res) {
     }
 
     if (action === 'reject') {
+      const { data: downstreamTask, error: downstreamError } = await supabase.from('tasks')
+        .select('id,company_id').eq('id', edge.task_id).maybeSingle();
+      if (downstreamError) throw downstreamError;
+      if (!downstreamTask?.company_id || !await hasReviewerRole(downstreamTask.company_id, authUser.id, 'receiver')) {
+        return res.status(403).json({ error: 'User is not an active receiver for the downstream company' });
+      }
       const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 2000) : '';
       if (!reason) return res.status(400).json({ error: 'Rejection reason required' });
       if (edge.handoff_status !== 'submitted') return res.status(409).json({ error: 'Only submitted handoffs can be rejected' });
