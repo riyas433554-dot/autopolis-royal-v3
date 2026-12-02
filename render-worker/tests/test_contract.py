@@ -1,6 +1,8 @@
 import os
 import pytest
 from pydantic import ValidationError
+from fastapi.testclient import TestClient
+from pathlib import Path
 
 import main
 
@@ -13,7 +15,7 @@ def test_audio_preview_request_rejects_blank_script():
 
 def test_audio_preview_endpoint_requires_renderer_token(monkeypatch):
     monkeypatch.setenv("VIDEO_RENDERER_TOKEN", "worker-secret")
-    response = main.TestClient(main.app).post(
+    response = TestClient(main.app).post(
         "/v1/audio/previews",
         json={"task_id": 4, "script": "A short voice preview."},
     )
