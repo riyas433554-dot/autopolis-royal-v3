@@ -92,3 +92,22 @@ def test_profile_provider_refuses_global_fallback():
         assert "VIDEO_PROFILE_PROVIDER_MAP is required" in str(exc)
     else:
         raise AssertionError("global provider fallback must be disabled")
+
+def test_profile_prompt_consumes_complete_reel_recipe_card():
+    recipe = {
+        "seed": "agent-42-profile-scenic",
+        "palette": ["indigo", "peach"],
+        "hook": "0-2s: tiny traveller sees a glowing door",
+        "beats": [{"duration": 2, "action": "hook"}, {"duration": 8, "action": "approach"}, {"duration": 10, "action": "portal reveal"}],
+        "shots": ["extreme wide", "traveller low angle", "reflection close-up"],
+        "camera": "wide establishing then low-angle push",
+        "transitions": "slow dissolve then light flare",
+        "caption_style": "no captions",
+        "audio": "original synth score, no dialogue",
+        "pacing": "slow awe shots with a short reveal",
+        "tools": "Tier 1/2 animatic",
+        "do_not_copy": "no copied frames, character or portal design",
+    }
+    prompt = build_profile_prompt("anime-cinematic-scenic", "Original traveller story", recipe)
+    for phrase in ["0-2s: tiny traveller", "extreme wide", "slow dissolve", "indigo, peach", "agent-42-profile-scenic"]:
+        assert phrase in prompt
