@@ -30,7 +30,7 @@ from provider_router import resolve_render_provider
 from durable_queue import DurableQueueClient
 from content_analyzer import analyze_video_content
 from profile_audio import generate_profile_music_bed
-from content_profile_router import build_profile_prompt, get_profile, profile_audio_mode, profile_provider, validate_renderer_profile
+from content_profile_router import build_profile_prompt, get_profile, profile_audio_mode, profile_provider, validate_recipe_provider_route, validate_renderer_profile
 
 DB_PATH = os.getenv("RENDER_WORKER_DB", "/data/render-worker.sqlite")
 AI_STUDIO_URL = os.getenv("AI_VIDEO_STUDIO_URL", "http://127.0.0.1:7860").rstrip("/")
@@ -1344,6 +1344,11 @@ def render_and_callback(job_id: str):
         except ValueError as exc:
             raise RuntimeError(str(exc)) from exc
     provider = _render_provider_for_payload(payload)
+    if not private_test:
+        try:
+            validate_recipe_provider_route(profile_slug, recipe, provider)
+        except ValueError as exc:
+            raise RuntimeError(str(exc)) from exc
     resolution = payload.get("resolution", "source")
     render_source = _select_render_source(provider, resolution)
     try:
