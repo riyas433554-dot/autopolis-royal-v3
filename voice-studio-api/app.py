@@ -11,8 +11,8 @@ from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-MODEL_ID = os.getenv("PIPER_VOICE_MODEL", "en_US-lessac-medium")
-MODEL_PATH = os.getenv("PIPER_VOICE_PATH", "/data/voices/en_US-lessac-medium.onnx")
+MODEL_ID = os.getenv("PIPER_VOICE_MODEL", "en_US-lessac-low")
+MODEL_PATH = os.getenv("PIPER_VOICE_PATH", "/data/voices/en_US-lessac-low.onnx")
 VOICE_IDS = {
     "Bella": MODEL_ID,
     "default": MODEL_ID,
