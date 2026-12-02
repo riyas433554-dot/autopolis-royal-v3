@@ -134,13 +134,23 @@ export default async function handler(req, res) {
 
   try {
     const [{ data: task, error: taskError }, { data: account, error: accountError }] = await Promise.all([
-      supabase.from('tasks').select('id,status').eq('id', taskId).maybeSingle(),
+      supabase.from('tasks').select('id,status,deliverable_type').eq('id', taskId).maybeSingle(),
       supabase.from('connected_accounts').select('id,account_id,account_name,status').eq('provider', 'youtube').eq('account_id', accountId).maybeSingle(),
     ]);
     if (taskError) throw taskError;
     if (accountError) throw accountError;
     if (!task) return res.status(404).json({ error: 'Task not found' });
-    if (task.status !== 'done') return res.status(409).json({ error: 'Video task must finish and pass QC before publishing' });
+    if (task.status !== 'done') {
+      const { data: renderJob, error: renderJobError } = await supabase.from('video_render_jobs')
+        .select('status,qc_passed,youtube_account_id')
+        .eq('task_id', taskId).maybeSingle();
+      if (renderJobError) throw renderJobError;
+      const callbackPublish = task.status === 'awaiting_preview' &&
+        ['video','reel','anime','movie'].includes(String(task.deliverable_type || '').toLowerCase()) &&
+        renderJob?.status === 'publishing' && renderJob.qc_passed === true &&
+        String(renderJob.youtube_account_id || '') === accountId;
+      if (!callbackPublish) return res.status(409).json({ error: 'Video must have passed render QC and be in the selected channel publish callback' });
+    }
     if (!account || account.status !== 'connected') return res.status(404).json({ error: 'Selected YouTube account is not connected' });
 
     const { data: existing, error: existingError } = await supabase.from('social_publish_jobs')
