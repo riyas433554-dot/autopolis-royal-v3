@@ -30,5 +30,8 @@ These profiles define **reference techniques**, not content to copy. Every draft
 ## Render routing
 See [renderer routing contract](renderer-routing.md) for the per-profile provider map and required recipe/compliance/visual-review marker blocks. Missing markers fail closed.
 
+## Historical diversity backfill
+See [history backfill requirements](history-backfill.md). Legacy published videos without measured fingerprints are a hard reject; do not invent hashes.
+
 ## Required evidence per draft
 A draft package includes recipe JSON, tier/tool disclosure, MP4 or explicit animatic artifact, 8-frame contact sheet, technical QC, content QC, diversity comparisons against up to 20 recent videos, negative-test log, and a draft-only preview link. Missing evidence is a rejection, not a warning.
