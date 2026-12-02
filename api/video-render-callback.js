@@ -132,7 +132,8 @@ export default async function handler(req, res) {
       .select('task_id,qc_report,created_at,status').in('status', ['ready', 'published'])
       .order('created_at', { ascending: false }).limit(20);
     if (historyError) throw historyError;
-    const recentTaskIds = [...new Set((recentJobs || []).map(row => Number(row.task_id)).filter(Number.isFinite))];
+    const acceptedHistoryJobs = (recentJobs || []).filter(row => row.qc_report?.private_test !== true);
+    const recentTaskIds = [...new Set(acceptedHistoryJobs.map(row => Number(row.task_id)).filter(Number.isFinite))];
     let recentTasks = [];
     if (recentTaskIds.length) {
       const { data, error } = await supabase.from('tasks').select('id,title,result,created_at').in('id', recentTaskIds);
@@ -140,7 +141,7 @@ export default async function handler(req, res) {
       recentTasks = data || [];
     }
     const taskById = new Map(recentTasks.map(row => [Number(row.id), row]));
-    const history = (recentJobs || []).map(row => {
+    const history = acceptedHistoryJobs.map(row => {
       const priorTask = taskById.get(Number(row.task_id)) || {};
       const stored = row.qc_report?.content_candidate || {};
       const resultText = String(priorTask.result || '');
