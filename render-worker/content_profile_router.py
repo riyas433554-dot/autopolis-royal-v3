@@ -126,7 +126,7 @@ def profile_provider(profile, env=None):
     config = get_profile(profile)
     raw = str(env.get("VIDEO_PROFILE_PROVIDER_MAP") or "").strip()
     if not raw:
-        return str(env.get("VIDEO_RENDER_PROVIDER", "hf_zerogpu")).strip().lower()
+        raise ValueError("VIDEO_PROFILE_PROVIDER_MAP is required; no global model fallback is allowed")
     try:
         mapping = json.loads(raw)
     except json.JSONDecodeError as exc:
