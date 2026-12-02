@@ -102,6 +102,31 @@ def get_profile(profile):
     return {"slug": key, **value}
 
 
+def validate_recipe_card(profile, recipe):
+    get_profile(profile)
+    if not isinstance(recipe, dict):
+        raise ValueError("Complete reel recipe card is required before rendering")
+    required = ["hook", "beats", "shots", "camera", "transitions", "caption_style", "palette", "audio", "pacing", "tools", "do_not_copy"]
+    missing = [key for key in required if key not in recipe or recipe[key] is None or recipe[key] == "" or recipe[key] == [] or recipe[key] == {}]
+    if missing:
+        raise ValueError("Reel recipe card missing required fields: " + ", ".join(missing))
+    if not isinstance(recipe["beats"], list) or len(recipe["beats"]) < 3:
+        raise ValueError("Reel recipe requires at least 3 beats")
+    beat_events = [str(beat if isinstance(beat, str) else (beat.get("event") or beat.get("action") or beat.get("description") or "")).strip() for beat in recipe["beats"]]
+    if len(set(value for value in beat_events if value)) < 3:
+        raise ValueError("Reel recipe requires 3 distinct beat events")
+    if not isinstance(recipe["shots"], list) or len(recipe["shots"]) < 3:
+        raise ValueError("Reel recipe requires at least 3 shots")
+    shot_types = [json.dumps(shot, sort_keys=True, ensure_ascii=False) if isinstance(shot, dict) else str(shot).strip() for shot in recipe["shots"]]
+    if len(set(value for value in shot_types if value)) < 3:
+        raise ValueError("Reel recipe requires 3 distinct shot types")
+    if not isinstance(recipe["palette"], (list, tuple)) or len(recipe["palette"]) < 2:
+        raise ValueError("Reel recipe requires at least 2 palette colors")
+    if not isinstance(recipe["do_not_copy"], (list, tuple)) or not recipe["do_not_copy"]:
+        raise ValueError("Reel recipe requires explicit do_not_copy boundaries")
+    return recipe
+
+
 def _recipe_line(recipe, key, fallback):
     value = recipe.get(key, fallback)
     if isinstance(value, (dict, list, tuple)):
@@ -111,7 +136,7 @@ def _recipe_line(recipe, key, fallback):
 
 def build_profile_prompt(profile, script, recipe=None):
     cfg = get_profile(profile)
-    recipe = recipe if isinstance(recipe, dict) else {}
+    recipe = validate_recipe_card(profile, recipe)
     seed = str(recipe.get("seed") or "").strip()
     palette = recipe.get("palette")
     palette_text = ", ".join(str(x) for x in palette) if isinstance(palette, (list, tuple)) else str(palette or "derive a fresh profile-specific palette")
