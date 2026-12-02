@@ -22,7 +22,7 @@ def test_audio_preview_endpoint_requires_renderer_token(monkeypatch):
     assert response.status_code == 401
 
 
-def test_audio_preview_endpoint_generates_voice_studio_wav_and_returns_signed_url(monkeypatch, tmp_path):
+def test_audio_preview_endpoint_generates_voice_studio_wav_and_returns_signed_url(monkeypatch):
     monkeypatch.setenv("VIDEO_RENDERER_TOKEN", "worker-secret")
     calls = []
     def fake_generate(script, target, voice_override=None):
@@ -35,7 +35,7 @@ def test_audio_preview_endpoint_generates_voice_studio_wav_and_returns_signed_ur
         return "https://project.supabase.co/storage/v1/object/sign/previews/task-4/audio.wav?token=signed"
     monkeypatch.setattr(main, "_generate_voice_studio_audio", fake_generate)
     monkeypatch.setattr(main, "_upload_audio_preview_to_autopolis_storage", fake_upload)
-    response = main.TestClient(main.app).post(
+    response = TestClient(main.app).post(
         "/v1/audio/previews",
         headers={"authorization": "Bearer worker-secret"},
         json={"task_id": 4, "script": "A short voice preview.", "voice": "Bella"},
