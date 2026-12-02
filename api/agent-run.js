@@ -7,6 +7,7 @@ import { executeAgentTool } from './agent-tools.js';
 import { dispatchVideoRender } from './video-renderer.js';
 import { resolveVideoTaskInputs } from './video-task-routing.js';
 import { requiresPreviewReview } from './media-acceptance.js';
+import { evaluateTaskReadiness } from './task-dependency-policy.js';
 
 const ECC_REPO = 'affaan-m/ECC';
 const MAX_OUTPUT_CHARS = 50000;
@@ -88,8 +89,32 @@ export default async function handler(req, res) {
     if (queueError) throw queueError;
     if (profilesError) throw profilesError;
     if (membershipsError) throw membershipsError;
+    let dependencyRows = [];
+    let prerequisiteTasks = [];
+    const queuedIds = (queuedTasks || []).map(task => Number(task.id)).filter(Number.isInteger);
+    if (queuedIds.length) {
+      const { data: rows, error: dependencyError } = await supabase.from('task_dependencies')
+        .select('task_id,depends_on_task_id,handoff_status').in('task_id', queuedIds);
+      if (dependencyError) throw dependencyError;
+      dependencyRows = rows || [];
+      const prerequisiteIds = [...new Set(dependencyRows.map(row => Number(row.depends_on_task_id)).filter(Number.isInteger))];
+      if (prerequisiteIds.length) {
+        const { data: prerequisiteRows, error: prerequisiteError } = await supabase.from('tasks')
+          .select('id,status').in('id', prerequisiteIds);
+        if (prerequisiteError) throw prerequisiteError;
+        prerequisiteTasks = prerequisiteRows || [];
+      }
+    }
+    const readinessTasks = [...(queuedTasks || []), ...prerequisiteTasks]
+      .reduce((map, task) => map.set(String(task.id), task), new Map());
+    const readyQueuedTasks = (queuedTasks || []).filter(task =>
+      evaluateTaskReadiness(String(task.id), [...readinessTasks.values()], dependencyRows.map(row => ({
+        task_id: String(row.task_id),
+        depends_on_task_id: String(row.depends_on_task_id),
+        accepted: row.handoff_status === 'accepted',
+      }))).state === 'ready');
     const priorityRank = { critical: 0, high: 1, medium: 2, low: 3 };
-    const orderedTasks = (queuedTasks || []).slice().sort((a, b) =>
+    const orderedTasks = readyQueuedTasks.slice().sort((a, b) =>
       (priorityRank[a.priority] ?? 2) - (priorityRank[b.priority] ?? 2) ||
       String(a.created_at || '').localeCompare(String(b.created_at || '')));
     const activeProfiles = (profiles || []).filter(profile => profile.agent &&
@@ -140,6 +165,24 @@ export default async function handler(req, res) {
     if (agentError) throw agentError;
     if (!task) return res.status(404).json({ error: 'Task not found' });
     if (!agentRow) return res.status(404).json({ error: 'Agent not found' });
+    const { data: taskDependencies, error: dependencyError } = await supabase.from('task_dependencies')
+      .select('task_id,depends_on_task_id,handoff_status').eq('task_id', taskId);
+    if (dependencyError) throw dependencyError;
+    const prerequisiteIds = [...new Set((taskDependencies || []).map(row => Number(row.depends_on_task_id)).filter(Number.isInteger))];
+    let prerequisiteRows = [];
+    if (prerequisiteIds.length) {
+      const { data, error } = await supabase.from('tasks').select('id,status').in('id', prerequisiteIds);
+      if (error) throw error;
+      prerequisiteRows = data || [];
+    }
+    const readiness = evaluateTaskReadiness(String(taskId), [task, ...prerequisiteRows], (taskDependencies || []).map(row => ({
+      task_id: String(row.task_id),
+      depends_on_task_id: String(row.depends_on_task_id),
+      accepted: row.handoff_status === 'accepted',
+    })));
+    if (readiness.state !== 'ready') {
+      return res.status(409).json({ error: 'Task is blocked by upstream dependencies', dependency_state: readiness.state, blockers: readiness.blockers });
+    }
     const videoInputs = resolveVideoTaskInputs(task, {
       youtube_account_id: requestedYoutubeAccountId,
       reference_url: requestedReferenceUrl,
