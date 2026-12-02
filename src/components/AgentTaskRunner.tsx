@@ -172,7 +172,7 @@ export default function AgentTaskRunner() {
           ...(referenceUrl.trim() ? { reference_url: referenceUrl.trim() } : {}),
         }),
       });
-      setMessage('Task #' + task.id + ' completed by ' + agent.name + '. Result saved to the task record.');
+      setMessage('Task #' + task.id + ' executed by ' + agent.name + ' · status: ' + String(result?.task_status || 'saved') + '. Preview evidence is required before media tasks can pass.');
       if (result?.result) setMessage(String(result.result).slice(0, 900));
       await load();
     } catch (err) {
@@ -256,7 +256,7 @@ export default function AgentTaskRunner() {
              preview.kind === 'image' ? <a href={preview.url} target="_blank" rel="noreferrer"><img src={preview.url} alt={task.title + ' preview'} className="max-h-72 w-full rounded-lg object-contain" /></a> :
              preview.kind === 'video' && youtubeId ? <div className="aspect-video overflow-hidden rounded-lg"><iframe title={task.title + ' YouTube preview'} src={'https://www.youtube.com/embed/' + youtubeId} className="h-full w-full" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen /></div> :
              preview.kind === 'video' ? <video controls preload="metadata" src={preview.url} className="w-full rounded-lg" /> :
-             <div className="aspect-video overflow-hidden rounded-lg"><iframe title={task.title + ' playable preview'} src={preview.url} className="h-full w-full" sandbox="allow-scripts allow-same-origin" /></div>}
+             <div className="aspect-video overflow-hidden rounded-lg"><iframe title={task.title + ' playable preview'} src={preview.url} className="h-full w-full" sandbox="allow-scripts" /></div>}
             <a href={preview.url} target="_blank" rel="noreferrer" className="mt-2 inline-block text-[11px] font-bold text-cyan-200 underline">Open full preview</a>
           </div> : <p className="mt-2 text-[11px] text-amber-200">No preview evidence found. This task must not pass yet.</p>}
           {isVideo && <p className="mt-2 text-[10px] text-emerald-200">Public YouTube release confirmed by publisher callback.</p>}
