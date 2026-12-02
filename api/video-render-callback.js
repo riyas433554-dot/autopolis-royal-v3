@@ -7,6 +7,26 @@ function isRenderer(req) {
   return Boolean(token && req.headers?.authorization === 'Bearer ' + token);
 }
 
+async function markTaskAwaitingReview(taskId, publicUrl) {
+  const { data: task, error: taskError } = await supabase.from('tasks')
+    .select('id,status,result,progress').eq('id', taskId).maybeSingle();
+  if (taskError) throw taskError;
+  if (!task) throw new Error('Published video task was not found');
+  const url = String(publicUrl || '').trim();
+  if (!url) throw new Error('YouTube publisher did not return a public watch URL');
+  const existing = String(task.result || '');
+  const previewMarker = 'AUTOPOLIS_PREVIEW:video|' + url;
+  const publicMarker = 'AUTOPOLIS_PUBLIC_YOUTUBE:' + url;
+  const nextResult = [existing, previewMarker, publicMarker].filter(Boolean).join('\\n\\n');
+  const { error } = await supabase.from('tasks').update({
+    status: 'awaiting_review',
+    progress: 95,
+    result: nextResult,
+    error: null,
+  }).eq('id', taskId);
+  if (error) throw error;
+}
+
 function safeMediaUrl(value) {
   let url;
   try { url = new URL(value); } catch { throw new Error('video_url must be a valid HTTPS URL'); }
@@ -34,7 +54,10 @@ export default async function handler(req, res) {
       .select('*').eq('renderer_job_id', providerJobId).maybeSingle();
     if (jobError) throw jobError;
     if (!job) return res.status(404).json({ error: 'Render job not found' });
-    if (job.status === 'published') return res.status(200).json({ ok: true, already_published: true, video_url: job.provider_url });
+    if (job.status === 'published') {
+      await markTaskAwaitingReview(job.task_id, job.provider_url);
+      return res.status(200).json({ ok: true, already_published: true, video_url: job.provider_url });
+    }
     if (job.status === 'publishing') return res.status(202).json({ ok: true, status: 'publishing', message: 'YouTube upload is already in progress' });
 
     if (req.body?.qc_passed !== true) {
@@ -56,7 +79,8 @@ export default async function handler(req, res) {
     const { data: task, error: taskError } = await supabase.from('tasks')
       .select('id,title,description,status,deliverable_type,result').eq('id', job.task_id).maybeSingle();
     if (taskError) throw taskError;
-    if (!task || task.status !== 'done') {
+    const isPrivateTest = String(job.provider || '') === 'private_test';
+    if (!task || !(isPrivateTest ? ['done', 'awaiting_preview'].includes(task.status) : ['awaiting_preview', 'done'].includes(task.status))) {
       const message = 'Task is no longer eligible for public render finalization';
       await supabase.from('video_render_jobs').update({ status: 'failed', qc_passed: false, error: message, updated_at: new Date().toISOString() }).eq('id', job.id);
       return res.status(200).json({ ok: true, status: 'failed', error: message });
@@ -163,6 +187,7 @@ export default async function handler(req, res) {
       error: null,
     }).eq('id', job.id);
     if (publishedError) throw publishedError;
+    await markTaskAwaitingReview(job.task_id, published?.provider_url || videoUrl);
     return res.status(200).json({ ok: true, status: 'published', video_url: published?.provider_url || null });
   } catch (error) {
     console.error('Video render callback failed:', String(error?.message || error).slice(0, 500));
