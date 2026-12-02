@@ -37,7 +37,7 @@ test('preview evidence rejects non-HTTPS, credentials, localhost and mismatched 
 test('generic task types with Blender, audio or playable game briefs still require the matching preview', () => {
   const blender = { deliverable_type: 'report', status: 'awaiting_review', title: 'Blender scene render', result: 'AUTOPOLIS_PREVIEW:image|https://cdn.example/scene.png' };
   const audio = { deliverable_type: 'report', status: 'awaiting_review', title: 'Audio SFX', result: 'AUTOPOLIS_PREVIEW:audio|https://cdn.example/sfx.mp3' };
-  const game = { deliverable_type: 'report', status: 'awaiting_review', title: 'Playable game build', result: 'AUTOPOLIS_PREVIEW:playable|https://preview.example/game' };
+  const game = { deliverable_type: 'report', status: 'awaiting_review', title: 'Game preview build', result: 'AUTOPOLIS_PREVIEW:playable|https://preview.example/game' };
   assert.equal(canPassMediaTask(blender, null).allowed, true);
   assert.equal(canPassMediaTask(audio, null).allowed, true);
   assert.equal(canPassMediaTask(game, null).allowed, true);
