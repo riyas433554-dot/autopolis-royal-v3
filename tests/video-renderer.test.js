@@ -183,3 +183,12 @@ test('extracts Scene time-range headers and blockquote narration', () => {
     'Tasks are created in a queue.\nThe runner selects eligible idle city staff or hired company agents.\nTask claims use database leases.',
   );
 });
+
+
+test('forwards a validated reference URL to the renderer for style matching', () => {
+  const payload = buildVideoRenderPayload({
+    task: { id: 43, title: 'Reference-matched launch short', deliverable_type: 'video', reference_url: 'https://example.com/reference.mp4' },
+    result: 'Voiceover script',
+  });
+  assert.equal(payload.reference_url, 'https://example.com/reference.mp4');
+});
