@@ -10,7 +10,7 @@ function parseModelList(value) {
   return parsed;
 }
 
-function isQuotaLimited(access) {
+export function isQuotaLimited(access) {
   return ['free', 'free-tier', 'free-quota', 'quota-limited', 'limited', 'rate-limited', 'trial', 'free-api']
     .includes(String(access || '').trim().toLowerCase().replace(/_/g, '-'));
 }
@@ -19,7 +19,11 @@ function normalizeTasks(value) {
   return Array.isArray(value) && value.length ? value.map(String) : ['general'];
 }
 
-function validateProviderEndpoint(value, env, provider) {
+export function isDisallowedModel(provider, model, endpoint = '') {
+  return /\\bdeepseek\\b/i.test([provider, model, endpoint].filter(Boolean).join(' '));
+}
+
+export function validateProviderEndpoint(value, env, provider) {
   let endpoint;
   try { endpoint = new URL(value); } catch { throw new Error('Invalid LLM endpoint URL for provider ' + provider); }
   if (endpoint.protocol !== 'https:') throw new Error('LLM provider endpoint must use HTTPS');
@@ -42,11 +46,13 @@ export function buildProviderRegistry(env = process.env) {
   const configuredModel = env.AUTOPOLIS_LLM_MODEL || '';
 
   const customAccess = env.AUTOPOLIS_LLM_ACCESS || 'configured';
-  if (customKey && configuredModel && !isQuotaLimited(customAccess)) {
+  const customEndpoint = env.AUTOPOLIS_LLM_BASE_URL || DEFAULT_OPENAI_ENDPOINT;
+  if (customKey && configuredModel && !isQuotaLimited(customAccess) &&
+      !isDisallowedModel('custom', configuredModel, customEndpoint)) {
     registry.push({
       provider: 'custom',
       apiKey: customKey,
-      endpoint: validateProviderEndpoint(env.AUTOPOLIS_LLM_BASE_URL || DEFAULT_OPENAI_ENDPOINT, env, 'custom'),
+      endpoint: validateProviderEndpoint(customEndpoint, env, 'custom'),
       model: configuredModel,
       tasks: ['*'],
       modelType: env.AUTOPOLIS_LLM_MODEL_TYPE || 'configured',
@@ -55,12 +61,15 @@ export function buildProviderRegistry(env = process.env) {
     });
   }
   const nvidiaAccess = env.AUTOPOLIS_NVIDIA_ACCESS || 'configured';
-  if (nvidiaKey && !isQuotaLimited(nvidiaAccess)) {
+  const nvidiaEndpoint = env.AUTOPOLIS_NVIDIA_BASE_URL || DEFAULT_NVIDIA_ENDPOINT;
+  const nvidiaModel = env.AUTOPOLIS_NVIDIA_MODEL || (customKey ? DEFAULT_NVIDIA_MODEL : configuredModel || DEFAULT_NVIDIA_MODEL);
+  if (nvidiaKey && !isQuotaLimited(nvidiaAccess) &&
+      !isDisallowedModel('nvidia', nvidiaModel, nvidiaEndpoint)) {
     registry.push({
       provider: 'nvidia',
       apiKey: nvidiaKey,
-      endpoint: validateProviderEndpoint(env.AUTOPOLIS_NVIDIA_BASE_URL || DEFAULT_NVIDIA_ENDPOINT, env, 'nvidia'),
-      model: env.AUTOPOLIS_NVIDIA_MODEL || (customKey ? DEFAULT_NVIDIA_MODEL : configuredModel || DEFAULT_NVIDIA_MODEL),
+      endpoint: validateProviderEndpoint(nvidiaEndpoint, env, 'nvidia'),
+      model: nvidiaModel,
       tasks: ['*'],
       modelType: 'open-weight',
       access: nvidiaAccess,
@@ -79,7 +88,7 @@ export function buildProviderRegistry(env = process.env) {
     const providerEnv = providerName.toUpperCase().replace(/[^A-Z0-9]/g, '_');
     const providerKey = env['AUTOPOLIS_PROVIDER_' + providerEnv + '_API_KEY'] || compatibleKey;
     const providerEndpoint = env['AUTOPOLIS_PROVIDER_' + providerEnv + '_BASE_URL'] || compatibleEndpoint;
-    if (!providerKey || !providerEndpoint) continue;
+    if (!providerKey || !providerEndpoint || isDisallowedModel(providerName, item.model, providerEndpoint)) continue;
     registry.push({
       provider: providerName,
       apiKey: providerKey,
