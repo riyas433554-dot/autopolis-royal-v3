@@ -1,14 +1,25 @@
-export function getLlmConfig() {
-  const customKey = process.env.AUTOPOLIS_LLM_API_KEY;
-  const nvidiaKey = process.env.NVIDIA_API_KEY;
-  const provider = customKey ? 'custom' : nvidiaKey ? 'nvidia' : '';
+import { buildProviderRegistry, routeModelForTask } from './provider-router.js';
+
+export function getLlmConfig({ task = {}, agentId, role } = {}) {
+  const registry = buildProviderRegistry(process.env);
+  let assignments = {};
+  if (process.env.AUTOPOLIS_AGENT_MODEL_ASSIGNMENTS) {
+    try {
+      assignments = JSON.parse(process.env.AUTOPOLIS_AGENT_MODEL_ASSIGNMENTS);
+      if (!assignments || typeof assignments !== 'object' || Array.isArray(assignments)) throw new Error();
+    } catch {
+      throw new Error('AUTOPOLIS_AGENT_MODEL_ASSIGNMENTS must be a JSON object');
+    }
+  }
+  const routed = routeModelForTask({ ...task, agentId, role }, registry, assignments);
   return {
-    provider,
-    apiKey: customKey || nvidiaKey || '',
-    model: process.env.AUTOPOLIS_LLM_MODEL ||
-      (provider === 'nvidia' ? 'nvidia/nemotron-3.5-super-vl-120b-a12b' : ''),
-    endpoint: process.env.AUTOPOLIS_LLM_BASE_URL ||
-      (provider === 'nvidia' ? 'https://integrate.api.nvidia.com/v1/chat/completions' : 'https://api.openai.com/v1/chat/completions'),
+    provider: routed.provider,
+    apiKey: routed.apiKey,
+    model: routed.model,
+    endpoint: routed.endpoint,
+    access: routed.access,
+    taskType: routed.taskType,
+    selection: routed.selection,
     maxTokens: (() => {
       const value = Number(process.env.AUTOPOLIS_LLM_MAX_TOKENS || 8000);
       return Number.isInteger(value) && value >= 1024 && value <= 16000 ? value : 8000;
