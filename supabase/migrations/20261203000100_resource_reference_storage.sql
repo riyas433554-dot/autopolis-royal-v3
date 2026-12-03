@@ -1,4 +1,15 @@
 -- Private owner-managed reference files for the Grand Library / Data Vault Store 1.
+-- Keep fresh local migration chains bootstrappable; production already has this table from the base schema.
+create table if not exists public.resources (
+  id serial primary key,
+  title text,
+  url text default '',
+  type text default 'reference',
+  tags text default '',
+  added_by text default 'Owner',
+  created_at timestamptz default now()
+);
+
 alter table public.resources
   add column if not exists storage_path text,
   add column if not exists file_name text,
