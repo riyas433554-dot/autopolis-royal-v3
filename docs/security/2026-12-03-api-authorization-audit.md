@@ -178,3 +178,26 @@ Reviewed the exact handlers on `main` commit `727ac917d4e73b0c29bee830553ddc4d13
 - Autopolis CI run `47156823376`: unit tests and Render worker tests completed successfully; repository Lint was still in progress and production build had not started. No green overall CI conclusion is claimed.
 - These checks validate the documentation branch's existing code baseline only. They do not test live authorization behavior, do not prove the production database is secure, and do not authorize deployment.
 
+
+
+## Live schema identity-mapping check — 2026-12-03
+
+A fresh read-only `information_schema.columns` inspection covered `profiles`, `companies`, `company_members`, `agents`, `agent_lifecycle_profiles`, `tasks`, `posts`, `messages`, `conversations`, `notifications`, `bookmarks`, `scheduled_posts`, `client_leads`, and `deals`.
+
+No `auth_user_id`, `user_id`, `owner_id`, `created_by`, or equivalent trusted Supabase-user foreign key was found in those tables. The only user/author-like fields returned by a broader public-column search were:
+- `bookmarks.user_email` (text);
+- `comments.author_name` (text);
+- `posts.author_name` and `posts.author_handle` (text).
+
+`company_members` identifies agent memberships, not authenticated human users. `companies` has no owner column. `profiles` is a display profile table with no Supabase auth-user link. `tasks`, `messages`, `conversations`, and `notifications` have no trusted human-user ownership key.
+
+Therefore, token propagation alone cannot safely implement object-level authorization. A validated Supabase user can be identified after `auth.getUser(token)`, but the current schema cannot reliably map that user to a profile, company owner, member, conversation, notification, post author, or task creator. Do not infer identity from email, display name, author handle, or client-supplied IDs.
+
+Required before enforcing user-route auth:
+1. Define guest/public/authenticated/member/owner/admin trust classes.
+2. Add or designate a trusted mapping from `auth.users.id` to app profile and company membership/ownership, with uniqueness and lifecycle rules.
+3. Backfill only from verified evidence; unresolved rows stay unowned and access denied for private operations.
+4. Update frontend session propagation (tracked separately in draft PR #110).
+5. Add per-route and object-level tests, then enforce gradually without breaking intentionally public/guest flows.
+
+No schema or data was changed by this inspection.
