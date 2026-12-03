@@ -27,7 +27,7 @@ export function createResourceFilesHandler({ client = supabase, env = process.en
 
       if (body.action === 'complete') {
         const path = String(body.path || '');
-        const pathMatch = path.match(/^references\\/[a-f0-9-]{36}-([a-zA-Z0-9._-]{1,120})$/);
+        const pathMatch = path.match(/^references\/[a-f0-9-]{36}-([a-zA-Z0-9._-]{1,120})$/);
         if (!pathMatch) return res.status(400).json({ error: 'Invalid uploaded file path' });
         const checked = validateResourceFile(body);
         if (!checked.ok) return res.status(400).json({ error: checked.error });
