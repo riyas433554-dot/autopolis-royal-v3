@@ -7,7 +7,8 @@ on:
       - audit/integration-pr84-pr85
     paths:
       - "supabase/migrations/20261202000400_task_dependency_handoffs.sql"
-      - "supabase/migrations/20261203000100_academy_training_recovery.sql"
+      - "supabase/migrations/20261203000100_resource_reference_storage.sql"
+      - "supabase/migrations/20261203000200_academy_training_recovery.sql"
       - "scripts/validate-academy-training-recovery.sql"
       - "scripts/validate-task-handoff-migration.sh"
       - "tests/task-dependency-policy.test.js"
@@ -15,7 +16,8 @@ on:
   pull_request:
     paths:
       - "supabase/migrations/20261202000400_task_dependency_handoffs.sql"
-      - "supabase/migrations/20261203000100_academy_training_recovery.sql"
+      - "supabase/migrations/20261203000100_resource_reference_storage.sql"
+      - "supabase/migrations/20261203000200_academy_training_recovery.sql"
       - "scripts/validate-task-handoff-migration.sh"
       - "scripts/validate-academy-training-recovery.sql"
       - "tests/task-dependency-policy.test.js"
