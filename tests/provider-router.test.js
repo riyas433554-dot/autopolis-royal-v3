@@ -129,6 +129,7 @@ test('NVIDIA hosted inference marked free-tier is excluded until a non-limited e
     AUTOPOLIS_NVIDIA_ACCESS: 'free-tier',
     AUTOPOLIS_OPENAI_COMPAT_API_KEY: 'qwen-key',
     AUTOPOLIS_OPENAI_COMPAT_BASE_URL: 'https://qwen.example/v1/chat/completions',
+    AUTOPOLIS_LLM_ALLOWED_HOSTS: 'qwen.example',
     AUTOPOLIS_OPENAI_COMPAT_MODELS: JSON.stringify([
       { provider: 'qwen', model: 'Qwen-Open', tasks: ['coding'], modelType: 'open-weight', access: 'self-hosted' },
     ]),
