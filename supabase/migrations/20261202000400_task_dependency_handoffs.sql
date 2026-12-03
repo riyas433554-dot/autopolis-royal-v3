@@ -380,8 +380,8 @@ create or replace function public.requeue_task_and_invalidate_handoffs(
 returns jsonb
 language plpgsql
 security definer
-set search_path = pg_catalog, public, pg_temp
-as $$
+set search_path = pg_catalog, pg_temp
+as $
 declare
   v_task public.tasks%rowtype;
 begin
