@@ -3,13 +3,15 @@ import assert from 'node:assert/strict';
 import { MAX_RESOURCE_FILE_BYTES, safeResourceFilename, validateResourceFile, isResourceOwner } from '../api/resource-file-policy.js';
 
 test('accepts supported image, video, audio and document files within the size limit', () => {
-  for (const mime_type of ['image/jpeg', 'video/mp4', 'audio/wav', 'application/pdf', 'text/plain']) {
+  for (const mime_type of ['image/jpeg', 'video/mp4', 'audio/wav', 'application/pdf', 'text/plain', 'model/gltf-binary', 'application/octet-stream']) {
     assert.equal(validateResourceFile({ file_name: 'shot.ext', mime_type, size_bytes: 1024 }).ok, true);
   }
 });
 
 test('rejects active HTML and unsupported executable content', () => {
   assert.equal(validateResourceFile({ file_name: 'x.html', mime_type: 'text/html', size_bytes: 10 }).ok, false);
+  assert.equal(validateResourceFile({ file_name: 'x.svg', mime_type: 'image/svg+xml', size_bytes: 10 }).ok, false);
+  assert.equal(validateResourceFile({ file_name: 'x.js', mime_type: 'application/javascript', size_bytes: 10 }).ok, false);
   assert.equal(validateResourceFile({ file_name: 'x.exe', mime_type: 'application/x-msdownload', size_bytes: 10 }).ok, false);
 });
 
