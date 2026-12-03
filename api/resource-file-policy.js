@@ -1,14 +1,17 @@
 export const RESOURCE_BUCKET = 'autopolis-reference-assets';
 export const MAX_RESOURCE_FILE_BYTES = 100 * 1024 * 1024;
 
-const ALLOWED_EXACT_MIME_TYPES = new Set([
-  'application/pdf',
-  'application/zip',
-  'application/x-zip-compressed',
-  'application/json',
-  'text/plain',
-  'text/markdown',
-  'application/octet-stream',
+const BLOCKED_MIME_TYPES = new Set([
+  'text/html',
+  'application/xhtml+xml',
+  'image/svg+xml',
+  'application/javascript',
+  'text/javascript',
+  'application/x-msdownload',
+  'application/x-executable',
+  'application/x-dosexec',
+  'application/x-sh',
+  'application/x-mach-binary',
 ]);
 
 export function safeResourceFilename(value) {
@@ -21,9 +24,10 @@ export function validateResourceFile(input = {}) {
   const fileName = safeResourceFilename(input.file_name);
   const mimeType = String(input.mime_type || 'application/octet-stream').toLowerCase().split(';')[0].trim();
   const sizeBytes = Number(input.size_bytes);
-  const allowed = mimeType.startsWith('image/') || mimeType.startsWith('video/') ||
-    mimeType.startsWith('audio/') || ALLOWED_EXACT_MIME_TYPES.has(mimeType);
-  if (!allowed) return { ok: false, error: 'File type not allowed. Use images, video, audio, PDF, ZIP, JSON or text files.' };
+  const validMime = /^[a-z0-9][a-z0-9.+-]*\\/[a-z0-9][a-z0-9.+-]*$/.test(mimeType);
+  if (!validMime || BLOCKED_MIME_TYPES.has(mimeType)) {
+    return { ok: false, error: 'This active or executable file type is blocked. Other common creative, media, archive and project files are supported.' };
+  }
   if (!Number.isSafeInteger(sizeBytes) || sizeBytes <= 0 || sizeBytes > MAX_RESOURCE_FILE_BYTES) {
     return { ok: false, error: 'File must be between 1 byte and 100 MB.' };
   }
