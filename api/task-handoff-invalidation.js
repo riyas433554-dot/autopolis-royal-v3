@@ -23,7 +23,7 @@ export async function invalidateDownstreamHandoffs(supabase, upstreamTaskId, rea
             accepted_at: null,
             accepted_by: null,
             rejection_reason: String(reason || 'Upstream artifact changed').slice(0, 2000),
-          }).eq('id', edge.id);
+          }).eq('id', edge.id).in('handoff_status', ['accepted', 'submitted']);
         if (updateError) throw updateError;
       }
       queue.push(Number(edge.task_id));
