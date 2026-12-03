@@ -166,3 +166,22 @@ ChatGPT Library recovery search:
 ### Artifact names inspected
 
 The 136 artifact names are build/smoke artifacts: primarily `media-toolchain-smoke-*`, repository Docker build artifacts ending in `.dockerbuild`, `free-media-smoke-evidence`, and `autopolis-godot-playable-builds`. No named migration bundle, database dump, SQL export, or Supabase schema archive was present. The historical PostgreSQL migration-test workflow run `46284628709` had no attached artifact. No artifact ZIP was downloaded because none of the names indicated a plausible database/migration payload; if a specific run is identified later, its artifact contents can be checked.
+
+
+## Exact applied-source recovery update — 2026-12-03
+
+The earlier inventory's “eight missing filenames” was only the initial exact-path gap list. A full comparison of all 31 applied migration-history rows against all 23 current `main` migration files found a wider source-drift set:
+
+- **13 exact applied SQL bodies** were absent or materially different from the current main file set. They have now been extracted from production `supabase_migrations.schema_migrations.statements[1]`, SHA-256 recorded, and restored on draft recovery PR #111.
+- Of the other 18 applied bodies, 17 match their main files exactly and `external_video_render_jobs` differs only by one final newline.
+- Three same-named main files have different SQL bodies from the applied versions: `video_account_reference_binding`, `persist_video_task_routing`, and `expand_media_deliverable_types`. Their exact applied versions are restored separately.
+- `autopolis_initial_schema_seed` is represented by `supabase/schema.sql` on main, but that file has one extra final newline; the exact applied body is restored separately.
+- `social_publish_jobs` is applied but absent by that name on main. `youtube_publish_jobs` and `fix_stale_agent_run_status` are main-only files with no matching applied migration row and are excluded from the applied-chain replay.
+
+Recovery PR #111: https://github.com/riyas433554-dot/autopolis-royal-v3/pull/111
+- 13/13 recovered files passed exact source-to-GitHub round-trip comparison.
+- Machine-readable ordered manifest: `supabase/recovery/applied-chain-manifest.json`.
+- SHA-256 provenance: `docs/security/2026-12-03-recovered-migration-source-manifest.md`.
+- A disposable PostgreSQL 17 replay harness is now running in CI. This update does not mean replay has passed yet.
+
+No production SQL, schema, migration history or data was changed.
