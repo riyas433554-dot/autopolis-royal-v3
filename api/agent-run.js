@@ -52,8 +52,8 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   if (!isOwner(req)) return res.status(401).json({ error: 'Unauthorized' });
 
-  const llmConfig = getLlmConfig();
-  const { apiKey, model, endpoint, maxTokens } = llmConfig;
+  let llmConfig = getLlmConfig();
+  let { apiKey, model, endpoint, maxTokens } = llmConfig;
   if (!apiKey || !model) {
     return res.status(503).json({
       error: 'Agent runtime is not configured. Set NVIDIA_API_KEY (Nemotron default) or AUTOPOLIS_LLM_API_KEY plus AUTOPOLIS_LLM_MODEL on the server.'
@@ -140,6 +140,9 @@ export default async function handler(req, res) {
     if (agentError) throw agentError;
     if (!task) return res.status(404).json({ error: 'Task not found' });
     if (!agentRow) return res.status(404).json({ error: 'Agent not found' });
+    llmConfig = getLlmConfig({ task, agentId, role: agentRow.role });
+    ({ apiKey, model, endpoint, maxTokens } = llmConfig);
+    if (!apiKey || !model) return res.status(503).json({ error: 'Selected task model is not configured' });
     const videoInputs = resolveVideoTaskInputs(task, {
       youtube_account_id: requestedYoutubeAccountId,
       reference_url: requestedReferenceUrl,
