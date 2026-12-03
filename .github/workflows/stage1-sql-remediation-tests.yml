@@ -1,0 +1,76 @@
+name: Stage 1 SQL remediation fixture tests
+
+on:
+  push:
+    branches:
+      - test/stage1-sql-remediation-harness-20261203
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  postgres-17-remediation:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: postgres
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+
+      - name: RED — prove the fixture starts with the reported privilege exposure
+        run: |
+          psql -v ON_ERROR_STOP=1 -f tests/sql/stage1-remediation/security-fixture.sql
+          psql -v ON_ERROR_STOP=1 -f tests/sql/stage1-remediation/security-baseline-assert.sql
+
+      - name: RED — hardened privilege assertions must fail before the fix
+        shell: bash
+        run: |
+          if psql -v ON_ERROR_STOP=1 -f tests/sql/stage1-remediation/security-hardened-assert.sql; then
+            echo "Expected security assertions to fail before remediation."
+            exit 1
+          else
+            echo "RED confirmed: baseline violates the hardening assertions."
+          fi
+
+      - name: GREEN — apply only the proposed narrow privilege revokes
+        run: |
+          psql -v ON_ERROR_STOP=1 -f tests/sql/stage1-remediation/security-remediation.sql
+          psql -v ON_ERROR_STOP=1 -f tests/sql/stage1-remediation/security-create-after.sql
+          psql -v ON_ERROR_STOP=1 -f tests/sql/stage1-remediation/security-hardened-assert.sql
+
+      - name: RED — Academy building repair assertions must fail before repair
+        run: |
+          psql -v ON_ERROR_STOP=1 -f tests/sql/stage1-remediation/academy-fixture.sql
+          if psql -v ON_ERROR_STOP=1 -f tests/sql/stage1-remediation/academy-hardened-assert.sql; then
+            echo "Expected Academy repair assertions to fail before repair."
+            exit 1
+          else
+            echo "RED confirmed: 17 fixture profiles still lack assigned buildings."
+          fi
+
+      - name: GREEN — apply the deterministic 17-row building repair
+        run: |
+          psql -v ON_ERROR_STOP=1 -f tests/sql/stage1-remediation/academy-repair.sql
+          psql -v ON_ERROR_STOP=1 -f tests/sql/stage1-remediation/academy-hardened-assert.sql
