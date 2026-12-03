@@ -70,3 +70,17 @@ A fresh read-only query on 2026-12-03 confirmed:
 - 483 Academy profiles are assigned across all 50 rows (9 each on IDs 1–17; 10 each on IDs 18–50).
 
 No database rows were modified. The canonical 37-company mapping remains an open blocker.
+
+
+## Conflicting fleet-roster candidate — not authoritative
+
+A candidate migration was found on branch `backup/pr39-fleet-capacity-order-fix-20261129`:
+
+- Path: `supabase/migrations/20261129160000_academy_37_company_40_fleet.sql`
+- Blob SHA: `e98d18a82360479884c4297365716b22bd7be9a9`
+- It creates `company_fleet_roster` and sets `included = (company_id between 1 and 37)`; IDs 38+ are marked `out_of_scope_preserved`.
+- It uses numeric ID ranges rather than a stable company key or approved slug roster. Its preflight and transition logic can deactivate memberships, return current company workers to Academy, archive 16 reserve identities, and reassign 1,480 Academy candidates.
+
+This candidate is evidence that one historical workstream *proposed* IDs 1–37, not proof that those are the approved canonical companies. It also includes the two rows explicitly named AppCraft/WebNest demo seeds. It conflicts with the former IDs 14–50 assumption and with the live fact that 48 rows are not explicitly marked demo. Do not apply or use its ID range as the canonical registry.
+
+The correct state is therefore: **50 live company rows; two explicitly demo-named rows; 48 other rows; a 37-company target; no signed-off stable-key mapping yet.** This mapping conflict is an active blocker, not a seat-allocation task that can safely be automated.
