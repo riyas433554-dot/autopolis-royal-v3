@@ -50,3 +50,16 @@ export function buildIndependentEvaluatorConfig(submissionConfig, env = process.
     fallbackProviders: [],
   };
 }
+
+export function assertTrainingCycleStarted(started) {
+  if (started?.already_in_progress) {
+    const error = new Error('Academy training is already in progress for this agent');
+    error.statusCode = 409;
+    throw error;
+  }
+  const cycleId = Number(started?.cycle_id);
+  if (!started?.ok || !Number.isInteger(cycleId) || cycleId < 1) {
+    throw new Error('Academy training cycle could not be started');
+  }
+  return { ...started, cycle_id: cycleId };
+}
