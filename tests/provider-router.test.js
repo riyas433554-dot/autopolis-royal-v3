@@ -6,6 +6,7 @@ import { callChatCompletion, getLlmConfig, resetProviderCooldowns } from '../api
 const env = {
   NVIDIA_API_KEY: 'nv-test',
   AUTOPOLIS_LLM_MODEL: 'nvidia/nemotron-3.5-super-vl-120b-a12b',
+  AUTOPOLIS_LLM_ALLOWED_HOSTS: 'models.example,compatible.example,qwen.example,hosted.example,china-models.example,custom-provider.example,nvidia-proxy.example,compat.example',
   AUTOPOLIS_OPENAI_COMPAT_API_KEY: 'compat-test',
   AUTOPOLIS_OPENAI_COMPAT_BASE_URL: 'https://models.example/v1/chat/completions',
   AUTOPOLIS_OPENAI_COMPAT_MODELS: JSON.stringify([
@@ -48,6 +49,7 @@ test('compatible-only registry can bootstrap config before task-specific routing
   const compatibleOnly = {
     AUTOPOLIS_OPENAI_COMPAT_API_KEY: 'key',
     AUTOPOLIS_OPENAI_COMPAT_BASE_URL: 'https://compatible.example/v1/chat/completions',
+    AUTOPOLIS_LLM_ALLOWED_HOSTS: 'compatible.example',
     AUTOPOLIS_OPENAI_COMPAT_MODELS: JSON.stringify([
       { provider: 'qwen', model: 'Qwen-Coder', tasks: ['coding'], modelType: 'open-weight', access: 'configured' },
     ]),
@@ -73,6 +75,7 @@ test('models can use provider-specific credentials and endpoints', () => {
     ]),
     AUTOPOLIS_PROVIDER_QWEN_API_KEY: 'qwen-secret',
     AUTOPOLIS_PROVIDER_QWEN_BASE_URL: 'https://qwen.example/v1/chat/completions',
+    AUTOPOLIS_LLM_ALLOWED_HOSTS: 'qwen.example',
   });
   assert.equal(registry[0].apiKey, 'qwen-secret');
   assert.equal(registry[0].endpoint, 'https://qwen.example/v1/chat/completions');
@@ -83,6 +86,7 @@ test('free-quota and limited hosted models are excluded from the active open-wei
     NVIDIA_API_KEY: 'nv-key',
     AUTOPOLIS_OPENAI_COMPAT_API_KEY: 'shared-key',
     AUTOPOLIS_OPENAI_COMPAT_BASE_URL: 'https://hosted.example/v1/chat/completions',
+    AUTOPOLIS_LLM_ALLOWED_HOSTS: 'hosted.example',
     AUTOPOLIS_OPENAI_COMPAT_MODELS: JSON.stringify([
       { provider: 'qwen', model: 'Qwen-Open', tasks: ['coding'], modelType: 'open-weight', access: 'configured' },
       { provider: 'hosted-free', model: 'Strong-Free-Limit-Model', tasks: ['planning'], modelType: 'open-weight', access: 'free-tier' },
@@ -97,6 +101,7 @@ test('open-weight Chinese model families can be configured without free-tier tag
   const registry = buildProviderRegistry({
     AUTOPOLIS_OPENAI_COMPAT_API_KEY: 'provider-key',
     AUTOPOLIS_OPENAI_COMPAT_BASE_URL: 'https://china-models.example/v1/chat/completions',
+    AUTOPOLIS_LLM_ALLOWED_HOSTS: 'china-models.example',
     AUTOPOLIS_OPENAI_COMPAT_MODELS: JSON.stringify([
       { provider: 'qwen', model: 'Qwen-Coder', tasks: ['coding'], modelType: 'open-weight', access: 'configured' },
       { provider: 'glm', model: 'GLM-Open', tasks: ['planning'], modelType: 'open-weight', access: 'configured' },
@@ -138,6 +143,7 @@ test('custom OpenAI-compatible endpoint cannot silently redirect NVIDIA requests
     AUTOPOLIS_LLM_API_KEY: 'custom-key',
     AUTOPOLIS_LLM_MODEL: 'custom-model',
     AUTOPOLIS_LLM_BASE_URL: 'https://custom-provider.example/v1/chat/completions',
+    AUTOPOLIS_LLM_ALLOWED_HOSTS: 'custom-provider.example',
   });
   const nvidia = registry.find(item => item.provider === 'nvidia');
   const custom = registry.find(item => item.provider === 'custom');
@@ -149,6 +155,7 @@ test('NVIDIA endpoint can be overridden only with its provider-specific setting'
   const registry = buildProviderRegistry({
     NVIDIA_API_KEY: 'nv-key',
     AUTOPOLIS_NVIDIA_BASE_URL: 'https://nvidia-proxy.example/v1/chat/completions',
+    AUTOPOLIS_LLM_ALLOWED_HOSTS: 'nvidia-proxy.example',
     AUTOPOLIS_LLM_BASE_URL: 'https://custom-provider.example/v1/chat/completions',
   });
   assert.equal(registry[0].endpoint, 'https://nvidia-proxy.example/v1/chat/completions');
@@ -156,13 +163,14 @@ test('NVIDIA endpoint can be overridden only with its provider-specific setting'
 
 
 test('task routing exposes only same-task configured fallbacks and explicit assignments stay strict', () => {
-  const keys = ['NVIDIA_API_KEY', 'AUTOPOLIS_LLM_MODEL', 'AUTOPOLIS_OPENAI_COMPAT_API_KEY', 'AUTOPOLIS_OPENAI_COMPAT_BASE_URL', 'AUTOPOLIS_OPENAI_COMPAT_MODELS', 'AUTOPOLIS_AGENT_MODEL_ASSIGNMENTS'];
+  const keys = ['NVIDIA_API_KEY', 'AUTOPOLIS_LLM_MODEL', 'AUTOPOLIS_OPENAI_COMPAT_API_KEY', 'AUTOPOLIS_OPENAI_COMPAT_BASE_URL', 'AUTOPOLIS_OPENAI_COMPAT_MODELS', 'AUTOPOLIS_AGENT_MODEL_ASSIGNMENTS', 'AUTOPOLIS_LLM_ALLOWED_HOSTS'];
   const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
   try {
     process.env.NVIDIA_API_KEY = 'nv-key';
     process.env.AUTOPOLIS_LLM_MODEL = 'nemotron';
     process.env.AUTOPOLIS_OPENAI_COMPAT_API_KEY = 'compat-key';
     process.env.AUTOPOLIS_OPENAI_COMPAT_BASE_URL = 'https://compat.example/v1/chat/completions';
+    process.env.AUTOPOLIS_LLM_ALLOWED_HOSTS = 'compat.example';
     process.env.AUTOPOLIS_OPENAI_COMPAT_MODELS = JSON.stringify([
       { provider: 'qwen', model: 'Qwen-Coder', tasks: ['coding'], modelType: 'open-weight', access: 'configured' },
       { provider: 'gemma', model: 'Gemma-Planner', tasks: ['planning'], modelType: 'open-weight', access: 'configured' },
