@@ -16,6 +16,7 @@ on:
       - 'supabase/migrations/*resource_reference_storage.sql'
       - 'tests/reference-taxonomy.test.js'
       - 'tests/resource-file-policy.test.js'
+      - 'tests/reference-api.integration.test.js'
       - '.github/workflows/reference-library-validation.yml'
   push:
     branches: [feature/film-reference-library]
@@ -31,6 +32,7 @@ on:
       - 'supabase/migrations/*resource_reference_storage.sql'
       - 'tests/reference-taxonomy.test.js'
       - 'tests/resource-file-policy.test.js'
+      - 'tests/reference-api.integration.test.js'
       - '.github/workflows/reference-library-validation.yml'
 
 permissions:
@@ -47,7 +49,7 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Focused reference tests
-        run: node --test tests/reference-taxonomy.test.js tests/resource-file-policy.test.js
+        run: node --test tests/reference-taxonomy.test.js tests/resource-file-policy.test.js tests/reference-api.integration.test.js
       - name: Check changed API JavaScript syntax
         run: |
           node --check api/reference-taxonomy.js
