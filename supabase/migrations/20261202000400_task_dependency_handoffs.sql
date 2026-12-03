@@ -369,3 +369,75 @@ revoke all on function public.recover_stale_agent_tasks(timestamptz)
   from public, anon, authenticated;
 grant execute on function public.recover_stale_agent_tasks(timestamptz)
   to service_role;
+
+
+-- Requeue and downstream handoff invalidation commit as one transaction.
+-- A single advisory lock serializes dependency graph mutations and handoff invalidation.
+create or replace function public.requeue_task_and_invalidate_handoffs(
+  p_task_id integer,
+  p_patch jsonb default '{}'::jsonb
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog, public, pg_temp
+as $$
+declare
+  v_task public.tasks%rowtype;
+begin
+  if p_task_id is null or p_task_id < 1 then
+    raise exception 'Valid task id required';
+  end if;
+  if p_patch is null or jsonb_typeof(p_patch) <> 'object' then
+    raise exception 'Task patch must be a JSON object';
+  end if;
+
+  perform pg_advisory_xact_lock(20261202, 84);
+
+  select * into v_task
+  from public.tasks
+  where id = p_task_id
+  for update;
+  if not found then
+    return null;
+  end if;
+
+  update public.tasks
+  set status = 'queued',
+      progress = 0,
+      error = null,
+      started_at = null,
+      completed_at = null,
+      claimed_agent_id = null,
+      lease_expires_at = null,
+      lease_token = null,
+      agent_name = case when p_patch ? 'agent_name' then p_patch->>'agent_name' else agent_name end,
+      youtube_account_id = case when p_patch ? 'youtube_account_id' then p_patch->>'youtube_account_id' else youtube_account_id end,
+      reference_url = case when p_patch ? 'reference_url' then p_patch->>'reference_url' else reference_url end
+  where id = p_task_id
+  returning * into v_task;
+
+  with recursive affected(task_id) as (
+    select p_task_id
+    union
+    select d.task_id
+    from public.task_dependencies d
+    join affected a on d.depends_on_task_id = a.task_id
+  )
+  update public.task_dependencies d
+  set handoff_status = 'stale',
+      accepted_at = null,
+      accepted_by = null,
+      rejection_reason = 'Producer task was re-queued; previous artifact handoffs are stale.'
+  from affected a
+  where d.depends_on_task_id = a.task_id
+    and d.handoff_status in ('accepted', 'submitted');
+
+  return to_jsonb(v_task);
+end;
+$$;
+
+revoke all on function public.requeue_task_and_invalidate_handoffs(integer, jsonb)
+  from public, anon, authenticated;
+grant execute on function public.requeue_task_and_invalidate_handoffs(integer, jsonb)
+  to service_role;
