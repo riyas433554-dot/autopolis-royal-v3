@@ -15,7 +15,7 @@ BEGIN
   IF actual <> 72 THEN RAISE EXCEPTION 'ECC role templates: expected 72, got %', actual; END IF;
 
   SELECT count(*) INTO actual FROM public.agent_lifecycle_profiles
-  WHERE origin = 'ecc';
+  WHERE origin = 'ecc_preconfigured';
   IF actual <> 72 THEN RAISE EXCEPTION 'ECC lifecycle profiles: expected 72, got %', actual; END IF;
   SELECT count(*) INTO actual FROM public.agent_lifecycle_profiles
   WHERE origin = 'scratch' AND lifecycle_status = 'company';
