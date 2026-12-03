@@ -7,17 +7,19 @@ Status: **DRAFT / NOT APPLIED**
 ## Guardrails
 
 - This document is a review artifact, not an executable migration.
-- Do not run the SQL against production until a restorable backup/PITR point is verified, an isolated test database is available, app access paths are mapped, and the owner explicitly approves the production change.
+- Do not run SQL against production until a restorable backup/PITR point is verified, an isolated test database is available, app access paths are mapped, and the owner explicitly approves the production change.
 - Do not add blanket `USING (true)` policies. RLS policies must encode actual ownership/tenant boundaries.
 - Preserve service-role access and existing data. No table drops, row deletes, truncation, or broad revocation of application DML in this remediation.
 
 ## Verified findings
 
-- Supabase Security Advisor reports 32 public tables with RLS enabled and no policies.
+- Supabase Security Advisor reports 32 public tables with RLS enabled and no policies. Direct catalog check confirms: 32 public tables, all 32 RLS-enabled, zero policies, zero RLS-disabled tables.
 - Security Advisor reports leaked-password protection disabled.
 - Effective privilege checks showed `anon` and `authenticated` have table-level TRUNCATE on 25 public tables. Catalog ACLs show direct grants on those tables, not merely inherited PUBLIC grants.
-- The 25-table ACLs also include REFERENCES and TRIGGER. PostgreSQL 17 default ACLs for both `postgres` and `supabase_admin` in `public` currently grant broad table privileges to `anon`, `authenticated`, and `service_role`; newly created tables may inherit the same overgrant.
-- Read-only SELECT probes returned no rows on the five sampled tables (`agents`, `companies`, `connected_accounts`, `tasks`, `resources`). This is consistent with RLS enabled/no policies, but is not a full endpoint or app-functionality test.
+- Those 25 table ACLs also include REFERENCES and TRIGGER. PostgreSQL 17 default ACLs for both `postgres` and `supabase_admin` in `public` grant broad table privileges to `anon`, `authenticated`, and `service_role`; future tables created by either role may inherit the overgrant.
+- All 30 public sequences also grant sequence access to both `anon` and `authenticated`. Do not revoke sequence USAGE/SELECT/UPDATE blindly: serial/identity inserts may depend on them. Review only after mapping insert paths and table policies.
+- `anon` and `authenticated` have USAGE on the public schema but not CREATE. No public views were found in the catalog check.
+- Read-only SELECT probes returned no rows on five sampled tables (`agents`, `companies`, `connected_accounts`, `tasks`, `resources`). This is consistent with RLS enabled/no policies, but is not a full endpoint or app-functionality test.
 - No evidence here proves an externally exploitable arbitrary SQL/TRUNCATE endpoint. Treat this as a serious privilege-hardening issue, not a confirmed breach.
 
 ## Remediation sequence
@@ -27,9 +29,10 @@ Status: **DRAFT / NOT APPLIED**
 3. Map every browser/client and server-side Supabase access path. Identify whether the frontend uses anon/authenticated and which backend paths use service_role.
 4. On the isolated copy, revoke only non-application DDL privileges (`TRUNCATE`, `TRIGGER`, `REFERENCES`, and PostgreSQL 17 `MAINTAIN`) from `anon` and `authenticated` on existing public tables. Apply matching default-privilege revokes for both table-creating roles (`postgres`, `supabase_admin`) so future tables do not reintroduce these grants.
 5. Run regression tests against the isolated copy. Verify normal application CRUD via the intended authenticated/service-role paths and verify anon/authenticated cannot TRUNCATE or create triggers/foreign keys.
-6. Design per-table RLS policies from actual user identity, ownership, company membership, and server boundaries. Do not invent ownership columns: some current tables (e.g. `companies`, `agents`, `tasks`, `messages`, `connected_accounts`) have no obvious `auth.uid()` owner column in the inspected schema. These may need backend-only access or explicit membership joins.
-7. Enable leaked-password protection in Auth settings after checking login/signup compatibility.
-8. Only after owner approval, schedule production application with rollback SQL and immediate post-change checks.
+6. Design per-table RLS policies from actual user identity, ownership, company membership, and server boundaries. Do not invent ownership columns: current `companies`, `agents`, `tasks`, `messages`, and `connected_accounts` tables do not expose an obvious `auth.uid()` owner column in the inspected schema. These may need backend-only access or explicit membership joins.
+7. Keep sequence privileges until insert-path tests prove they can be narrowed safely.
+8. Enable leaked-password protection in Auth settings after checking login/signup compatibility.
+9. Only after owner approval, schedule production application with rollback SQL and immediate post-change checks.
 
 ## Proposed SQL (test copy only; do not apply to production yet)
 
@@ -49,7 +52,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public
   FROM anon, authenticated;
 ```
 
-Before applying, validate that the connected database role can alter default privileges for both owners and that PostgreSQL accepts the `MAINTAIN` privilege syntax. Capture pre-change ACLs for rollback. If test results show a legitimate workflow depends on one of these privileges, stop and investigate rather than regranting broadly.
+Before applying, validate that the connected database role can alter default privileges for both owners and that PostgreSQL accepts the `MAINTAIN` privilege syntax. Capture pre-change table ACLs and default ACLs for rollback. If tests show a legitimate workflow depends on one of these privileges, stop and investigate rather than regranting broadly.
 
 ## Rollback outline
 
