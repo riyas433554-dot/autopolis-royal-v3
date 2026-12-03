@@ -176,10 +176,11 @@ INSERT INTO public.tasks(id, status, title, progress, attempts) VALUES (30, 'que
 INSERT INTO public.agents(id, status, current_task) VALUES (30, 'idle', NULL);
 SQL
 set +e
-psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT public.claim_agent_task(30,30,'ledger-agent','ledger-lease',now(),NULL::bigint,'test-provider','test-model','Ledger rollback','00000000-0000-4000-8000-000000000020')" > /tmp/handoff-ledger-failure.out 2>&1
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT public.claim_agent_task(30,30,'ledger-agent','ledger-lease',now(),NULL::bigint,'test-provider','test-model','Ledger rollback','00000000-0000-4000-8000-000000000011')" > /tmp/handoff-ledger-failure.out 2>&1
 ledger_rc=$?
 set -e
 test "$ledger_rc" -ne 0
+grep -q 'agent_runs_run_key_unique' /tmp/handoff-ledger-failure.out
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT status FROM public.tasks WHERE id=30" | grep -qx 'queued'
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT status FROM public.agents WHERE id=30" | grep -qx 'idle'
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT count(*) FROM public.agent_runs WHERE task_id=30" | grep -qx '0'
