@@ -85,3 +85,63 @@ grant execute on function public.fail_agent_training(integer, bigint, text) to s
 
 comment on function public.fail_agent_training(integer, bigint, text) is
   'Marks a failed infrastructure/evaluator cycle as failed without scoring or incrementing agent mistakes, then returns the profile to Academy for retry.';
+
+
+-- Recover cycles left in progress by a terminated worker after the configured lease.
+create or replace function public.recover_stale_agent_training(
+  p_stale_after_seconds integer default 3600
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog, pg_temp
+as $$
+declare
+  v_cycle record;
+  v_result jsonb;
+  v_scanned integer := 0;
+  v_recovered integer := 0;
+begin
+  if p_stale_after_seconds is null or p_stale_after_seconds < 60 or p_stale_after_seconds > 86400 then
+    return jsonb_build_object('ok', false, 'code', 'invalid_training_lease');
+  end if;
+
+  for v_cycle in
+    select p.agent_id, c.id as cycle_id
+    from public.agent_lifecycle_profiles p
+    join public.agent_training_cycles c
+      on c.profile_id = p.id
+     and c.agent_id = p.agent_id
+    where p.lifecycle_status = 'training'
+      and c.status = 'in_progress'
+      and c.started_at is not null
+      and c.started_at < now() - make_interval(secs => p_stale_after_seconds)
+    order by c.started_at asc
+    for update of p skip locked
+    limit 100
+  loop
+    v_scanned := v_scanned + 1;
+    v_result := public.fail_agent_training(
+      v_cycle.agent_id,
+      v_cycle.cycle_id,
+      'Training lease expired after ' || p_stale_after_seconds || ' seconds'
+    );
+    if coalesce((v_result ->> 'ok')::boolean, false) then
+      v_recovered := v_recovered + 1;
+    end if;
+  end loop;
+
+  return jsonb_build_object(
+    'ok', true,
+    'scanned', v_scanned,
+    'recovered', v_recovered,
+    'stale_after_seconds', p_stale_after_seconds
+  );
+end;
+$$;
+
+revoke all on function public.recover_stale_agent_training(integer) from public, anon, authenticated;
+grant execute on function public.recover_stale_agent_training(integer) to service_role;
+
+comment on function public.recover_stale_agent_training(integer) is
+  'Returns expired in-progress Academy training cycles to the Academy queue without incrementing agent mistakes.';
