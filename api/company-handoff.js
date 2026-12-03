@@ -1,6 +1,5 @@
 import supabase from './db-client.js';
 import { validateTaskGraph, validateArtifactEvidence, validateAcceptanceCriteria, validateQcChecks } from './task-dependency-policy.js';
-import { invalidateDownstreamHandoffs } from './task-handoff-invalidation.js';
 
 function isOwner(req) {
   const token = process.env.AUTOPOLIS_LIFECYCLE_ADMIN_TOKEN || '';
@@ -167,23 +166,24 @@ export default async function handler(req, res) {
         reviewer_company_id: producerTask.company_id,
         checks: qcValidation.checks,
       };
-      const { data, error } = await supabase.from('task_dependencies').update({
-        handoff_status: 'submitted',
-        artifact_uri: evidence.artifact_url,
-        artifact_sha256: evidence.sha256.toLowerCase(),
-        artifact_version: evidence.version,
-        spec_version: specVersion,
-        qc_evidence: qcEvidence,
-        submitted_at: new Date().toISOString(),
-        accepted_at: null,
-        accepted_by: null,
-        rejection_reason: null,
-      }).eq('id', dependencyId).eq('handoff_status', edge.handoff_status).select().maybeSingle();
+      const { data: submission, error } = await supabase.rpc('submit_task_handoff', {
+        p_dependency_id: dependencyId,
+        p_producer_task_id: edge.depends_on_task_id,
+        p_expected_status: edge.handoff_status,
+        p_artifact_uri: evidence.artifact_url,
+        p_artifact_sha256: evidence.sha256.toLowerCase(),
+        p_artifact_version: evidence.version,
+        p_spec_version: specVersion,
+        p_qc_evidence: qcEvidence,
+        p_submitted_at: new Date().toISOString(),
+      });
       if (error) throw error;
-      if (!data) return res.status(409).json({ error: 'Handoff state changed during submission; refresh and retry' });
-
-      await invalidateDownstreamHandoffs(supabase, edge.depends_on_task_id, 'Upstream artifact changed; resubmit and re-review.', dependencyId);
-      return res.status(200).json({ ok: true, dependency: data, downstream_invalidated: true });
+      if (!submission?.ok) {
+        const status = submission?.code === 'producer_not_found' ? 404
+          : submission?.code === 'invalid_handoff_evidence' ? 400 : 409;
+        return res.status(status).json({ error: 'Handoff submission rejected: ' + String(submission?.code || 'unknown') });
+      }
+      return res.status(200).json({ ok: true, dependency: submission.dependency, downstream_invalidated: true });
     }
 
     if (action === 'accept') {
@@ -197,15 +197,18 @@ export default async function handler(req, res) {
       if (!edge.artifact_uri || !edge.artifact_sha256 || !edge.artifact_version || !edge.spec_version) {
         return res.status(409).json({ error: 'Handoff artifact evidence is incomplete' });
       }
-      const { data, error } = await supabase.from('task_dependencies').update({
-        handoff_status: 'accepted',
-        accepted_at: new Date().toISOString(),
-        accepted_by: authUser.email || authUser.id,
-        rejection_reason: null,
-      }).eq('id', dependencyId).eq('handoff_status', 'submitted').select().maybeSingle();
+      const { data: acceptance, error } = await supabase.rpc('accept_task_handoff', {
+        p_dependency_id: dependencyId,
+        p_producer_task_id: edge.depends_on_task_id,
+        p_accepted_at: new Date().toISOString(),
+        p_accepted_by: authUser.email || authUser.id,
+      });
       if (error) throw error;
-      if (!data) return res.status(409).json({ error: 'Handoff state changed; refresh and retry' });
-      return res.status(200).json({ ok: true, dependency: data });
+      if (!acceptance?.ok) {
+        const status = acceptance?.code === 'producer_not_found' ? 404 : 409;
+        return res.status(status).json({ error: 'Handoff acceptance rejected: ' + String(acceptance?.code || 'unknown') });
+      }
+      return res.status(200).json({ ok: true, dependency: acceptance.dependency });
     }
 
     if (action === 'reject') {
