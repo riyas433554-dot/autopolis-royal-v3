@@ -27,10 +27,11 @@ export function createResourceFilesHandler({ client = supabase, env = process.en
 
       if (body.action === 'complete') {
         const path = String(body.path || '');
-        const match = /^references\/[a-f0-9-]{36}-[a-zA-Z0-9._-]{1,120}$/.test(path);
-        if (!match) return res.status(400).json({ error: 'Invalid uploaded file path' });
+        const pathMatch = path.match(/^references\\/[a-f0-9-]{36}-([a-zA-Z0-9._-]{1,120})$/);
+        if (!pathMatch) return res.status(400).json({ error: 'Invalid uploaded file path' });
         const checked = validateResourceFile(body);
         if (!checked.ok) return res.status(400).json({ error: checked.error });
+        if (pathMatch[1] !== checked.file_name) return res.status(400).json({ error: 'Uploaded path filename does not match file metadata' });
         const folder = path.slice(0, path.lastIndexOf('/'));
         const fileName = path.slice(path.lastIndexOf('/') + 1);
         const { data: entries, error: listError } = await client.storage.from(RESOURCE_BUCKET).list(folder, { search: fileName, limit: 10 });
