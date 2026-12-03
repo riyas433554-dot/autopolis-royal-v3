@@ -98,11 +98,11 @@ where not exists (
 );
 
 update public.resources
-set license = 'Non-commercial reference and education only; do not reuse hosted frames or clips in commercial deliverables without separate rights.'
+set license = 'Unverified; verify current provider terms and asset-specific rights before reuse.'
 where title = 'Film Vibes — cinematic shot references';
 
 update public.resources
-set license = 'Third-party content; check provider terms and obtain asset-specific rights before reuse.'
+set license = 'Unverified; verify current provider terms and asset-specific rights before reuse.'
 where title in (
   'Flim.ai — searchable film stills and visual moodboards',
   'Pinterest — visual discovery and moodboards',
