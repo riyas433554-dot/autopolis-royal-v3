@@ -75,12 +75,14 @@ jobs:
         with:
           python-version: "3.11"
       - run: pip install -r render-worker/requirements-dev.txt
-      - run: python -m py_compile render-worker/main.py render-worker/durable_queue.py
+      - run: python -m py_compile render-worker/main.py render-worker/durable_queue.py render-worker/content_analyzer.py render-worker/content_profile_router.py render-worker/profile_audio.py
       - run: pytest -q render-worker/tests
         env:
           PYTHONPATH: render-worker
       - run: docker build -t autopolis-video-worker-ci -f Dockerfile .
+      - run: docker run --rm --entrypoint python autopolis-video-worker-ci -c "import content_analyzer, content_profile_router, profile_audio, main"
       - run: docker build -t autopolis-video-worker-alt-ci -f render-worker/Dockerfile render-worker
+      - run: docker run --rm --entrypoint python autopolis-video-worker-alt-ci -c "import content_analyzer, content_profile_router, profile_audio, main"
 
   pgmq-migration-integration:
     runs-on: ubuntu-latest

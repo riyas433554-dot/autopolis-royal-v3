@@ -28,6 +28,9 @@ from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field, HttpUrl, field_validator
 from provider_router import resolve_render_provider
 from durable_queue import DurableQueueClient
+from content_analyzer import analyze_video_content
+from profile_audio import generate_profile_music_bed
+from content_profile_router import build_profile_prompt, get_profile, profile_audio_mode, profile_provider, validate_recipe_provider_route, validate_renderer_profile
 
 DB_PATH = os.getenv("RENDER_WORKER_DB", "/data/render-worker.sqlite")
 AI_STUDIO_URL = os.getenv("AI_VIDEO_STUDIO_URL", "http://127.0.0.1:7860").rstrip("/")
@@ -48,6 +51,10 @@ class RenderJobRequest(BaseModel):
     callback_url: HttpUrl
     private_test: bool = False
     reference_url: HttpUrl | None = None
+    content_recipe: dict = Field(default_factory=dict)
+    content_compliance: dict = Field(default_factory=dict)
+    content_metadata: dict = Field(default_factory=dict)
+    content_visual_review: dict = Field(default_factory=dict)
 
     @field_validator("reference_url")
     @classmethod
@@ -385,6 +392,7 @@ def _generate_kokoro_hf_audio(script: str, target: str):
     ], capture_output=True, text=True, timeout=900, check=True)
     if not os.path.isfile(target) or not os.path.getsize(target):
         raise RuntimeError("Kokoro fallback produced an empty narration WAV")
+
 
 
 
@@ -1309,7 +1317,12 @@ def _render_provider_for_payload(payload: dict) -> str:
         if requested != "motion_graphics":
             raise RuntimeError("Private test renders are restricted to motion_graphics")
         return requested
-    return os.getenv("VIDEO_RENDER_PROVIDER", "hf_zerogpu").strip().lower()
+    recipe = payload.get("content_recipe") if isinstance(payload.get("content_recipe"), dict) else {}
+    profile = str(recipe.get("profile") or payload.get("profile") or "").strip().lower()
+    try:
+        return profile_provider(profile)
+    except ValueError as exc:
+        raise RuntimeError(str(exc)) from exc
 
 
 def render_and_callback(job_id: str):
@@ -1318,9 +1331,30 @@ def render_and_callback(job_id: str):
         raise RuntimeError("Render job disappeared from local queue")
     payload = json.loads(job["payload"])
     script = payload["script"]
+    private_test = payload.get("private_test") is True
+    recipe = payload.get("content_recipe") if isinstance(payload.get("content_recipe"), dict) else {}
+    if private_test:
+        profile_slug = "typographic-explainer"
+        render_prompt = script
+    else:
+        profile_slug = str(recipe.get("profile") or payload.get("profile") or "").strip().lower()
+        try:
+            get_profile(profile_slug)
+            render_prompt = build_profile_prompt(profile_slug, script, recipe)
+        except ValueError as exc:
+            raise RuntimeError(str(exc)) from exc
     provider = _render_provider_for_payload(payload)
+    if not private_test:
+        try:
+            validate_recipe_provider_route(profile_slug, recipe, provider)
+        except ValueError as exc:
+            raise RuntimeError(str(exc)) from exc
     resolution = payload.get("resolution", "source")
     render_source = _select_render_source(provider, resolution)
+    try:
+        validate_renderer_profile(profile_slug, render_source)
+    except ValueError as exc:
+        raise RuntimeError(str(exc)) from exc
     if render_source == "ai_video_studio":
         word_count = len(script.split())
         is_reel = payload.get("deliverable_type") == "reel"
@@ -1329,7 +1363,7 @@ def render_and_callback(job_id: str):
         if is_reel and not skill_id:
             raise RuntimeError("Set AI_VIDEO_STUDIO_SOCIAL_SKILL_ID to a verified vertical/reel skill before rendering reel tasks")
         project_response = _studio_request("POST", "/projects/", json={
-            "name": payload["title"], "topic": payload["title"], "script": script,
+            "name": payload["title"], "topic": payload["title"], "script": render_prompt,
             "voice": os.getenv("AI_VIDEO_STUDIO_VOICE", "af_sarah"),
             "num_scenes": scenes, "skill_id": skill_id or None,
         }).json()
@@ -1359,15 +1393,15 @@ def render_and_callback(job_id: str):
                 raise RuntimeError("Reference-video matching is currently supported only by the verified HF ZeroGPU image-to-video path")
             reference_frames = _download_reference_frames(
                 str(payload["reference_url"]), temp,
-                max(1, min(8, len(_scene_prompts(script, limit=int(os.getenv("HF_ZEROGPU_SCENE_WORDS", "42")))))),
+                max(1, min(8, len(_scene_prompts(render_prompt, limit=int(os.getenv("HF_ZEROGPU_SCENE_WORDS", "42")))))),
             )
         source = os.path.join(temp, "studio-output.mp4")
         voice_audio = os.path.join(temp, "voicestudio-narration.wav")
         final = os.path.join(temp, "autopolis-final.mp4")
         if render_source == "hf_zerogpu":
-            source = _render_with_hf_zerogpu(script, payload["title"], payload["deliverable_type"], temp, reference_frames)
+            source = _render_with_hf_zerogpu(render_prompt, payload["title"], payload["deliverable_type"], temp, reference_frames)
         elif render_source == "agnes_video":
-            source = _render_with_agnes_video(script, payload["title"], payload["deliverable_type"], temp)
+            source = _render_with_agnes_video(render_prompt, payload["title"], payload["deliverable_type"], temp)
         elif render_source == "ltx_zerogpu":
             source = _render_with_ltx_zerogpu(
                 script, payload["title"], payload["deliverable_type"], resolution, temp,
@@ -1380,40 +1414,46 @@ def render_and_callback(job_id: str):
             _download_studio_video(project_id, source)
         source_qc = _probe(source, require_audio=False)
         _validate_resolution_qc(source_qc, resolution, payload["deliverable_type"])
+        audio_mode = profile_audio_mode(profile_slug)
         voice_provider = "VoiceStudio"
-        try:
-            _generate_voice_studio_audio(script, voice_audio)
-        except Exception as voice_error:
-            if not _hf_tts_fallback_enabled():
-                raise RuntimeError(
-                    "VoiceStudio TTS failed; HF Kokoro fallback is disabled: "
-                    + str(voice_error)[:400]
-                ) from voice_error
+        if audio_mode == "music_only":
+            generate_profile_music_bed(voice_audio, source_qc["duration_seconds"], profile_slug)
+            voice_provider = "ProceduralOriginalMusic"
+        else:
             try:
-                _generate_kokoro_hf_audio(script, voice_audio)
-                voice_provider = "Kokoro-HF-fallback"
-            except Exception as fallback_error:
-                raise RuntimeError(
-                    "VoiceStudio TTS failed and Kokoro fallback failed: "
-                    + str(voice_error)[:250] + " | " + str(fallback_error)[:250]
-                ) from fallback_error
+                _generate_voice_studio_audio(script, voice_audio)
+            except Exception as voice_error:
+                if not _hf_tts_fallback_enabled():
+                    raise RuntimeError(
+                        "VoiceStudio TTS failed; HF Kokoro fallback is disabled: "
+                        + str(voice_error)[:400]
+                    ) from voice_error
+                try:
+                    _generate_kokoro_hf_audio(script, voice_audio)
+                    voice_provider = "Kokoro-HF-fallback"
+                except Exception as fallback_error:
+                    raise RuntimeError(
+                        "VoiceStudio TTS failed and Kokoro fallback failed: "
+                        + str(voice_error)[:250] + " | " + str(fallback_error)[:250]
+                    ) from fallback_error
         voice_duration = _probe_audio_duration(voice_audio)
         subtitle_path = None
         caption_error = None
         caption_source = None
-        try:
-            subtitle_path = _transcribe_voice_studio_audio(voice_audio, os.path.join(temp, "captions.srt"))
-            if subtitle_path:
-                caption_source = "voice_transcription"
-        except Exception as caption_exc:
-            caption_error = str(caption_exc)[:300]
-        if not subtitle_path:
-            estimated_captions = _script_to_srt(script, voice_duration)
-            if estimated_captions:
-                subtitle_path = os.path.join(temp, "captions-script.srt")
-                with open(subtitle_path, "w", encoding="utf-8") as captions:
-                    captions.write(estimated_captions)
-                caption_source = "script_estimated_timing"
+        if audio_mode != "music_only":
+            try:
+                subtitle_path = _transcribe_voice_studio_audio(voice_audio, os.path.join(temp, "captions.srt"))
+                if subtitle_path:
+                    caption_source = "voice_transcription"
+            except Exception as caption_exc:
+                caption_error = str(caption_exc)[:300]
+            if not subtitle_path:
+                estimated_captions = _script_to_srt(script, voice_duration)
+                if estimated_captions:
+                    subtitle_path = os.path.join(temp, "captions-script.srt")
+                    with open(subtitle_path, "w", encoding="utf-8") as captions:
+                        captions.write(estimated_captions)
+                    caption_source = "script_estimated_timing"
         if resolution != "source":
             _validate_visual_coverage(source_qc["duration_seconds"], voice_duration)
         _compress_video(source, voice_audio, final, source_qc["duration_seconds"], voice_duration, subtitle_path)
@@ -1432,9 +1472,11 @@ def render_and_callback(job_id: str):
         if caption_error:
             qc["caption_error"] = caption_error
         qc["voice_provider"] = voice_provider
-        qc["voice_model"] = os.getenv("VOICE_STUDIO_MODEL", "phone-selected" if voice_provider == "VoiceStudio" and os.getenv("VOICE_STUDIO_TTS_MODE", "").lower() == "phone" else ("kokoro:" + os.getenv("KOKORO_HF_VOICE", "af_heart") if voice_provider.startswith("Kokoro") else "unconfigured"))
+        qc["voice_model"] = "procedural-profile-music" if voice_provider == "ProceduralOriginalMusic" else os.getenv("VOICE_STUDIO_MODEL", "phone-selected" if voice_provider == "VoiceStudio" and os.getenv("VOICE_STUDIO_TTS_MODE", "").lower() == "phone" else ("kokoro:" + os.getenv("KOKORO_HF_VOICE", "af_heart") if voice_provider.startswith("Kokoro") else "unconfigured"))
         qc["voice_duration_seconds"] = round(voice_duration, 2)
         qc["private_test"] = payload.get("private_test") is True
+        if payload.get("private_test") is not True:
+            qc["content_candidate"] = analyze_video_content(final, payload)
         if qc["size_bytes"] > MAX_VIDEO_BYTES:
             raise RuntimeError("QC failed: final video exceeds 100 MB")
         media_url = _upload_to_autopolis_storage(final, int(payload["task_id"]), job_id)
@@ -1448,6 +1490,7 @@ def render_and_callback(job_id: str):
         "provider": "private_test" if payload.get("private_test") is True else "external",
         "private_test": payload.get("private_test") is True,
         "video_url": media_url, "qc_passed": True, "qc_report": qc,
+        "content_candidate": qc.get("content_candidate"),
     }
     if payload.get("dispatch_started_at_ms") is not None:
         callback_body["dispatch_started_at_ms"] = int(payload["dispatch_started_at_ms"])
@@ -1477,6 +1520,7 @@ def retry_callback_for_job(job_id: str) -> dict:
         "provider": "private_test" if payload.get("private_test") is True else "external",
         "private_test": payload.get("private_test") is True,
         "video_url": video_url, "qc_passed": True, "qc_report": qc_report or {},
+        "content_candidate": (qc_report or {}).get("content_candidate"),
     }
     if payload.get("dispatch_started_at_ms") is not None:
         callback_body["dispatch_started_at_ms"] = int(payload["dispatch_started_at_ms"])
