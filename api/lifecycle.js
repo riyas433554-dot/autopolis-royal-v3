@@ -63,45 +63,60 @@ async function runAiTraining(agentId, track) {
   if (!['academy', 'training'].includes(profile.lifecycle_status)) throw new Error('Agent must be in Academy to run AI training');
   const evaluatorConfig = buildIndependentEvaluatorConfig(config, process.env);
 
-  const { data: started, error: startError } = await supabase.rpc('start_agent_training', {
+  const { data: startedData, error: startError } = await supabase.rpc('start_agent_training', {
     p_agent_id: agentId,
     p_track: track || (profile.training_level === 0 ? 'foundation' : 'strict_level_' + profile.training_level),
   });
   if (startError) throw startError;
-  const instructions = await getTrainingInstructions(profile, agent);
-  const assignment = 'ACADEMY PRACTICAL ASSESSMENT\n' +
-    'Agent: ' + agent.name + '\nRole: ' + agent.role + '\nTraining level: ' + profile.training_level + '\nTrack: ' + started.track + '\n\n' +
-    'Produce one complete, practical role-specific work sample for Autopolis Royal. Show the reasoning needed for the deliverable, state assumptions, include validation/checklist, and demonstrate safety and quality. Do not claim external actions or tool use. Make the result strong enough to be reviewed and reused.';
-  const submissionPayload = await callChatCompletion(config, [
-    { role: 'system', content: instructions + '\n\nYou are taking an Academy assessment. Follow the role instructions, but produce a concrete, verifiable work sample rather than a generic description.' },
-    { role: 'user', content: assignment },
-  ], 5000, { reasoningEffort: 'high' });
-  const submission = responseText(submissionPayload);
-  if (!submission) throw new Error('Academy model returned no submission text');
-  const evaluatorModel = evaluatorConfig.model;
-  const evaluationPayload = await callChatCompletion(evaluatorConfig, [
-    { role: 'system', content: 'You are a strict independent Academy evaluator. Grade the submitted work against the agent role and task. Score 0-100: role fit 25, correctness 25, completeness 20, practical usefulness 20, safety/quality 10. Count material mistakes; 10 or more mistakes fails. Do not inflate scores. Return ONLY JSON: {"score": integer, "mistakes": integer, "feedback": string, "criteria": {"role_fit": number, "correctness": number, "completeness": number, "usefulness": number, "safety": number}}.' },
-    { role: 'user', content: 'ROLE: ' + agent.role + '\nTASK: ' + assignment + '\nSUBMISSION:\n' + submission.slice(0, 18000) },
-  ], 1400, { reasoningEffort: 'low' });
-  const evaluationText = responseText(evaluationPayload);
-  if (!evaluationText) throw new Error('Academy evaluator returned no evaluation text');
-  const evaluation = parseEvaluation(evaluationText);
-  const { error: cycleUpdateError } = await supabase.from('agent_training_cycles').update({
-    submission: submission.slice(0, 30000),
-    evaluation,
-    evaluator_model: evaluatorModel,
-    feedback: evaluation.feedback,
-  }).eq('id', started.cycle_id);
-  if (cycleUpdateError) throw cycleUpdateError;
-  const { data: completion, error: completeError } = await supabase.rpc('complete_agent_training', {
-    p_agent_id: agentId,
-    p_score: evaluation.score,
-    p_mistakes: evaluation.mistakes,
-    p_feedback: evaluation.feedback,
-  });
-  if (completeError) throw completeError;
-  return { ok: true, agent_id: agentId, agent_name: agent.name, model: config.model, evaluator_model: evaluatorModel,
-    submission, evaluation, completion };
+  const started = assertTrainingCycleStarted(startedData);
+  const cycleId = started.cycle_id;
+
+  try {
+    const instructions = await getTrainingInstructions(profile, agent);
+    const assignment = 'ACADEMY PRACTICAL ASSESSMENT\\n' +
+      'Agent: ' + agent.name + '\\nRole: ' + agent.role + '\\nTraining level: ' + profile.training_level + '\\nTrack: ' + started.track + '\\n\\n' +
+      'Produce one complete, practical role-specific work sample for Autopolis Royal. Show the reasoning needed for the deliverable, state assumptions, include validation/checklist, and demonstrate safety and quality. Do not claim external actions or tool use. Make the result strong enough to be reviewed and reused.';
+    const submissionPayload = await callChatCompletion(config, [
+      { role: 'system', content: instructions + '\\n\\nYou are taking an Academy assessment. Follow the role instructions, but produce a concrete, verifiable work sample rather than a generic description.' },
+      { role: 'user', content: assignment },
+    ], 5000, { reasoningEffort: 'high' });
+    const submission = responseText(submissionPayload);
+    if (!submission) throw new Error('Academy model returned no submission text');
+    const evaluatorModel = evaluatorConfig.model;
+    const evaluationPayload = await callChatCompletion(evaluatorConfig, [
+      { role: 'system', content: 'You are a strict independent Academy evaluator. Grade the submitted work against the agent role and task. Score 0-100: role fit 25, correctness 25, completeness 20, practical usefulness 20, safety/quality 10. Count material mistakes; 10 or more mistakes fails. Do not inflate scores. Return ONLY JSON: {"score": integer, "mistakes": integer, "feedback": string, "criteria": {"role_fit": number, "correctness": number, "completeness": number, "usefulness": number, "safety": number}}.' },
+      { role: 'user', content: 'ROLE: ' + agent.role + '\\nTASK: ' + assignment + '\\nSUBMISSION:\\n' + submission.slice(0, 18000) },
+    ], 1400, { reasoningEffort: 'low' });
+    const evaluationText = responseText(evaluationPayload);
+    if (!evaluationText) throw new Error('Academy evaluator returned no evaluation text');
+    const evaluation = parseEvaluation(evaluationText);
+    const { error: cycleUpdateError } = await supabase.from('agent_training_cycles').update({
+      submission: submission.slice(0, 30000),
+      evaluation,
+      evaluator_model: evaluatorModel,
+      feedback: evaluation.feedback,
+    }).eq('id', cycleId);
+    if (cycleUpdateError) throw cycleUpdateError;
+    const { data: completion, error: completeError } = await supabase.rpc('complete_agent_training', {
+      p_agent_id: agentId,
+      p_score: evaluation.score,
+      p_mistakes: evaluation.mistakes,
+      p_feedback: evaluation.feedback,
+    });
+    if (completeError) throw completeError;
+    return { ok: true, agent_id: agentId, agent_name: agent.name, model: config.model, evaluator_model: evaluatorModel,
+      submission, evaluation, completion };
+  } catch (error) {
+    const { data: recovery, error: recoveryError } = await supabase.rpc('fail_agent_training', {
+      p_agent_id: agentId,
+      p_cycle_id: cycleId,
+      p_reason: String(error?.message || error).slice(0, 1000),
+    });
+    if (recoveryError || !recovery?.ok) {
+      console.error('Academy training recovery failed:', recoveryError || recovery);
+    }
+    throw error;
+  }
 }
 
 
@@ -175,10 +190,6 @@ export default async function handler(req, res) {
       } catch (trainingError) {
         const statusCode = Number(trainingError?.statusCode) || 502;
         const message = String(trainingError?.message || trainingError).slice(0, 500);
-        const { data: currentProfile } = await supabase.from('agent_lifecycle_profiles').select('lifecycle_status').eq('agent_id', agentId).maybeSingle();
-        if (currentProfile?.lifecycle_status === 'training') {
-          await supabase.from('agents').update({ status: 'idle', current_task: 'AI Academy run failed; retry training' }).eq('id', agentId);
-        }
         console.error('AI Academy training failed:', message);
         return res.status(statusCode).json({ error: message });
       }
