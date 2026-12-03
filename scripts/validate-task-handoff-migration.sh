@@ -79,6 +79,19 @@ AND NOT has_function_privilege('anon',
 AND to_regprocedure('public.claim_agent_task(integer,integer,text,text,timestamptz)') IS NULL;
 SQL
 
+# Every SECURITY DEFINER function added or replaced by this migration pins a trusted search_path.
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At <<'SQL' | grep -qx 't'
+SELECT bool_and(p.prosecdef AND p.proconfig @> ARRAY['search_path=pg_catalog, pg_temp'])
+FROM pg_proc p
+WHERE p.oid IN (
+  'public.claim_agent_task(integer,integer,text,text,timestamptz,bigint,text,text,text,uuid)'::regprocedure,
+  'public.recover_stale_agent_tasks(timestamptz)'::regprocedure,
+  'public.requeue_task_and_invalidate_handoffs(integer,jsonb)'::regprocedure,
+  'public.submit_task_handoff(bigint,integer,text,text,text,integer,text,jsonb,timestamptz)'::regprocedure,
+  'public.accept_task_handoff(bigint,integer,timestamptz,text)'::regprocedure
+);
+SQL
+
 # Concurrent opposite edges must serialize: exactly one succeeds, the other sees a cycle.
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
 INSERT INTO public.tasks(id, status, title) VALUES (1, 'queued', 'A'), (2, 'queued', 'B');
