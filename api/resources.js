@@ -1,30 +1,61 @@
 import supabase from './db-client.js';
+import { isResourceOwner, RESOURCE_BUCKET } from './resource-file-policy.js';
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
   if (req.method === 'OPTIONS') return res.status(204).end();
   try {
     if (req.method === 'GET') {
       const { data, error } = await supabase.from('resources').select('*').order('id', { ascending: false }).limit(120);
       if (error) throw error;
-      return res.status(200).json(data);
+      const resources = await Promise.all((data || []).map(async item => {
+        if (!item.storage_path) return item;
+        const { data: signed, error: signError } = await supabase.storage.from(RESOURCE_BUCKET).createSignedUrl(item.storage_path, 300);
+        return { ...item, file_url: signError ? null : signed?.signedUrl || null };
+      }));
+      return res.status(200).json(resources);
     }
     if (req.method === 'POST') {
-      const { title, url, type, tags, added_by } = req.body;
-      if (!title || !title.trim()) return res.status(400).json({ error: 'title required' });
-      const { data, error } = await supabase.from('resources').insert({ title: title.trim(), url: url || '', type: type || 'reference', tags: tags || '', added_by: added_by || 'Owner' }).select().single();
+      if (!isResourceOwner(req)) return res.status(401).json({ error: 'Owner lifecycle token required to add reference links' });
+      const { title, url, type, tags } = req.body || {};
+      if (typeof title !== 'string' || !title.trim()) return res.status(400).json({ error: 'title required' });
+      const normalizedUrl = String(url || '').trim();
+      if (normalizedUrl) {
+        try {
+          const parsed = new URL(normalizedUrl);
+          if (parsed.protocol !== 'https:') return res.status(400).json({ error: 'Reference links must use HTTPS' });
+        } catch { return res.status(400).json({ error: 'Enter a valid HTTPS URL' }); }
+      }
+      const allowedTypes = new Set(['reference', 'asset', 'link', 'guide', 'dataset']);
+      const resourceType = allowedTypes.has(type) ? type : 'reference';
+      const { data, error } = await supabase.from('resources').insert({
+        title: title.trim().slice(0, 180), url: normalizedUrl, type: resourceType,
+        tags: String(tags || '').slice(0, 500), added_by: 'Owner',
+      }).select().single();
       if (error) throw error;
       await supabase.from('activity').insert({ type: 'event', title: 'Owner added a resource: ' + data.title, building_slug: 'grand-library', detail: `${data.type} · ${data.tags || 'no tags'} · Store 1 of the Resource Library` });
       return res.status(201).json(data);
     }
     if (req.method === 'DELETE') {
-      const { id } = req.body;
+      if (!isResourceOwner(req)) return res.status(401).json({ error: 'Owner lifecycle token required to delete reference resources' });
+      const id = Number(req.body?.id);
+      if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'Valid resource id required' });
+      const { data: resource, error: readError } = await supabase.from('resources').select('id,storage_path').eq('id', id).maybeSingle();
+      if (readError) throw readError;
+      if (!resource) return res.status(404).json({ error: 'Resource not found' });
+      if (resource.storage_path) {
+        const { error: storageError } = await supabase.storage.from(RESOURCE_BUCKET).remove([resource.storage_path]);
+        if (storageError) throw storageError;
+      }
       const { error } = await supabase.from('resources').delete().eq('id', id);
       if (error) throw error;
       return res.status(200).json({ ok: true });
     }
-    res.status(405).json({ error: 'Method not allowed' });
-  } catch (err) { console.error('API error:', err); res.status(500).json({ error: err.message }); }
+    return res.status(405).json({ error: 'Method not allowed' });
+  } catch (err) {
+    console.error('Resources API error:', err);
+    return res.status(500).json({ error: err.message || 'Resource operation failed' });
+  }
 }
