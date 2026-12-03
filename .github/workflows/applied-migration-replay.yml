@@ -21,18 +21,18 @@ jobs:
       postgres:
         image: supabase/postgres:17.12.0.006
         env:
-          POSTGRES_USER: postgres
+          POSTGRES_USER: supabase_admin
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: postgres
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-cmd "pg_isready -U supabase_admin -d postgres"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 12
     env:
-      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres?sslmode=disable
+      DATABASE_URL: postgresql://supabase_admin:postgres@127.0.0.1:5432/postgres?sslmode=disable
       PGPASSWORD: postgres
     steps:
       - name: Checkout
@@ -46,7 +46,7 @@ jobs:
       - name: Wait for PostgreSQL
         run: |
           for attempt in $(seq 1 30); do
-            if pg_isready -h 127.0.0.1 -p 5432 -U postgres -d postgres; then
+            if pg_isready -h 127.0.0.1 -p 5432 -U supabase_admin -d postgres; then
               exit 0
             fi
             sleep 2
