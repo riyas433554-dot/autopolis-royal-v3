@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildProviderRegistry, routeModelForTask } from '../api/provider-router.js';
+import { callChatCompletion, resetProviderCooldowns } from '../api/llm-runtime.js';
 
 const env = {
   NVIDIA_API_KEY: 'nv-test',
@@ -131,7 +132,6 @@ test('NVIDIA hosted inference marked free-tier is excluded until a non-limited e
   assert.equal(registry[0].provider, 'qwen');
 });
 
-
 test('custom OpenAI-compatible endpoint cannot silently redirect NVIDIA requests', () => {
   const registry = buildProviderRegistry({
     NVIDIA_API_KEY: 'nv-key',
@@ -152,4 +152,129 @@ test('NVIDIA endpoint can be overridden only with its provider-specific setting'
     AUTOPOLIS_LLM_BASE_URL: 'https://custom-provider.example/v1/chat/completions',
   });
   assert.equal(registry[0].endpoint, 'https://nvidia-proxy.example/v1/chat/completions');
+});
+
+function response(status, payload = {}) {
+  return {
+    status,
+    ok: status >= 200 && status < 300,
+    headers: { get: () => null },
+    json: async () => payload,
+  };
+}
+
+const primary = { provider: 'primary', model: 'p1', endpoint: 'https://primary.example/v1/chat/completions', apiKey: 'p1-key' };
+const backup = { provider: 'backup', model: 'b1', endpoint: 'https://backup.example/v1/chat/completions', apiKey: 'b1-key' };
+
+test('runtime falls back to a configured provider after HTTP 429', async () => {
+  resetProviderCooldowns();
+  const calls = [];
+  const result = await callChatCompletion({ ...primary, fallbackProviders: [backup] }, [], 100, {
+    cooldownMs: 10000,
+    fetchImpl: async url => {
+      calls.push(new URL(url).hostname);
+      return calls.length === 1 ? response(429, { error: { message: 'rate limited' } }) : response(200, { choices: [] });
+    },
+  });
+  assert.deepEqual(calls, ['primary.example', 'backup.example']);
+  assert.deepEqual(result, { choices: [] });
+});
+
+test('runtime falls back after HTTP 5xx and transient network failure', async t => {
+  for (const failure of ['5xx', 'network']) {
+    await t.test(failure, async () => {
+      resetProviderCooldowns();
+      let calls = 0;
+      const result = await callChatCompletion({ ...primary, fallbackProviders: [backup] }, [], 100, {
+        fetchImpl: async () => {
+          calls++;
+          if (calls === 1) {
+            if (failure === 'network') throw new TypeError('connection reset');
+            return response(503, {});
+          }
+          return response(200, { provider: 'backup' });
+        },
+      });
+      assert.equal(result.provider, 'backup');
+      assert.equal(calls, 2);
+    });
+  }
+});
+
+test('runtime does not fall back on non-retryable HTTP 401', async () => {
+  resetProviderCooldowns();
+  let calls = 0;
+  await assert.rejects(
+    callChatCompletion({ ...primary, fallbackProviders: [backup] }, [], 100, {
+      fetchImpl: async () => { calls++; return response(401, { error: { message: 'bad credentials' } }); },
+    }),
+    /bad credentials/,
+  );
+  assert.equal(calls, 1);
+});
+
+test('runtime tries no more than the bounded provider attempt count', async () => {
+  resetProviderCooldowns();
+  const third = { provider: 'third', model: 't1', endpoint: 'https://third.example/v1/chat/completions', apiKey: 't1-key' };
+  let calls = 0;
+  await assert.rejects(callChatCompletion({ ...primary, fallbackProviders: [backup, third] }, [], 100, {
+    maxProviderAttempts: 2,
+    fetchImpl: async () => { calls++; return response(503, {}); },
+  }));
+  assert.equal(calls, 2);
+});
+
+test('runtime cooldown skips a provider that just failed transiently', async () => {
+  resetProviderCooldowns();
+  let now = 1000;
+  let primaryCalls = 0;
+  await callChatCompletion({ ...primary, fallbackProviders: [backup] }, [], 100, {
+    now: () => now,
+    cooldownMs: 30000,
+    fetchImpl: async url => {
+      if (new URL(url).hostname === 'primary.example') {
+        primaryCalls++;
+        return response(429, {});
+      }
+      return response(200, {});
+    },
+  });
+  const result = await callChatCompletion({ ...primary, fallbackProviders: [backup] }, [], 100, {
+    now: () => now + 1,
+    cooldownMs: 30000,
+    fetchImpl: async url => response(new URL(url).hostname === 'primary.example' ? 500 : 200, {}),
+  });
+  assert.equal(primaryCalls, 1);
+  assert.deepEqual(result, {});
+});
+
+test('all providers failing returns the last transient error without looping', async () => {
+  resetProviderCooldowns();
+  let calls = 0;
+  await assert.rejects(callChatCompletion({ ...primary, fallbackProviders: [backup] }, [], 100, {
+    fetchImpl: async () => { calls++; return response(502, { message: 'upstream down' }); },
+  }), /upstream down/);
+  assert.equal(calls, 2);
+});
+
+test('successful NVIDIA 202 response keeps the asynchronous status polling path', async () => {
+  resetProviderCooldowns();
+  const calls = [];
+  const result = await callChatCompletion({
+    provider: 'nvidia',
+    model: 'nemotron',
+    endpoint: 'https://integrate.api.nvidia.com/v1/chat/completions',
+    apiKey: 'nv-key',
+  }, [], 100, {
+    fetchImpl: async url => {
+      calls.push(String(url));
+      if (calls.length === 1) return {
+        ...response(202, { requestId: 'req-1' }),
+        headers: { get: name => name === 'NVCF-REQID' ? 'req-1' : null },
+      };
+      return response(200, { choices: [{ message: { content: 'ok' } }] });
+    },
+  });
+  assert.equal(result.choices[0].message.content, 'ok');
+  assert.equal(calls.length, 2);
 });
