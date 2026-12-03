@@ -117,3 +117,15 @@ A fresh read-only catalog check found:
 - `public.agent_fleet_config`: present.
 
 The candidate migration version is not in the 31 applied migration records, and its two distinctive tables are absent. This confirms the PR #39 fleet candidate has **not** been applied to production. It remains a proposal only.
+
+
+## Live fleet configuration gap
+
+The live `agent_fleet_config` row currently has:
+- `target_capacity = 650`
+- `reserve_floor_percent = 15`
+- `max_parallel_jobs = 8`
+
+The candidate migration would change this to `target_capacity = 2000`, `reserve_floor_percent = 26`, `max_parallel_jobs = 8`, yielding a 1,480 company-candidate cap and 520 Academy reserve floor. Thus the intended 2,000-person fleet target is **not currently configured in production**. The candidate migration is not merely a roster label change; it changes capacity and reserve policy plus the membership synchronization function.
+
+No configuration was changed.
