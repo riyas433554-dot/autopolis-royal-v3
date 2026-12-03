@@ -99,21 +99,31 @@ async function requestProvider(config, messages, maxTokens, options) {
     let fulfilled = false;
     for (let attempt = 0; attempt < 40 && Date.now() < pollDeadline; attempt++) {
       await new Promise(resolve => setTimeout(resolve, Math.min(1500, Math.max(0, pollDeadline - Date.now()))));
-      response = await fetchImpl(statusUrl, {
-        headers: { Authorization: 'Bearer ' + config.apiKey, Accept: 'application/json', 'NVCF-POLL-SECONDS': '10' },
-        signal: AbortSignal.timeout(Math.min(10000, Math.max(1000, pollDeadline - Date.now()))),
-      });
+      try {
+        response = await fetchImpl(statusUrl, {
+          headers: { Authorization: 'Bearer ' + config.apiKey, Accept: 'application/json', 'NVCF-POLL-SECONDS': '10' },
+          signal: AbortSignal.timeout(Math.min(10000, Math.max(1000, pollDeadline - Date.now()))),
+        });
+      } catch (error) {
+        error.requestAccepted = true;
+        throw error;
+      }
       payload = await readJson(response);
       if (response.status === 202) continue;
       if (!response.ok) {
         const error = new Error(providerError(payload, response.status));
         error.status = response.status;
+        error.requestAccepted = true;
         throw error;
       }
       fulfilled = true;
       break;
     }
-    if (!fulfilled) throw new Error('NVIDIA inference is still pending after 60 seconds; retry the task');
+    if (!fulfilled) {
+      const error = new Error('NVIDIA inference is still pending after 60 seconds; retry the task');
+      error.requestAccepted = true;
+      throw error;
+    }
   }
   if (!response.ok) {
     const error = new Error(providerError(payload, response.status));
@@ -150,7 +160,7 @@ export async function callChatCompletion(config, messages, maxTokens, options = 
     } catch (error) {
       lastError = error;
       const transient = retryableStatus(error?.status) || retryableNetworkError(error);
-      if (!transient) throw error;
+      if (!transient || error?.requestAccepted) throw error;
       cooldowns.set(providerKey(provider), now() + cooldownMs);
     }
   }
