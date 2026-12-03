@@ -93,7 +93,8 @@ The other 23 migration versions in the Supabase history align with the 23 SQL fi
 ### Recovery status and strict rule
 
 - Exact-path lookups for the eight files on `main` returned 404.
-- Initial candidate branch lookups did not recover exact file contents. A branch name existing is not proof that it contains the migration.
+- Related but differently versioned migration files exist in draft PR #39 (`20261129160000_academy_37_company_40_fleet.sql`, `20261129170000_company_artifact_bundle.sql`, `20261129180000_github_media_worker_queue.sql`) and draft PR #61 (`20261201170500_durable_video_render_pgmq_queue.sql`). Their patches are useful comparison candidates, but the filenames/versions do not match the eight applied records and they are not proven byte-identical or semantically identical replacements.
+- Exact-path lookups on several likely Academy/media/video branches did not recover the eight applied filenames. A branch name existing is not proof that it contains the migration.
 - Recovery is **still open**. Do not write replacement SQL from migration names, infer behavior from live schema, create placeholder migrations, or replay any of these versions.
 - Next recovery sources, in order: inspect all relevant PR changed-file lists and commit patches; inspect historical branches/backup refs for the exact path or a renamed equivalent; inspect CI artifacts or original local migration bundles; ask the project owner for any retained migration archive if repository evidence is exhausted.
 - For every recovered file, preserve the original bytes and provenance (branch/commit/artifact URL and SHA-256), compare its effects with the current database schema, and only then reconcile source control. Never run an already-applied migration against production.
