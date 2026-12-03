@@ -1,5 +1,5 @@
 import supabase from './db-client.js';
-import { isResourceOwner, RESOURCE_BUCKET } from './resource-file-policy.js';
+import { filterVisibleReferenceResources, isResourceOwner, RESOURCE_BUCKET } from './resource-file-policy.js';
 import { normalizeReferenceCategory, normalizeReferenceTags, REFERENCE_TYPES } from './reference-taxonomy.js';
 
 export default async function handler(req, res) {
@@ -9,10 +9,11 @@ export default async function handler(req, res) {
   if (req.method === 'OPTIONS') return res.status(204).end();
   try {
     if (req.method === 'GET') {
+      const ownerCanReadFiles = isResourceOwner(req);
       const { data, error } = await supabase.from('resources').select('*').order('id', { ascending: false }).limit(120);
       if (error) throw error;
-      const ownerCanReadFiles = isResourceOwner(req);
-      const resources = await Promise.all((data || []).map(async item => {
+      const visibleResources = filterVisibleReferenceResources(data, ownerCanReadFiles);
+      const resources = await Promise.all(visibleResources.map(async item => {
         if (!item.storage_path) return item;
         const { storage_path, ...metadata } = item;
         if (!ownerCanReadFiles) return { ...metadata, is_private_file: true, file_url: null };
@@ -47,7 +48,7 @@ export default async function handler(req, res) {
         reference_status: 'active', added_by: 'Owner',
       }).select().single();
       if (error) throw error;
-      await supabase.from('activity').insert({ type: 'event', title: 'Owner added a resource: ' + data.title, building_slug: 'grand-library', detail: `${data.type} · ${data.tags || 'no tags'} · Store 1 of the Resource Library` });
+      await supabase.from('activity').insert({ type: 'event', title: 'Owner added a resource: ' + data.title, building_slug: 'grand-library', detail: \`\${data.type} · \${data.tags || 'no tags'} · Store 1 of the Resource Library\` });
       return res.status(201).json(data);
     }
     if (req.method === 'DELETE') {
