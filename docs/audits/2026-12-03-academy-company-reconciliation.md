@@ -115,3 +115,14 @@ A fresh read-only comparison against production shows:
 - The PR #39 candidate's numeric IDs 1–37 include 37 company rows, but only 29 map to the original ECC building roster; 8 map to additional buildings, and 2 are demo-named.
 
 This rules out treating the 37-slug ECC building roster as the approved 37-company registry, and also rules out treating candidate IDs 1–37 as equivalent to that building roster. The two registries answer different questions (city building coverage vs company fleet target). No company rows were reassigned or changed.
+
+
+## Company registry schema gap — live catalog check
+
+The live `companies` table contains only `id`, `name`, `building_slug`, `industry`, `balance_coins`, `daily_token_budget`, `tokens_used_today`, `color`, and `created_at`. It has no explicit `company_key`, `is_canonical`, `is_demo`, `legacy_status`, or active/deprecated status column.
+
+There are 50 rows and 50 distinct non-empty `building_slug` values today, but the only unique index on `companies` is the primary key on `id`; `building_slug` is not protected by a unique constraint. Current distinctness is data evidence, not an enforced stable-key contract.
+
+`company_members` has only `id`, `company_id`, `agent_id`, `agent_name`, and `is_active`; it does not encode human-user ownership or a canonical-company marker.
+
+Therefore the target 37-company roster cannot be represented reliably by current schema flags or by numeric ID ranges. A future approved registry should use an immutable unique `company_key` and explicit canonical/legacy/demo lifecycle status, with a signed-off mapping to current company IDs and building slugs. No such schema change or backfill was made.
