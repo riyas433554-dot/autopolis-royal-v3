@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MAX_RESOURCE_FILE_BYTES, safeResourceFilename, validateResourceFile, isResourceOwner, filterVisibleReferenceResources } from '../api/resource-file-policy.js';
+import { MAX_RESOURCE_FILE_BYTES, safeResourceFilename, validateResourceFile, isResourceOwner, filterVisibleReferenceResources, validateUploadedResourceMetadata } from '../api/resource-file-policy.js';
 
 test('accepts supported image, video, audio and document files within the size limit', () => {
   for (const mime_type of ['image/jpeg', 'video/mp4', 'audio/wav', 'application/pdf', 'text/plain', 'model/gltf-binary', 'application/octet-stream']) {
@@ -19,6 +19,14 @@ test('rejects active-content filename extensions even when MIME type is disguise
   for (const file_name of ['page.html', 'page.htm', 'page.xhtml', 'vector.svg', 'script.js', 'script.mjs', 'script.cjs', 'shell.sh', 'run.bat', 'run.cmd', 'run.ps1', 'program.exe', 'library.dll', 'archive.jar']) {
     assert.equal(validateResourceFile({ file_name, mime_type: 'application/octet-stream', size_bytes: 128 }).ok, false, file_name + ' must not pass by claiming a harmless MIME type');
   }
+});
+
+test('validates the stored object size and MIME type against the upload declaration', () => {
+  const expected = { size_bytes: 2048, mime_type: 'image/png' };
+  assert.deepEqual(validateUploadedResourceMetadata({ size: 2048, mimetype: 'image/png' }, expected), { ok: true, size_bytes: 2048, mime_type: 'image/png' });
+  assert.equal(validateUploadedResourceMetadata({ size: 2048, mimetype: 'text/html' }, expected).ok, false);
+  assert.equal(validateUploadedResourceMetadata({ size: 2047, mimetype: 'image/png' }, expected).ok, false);
+  assert.equal(validateUploadedResourceMetadata({ size: 2048 }, expected).ok, false);
 });
 
 test('public resource reads exclude archived and needs-review references while owner reads retain them', () => {
