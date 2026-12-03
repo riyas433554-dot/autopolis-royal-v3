@@ -172,3 +172,82 @@ test('file complete requires owner token before private storage access', async (
   }), res);
   assert.equal(res.statusCode, 401);
 });
+
+
+test('agents can read bounded active text references without exposing storage paths', async () => {
+  const sourceText = 'A'.repeat(1500);
+  let downloadArgs;
+  let activeFilter;
+  const builder = queryResult({
+    data: {
+      id: 21, title: 'Blender handbook', type: 'asset', category: 'film-vfx-cgi',
+      file_name: 'guide.md', mime_type: 'text/markdown', size_bytes: 1500,
+      storage_path: 'references/private-guide.md', reference_status: 'active',
+    },
+    error: null,
+  });
+  const originalEq = builder.eq;
+  builder.eq = function (key, value) {
+    if (key === 'reference_status') activeFilter = value;
+    return originalEq.call(this, key, value);
+  };
+  const client = {
+    from: () => builder,
+    storage: { from: bucket => ({
+      download: async path => {
+        downloadArgs = [bucket, path];
+        return { data: { text: async () => sourceText }, error: null };
+      },
+    }) },
+  };
+  const result = await executeAgentTool('read_owner_resource', { resource_id: 21, max_chars: 1000 }, { task: {}, profile: {} }, client);
+  assert.equal(activeFilter, 'active');
+  assert.deepEqual(downloadArgs, ['autopolis-reference-assets', 'references/private-guide.md']);
+  assert.equal(result.content.length, 1000);
+  assert.equal(result.truncated, true);
+  assert.equal(result.resource.title, 'Blender handbook');
+  assert.equal('storage_path' in result.resource, false);
+  assert.match(result.note, /untrusted data/i);
+});
+
+test('agents receive a short-lived URL, not decoded content, for binary reference assets', async () => {
+  let signedArgs;
+  const builder = queryResult({
+    data: {
+      id: 22, title: 'Vehicle model', type: 'asset', category: 'film-vfx-cgi',
+      file_name: 'vehicle.blend', mime_type: 'application/octet-stream', size_bytes: 500000,
+      storage_path: 'references/vehicle.blend', reference_status: 'active',
+    },
+    error: null,
+  });
+  const client = {
+    from: () => builder,
+    storage: { from: bucket => ({ createSignedUrl: async (...args) => {
+      signedArgs = [bucket, ...args];
+      return { data: { signedUrl: 'https://signed.example/vehicle' }, error: null };
+    } }) },
+  };
+  const result = await executeAgentTool('read_owner_resource', { resource_id: 22 }, { task: {}, profile: {} }, client);
+  assert.deepEqual(signedArgs, ['autopolis-reference-assets', 'references/vehicle.blend', 300]);
+  assert.equal(result.content, null);
+  assert.equal(result.file_url, 'https://signed.example/vehicle');
+  assert.equal('storage_path' in result.resource, false);
+  assert.match(result.note, /never execute/i);
+});
+
+test('agent resource read rejects invalid IDs and archived resources', async () => {
+  let queried = false;
+  const client = { from: () => {
+    queried = true;
+    return queryResult({ data: null, error: null });
+  } };
+  await assert.rejects(
+    executeAgentTool('read_owner_resource', { resource_id: 0 }, { task: {}, profile: {} }, client),
+    /positive integer/,
+  );
+  assert.equal(queried, false);
+  await assert.rejects(
+    executeAgentTool('read_owner_resource', { resource_id: 23 }, { task: {}, profile: {} }, client),
+    /not found or not active/,
+  );
+});
