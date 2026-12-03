@@ -132,3 +132,15 @@ The other 7 of 32 public tables did not show those seven privileges in this effe
 A separate read-only `pg_default_acl` expansion confirmed that both `postgres` and `supabase_admin` default table ACLs grant each of `anon` and `authenticated`: `SELECT`, `INSERT`, `UPDATE`, `DELETE`, `TRUNCATE`, `REFERENCES`, `TRIGGER`, and PostgreSQL 17 `MAINTAIN` (all with `is_grantable=false`). The same default ACLs also grant those privileges to `service_role`; do not revoke service-role privileges as part of client hardening.
 
 These checks are still catalog privilege evidence, not a live exploit test. No privileges were changed. The proposed isolated-copy revocation must be checked against every actual insert/update/delete path before production approval.
+
+
+## Disposable PostgreSQL 17 fixture validation
+
+A separate draft PR, [#109](https://github.com/riyas433554-dot/autopolis-royal-v3/pull/109), adds a PostgreSQL 17 GitHub Actions fixture for the proposed narrow ACL revokes and the independent 17-row Academy building-field repair.
+
+- Branch commit: `8af2627dd9247e0fb704ac8eb2e5db094e89cb2e`
+- CI run: `47169398969` — completed successfully.
+- TDD RED assertions confirmed the synthetic baseline was vulnerable (anon had TRUNCATE; 17 company profiles lacked assigned building values).
+- GREEN assertions passed after the proposed SQL, verifying existing and future table ACLs, preserved DML/service_role privileges, exact 17-row update count, one-to-one joins, building equality, and no changes to other profile fields/control rows.
+
+This is synthetic-fixture evidence only. It does not exercise the live Supabase schema, real API/RPC callers, production data, original missing migration bodies, or full migration-chain replay. It does not authorize production changes. Keep the production ACL and Academy updates blocked until a verified restore is available, exact callers are tested, rollback state is captured, and explicit approval is given.
