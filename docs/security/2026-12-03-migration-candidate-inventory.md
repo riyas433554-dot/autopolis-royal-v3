@@ -70,3 +70,37 @@ For each recovered source, preserve original bytes, branch/commit or artifact pr
 ## What changed
 
 This document is evidence only. No production SQL, migration history, application data, `main`, Render service, secrets, or deployments were changed.
+
+
+## Targeted branch-tree and artifact check — 2026-12-03
+
+Beyond PR changed-file inventories, recursive Git tree checks were run against 23 targeted repository refs covering Academy/fleet work, PR #38/#39 backups, migration-test backups, security/atomic integration snapshots, and the current Academy/integration branches. The eight exact applied-migration paths were not present in those checked trees. This is still a targeted scan, not every repository branch or unreachable commit.
+
+Notable checked refs included:
+- `backup/academy-37x40-20261129`
+- `backup/pr38-before-next-work-20261129`
+- `backup/pr38-security-hardening-20261129`
+- `backup/pr39-academy-live-state-20261129`
+- `backup/pr39-fleet-capacity-order-fix-20261129`
+- `backup/pr39-github-media-worker-20261129`
+- `backup/pr39-postgres-migration-test-20261129`
+- `backup/pr39-private-schema-fix-20261129`
+- `backup/pre-integration-academy-20261203`
+- `backup/pre-integration-academy-gates-20261203`
+- `backup/pre-atomic-fixes-20261203`
+- `backup/pre-atomic-integration-20261203`
+- `backup/pre-grand-library-integration-20261203`
+- `backup/pre-handoff-validation-fix-20261203`
+- `backup/pre-integration-handoff-router-20261203`
+- `backup/pre-integration-studio-20261203`
+- `backup/pre-sql-validation-repair-20261203`
+- `draft/academy-graduation-gates`
+- `draft/company-pipeline-dependencies`
+- `feature/city-business-production-workflows-20261130`
+- `feature/ecc-city-ecosystem-workflow`
+- `feature/autopolis-atomic-integration-20261203`
+- `feature/autopolis-grand-library-20261203`
+
+The repository's first two Actions artifact pages were also checked for artifact names that indicate migration, schema, PostgreSQL, SQL, Academy, or fleet archives. No clearly named migration-source archive was identified. Artifact names are not proof of archive contents; binary artifact inspection remains open if a plausible archive/run is located.
+
+A roster-related candidate was also examined directly: branch `backup/pr39-fleet-capacity-order-fix-20261129`, file `20261129160000_academy_37_company_40_fleet.sql`, blob SHA `e98d18a82360479884c4297365716b22bd7be9a9`. It assigns canonical inclusion by numeric IDs 1–37, not stable company keys, and has material lifecycle effects. It is not accepted as the approved roster or as an original applied migration source.
