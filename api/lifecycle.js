@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import supabase from './db-client.js';
 import { getLlmConfig, callChatCompletion, responseText } from './llm-runtime.js';
-import { validateTrainNextRequest } from './academy-graduation-policy.js';
+import { validateTrainNextRequest, buildIndependentEvaluatorConfig } from './academy-graduation-policy.js';
 
 const ECC_REPO = 'affaan-m/ECC';
 const ECC_REF = '4adeee6732a12d1540f49a4d50a38ce8c97f9a53';
@@ -61,6 +61,7 @@ async function runAiTraining(agentId, track) {
   if (agentError) throw agentError;
   if (!profile || !agent) throw new Error('Agent lifecycle profile or agent record not found');
   if (!['academy', 'training'].includes(profile.lifecycle_status)) throw new Error('Agent must be in Academy to run AI training');
+  const evaluatorConfig = buildIndependentEvaluatorConfig(config, process.env);
 
   const { data: started, error: startError } = await supabase.rpc('start_agent_training', {
     p_agent_id: agentId,
@@ -77,8 +78,8 @@ async function runAiTraining(agentId, track) {
   ], 5000, { reasoningEffort: 'high' });
   const submission = responseText(submissionPayload);
   if (!submission) throw new Error('Academy model returned no submission text');
-  const evaluatorModel = process.env.AUTOPOLIS_LLM_EVALUATOR_MODEL || config.model;
-  const evaluationPayload = await callChatCompletion({ ...config, model: evaluatorModel }, [
+  const evaluatorModel = evaluatorConfig.model;
+  const evaluationPayload = await callChatCompletion(evaluatorConfig, [
     { role: 'system', content: 'You are a strict independent Academy evaluator. Grade the submitted work against the agent role and task. Score 0-100: role fit 25, correctness 25, completeness 20, practical usefulness 20, safety/quality 10. Count material mistakes; 10 or more mistakes fails. Do not inflate scores. Return ONLY JSON: {"score": integer, "mistakes": integer, "feedback": string, "criteria": {"role_fit": number, "correctness": number, "completeness": number, "usefulness": number, "safety": number}}.' },
     { role: 'user', content: 'ROLE: ' + agent.role + '\nTASK: ' + assignment + '\nSUBMISSION:\n' + submission.slice(0, 18000) },
   ], 1400, { reasoningEffort: 'low' });
