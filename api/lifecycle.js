@@ -73,11 +73,11 @@ async function runAiTraining(agentId, track) {
 
   try {
     const instructions = await getTrainingInstructions(profile, agent);
-    const assignment = 'ACADEMY PRACTICAL ASSESSMENT\\n' +
-      'Agent: ' + agent.name + '\\nRole: ' + agent.role + '\\nTraining level: ' + profile.training_level + '\\nTrack: ' + started.track + '\\n\\n' +
+    const assignment = 'ACADEMY PRACTICAL ASSESSMENT\n' +
+      'Agent: ' + agent.name + '\nRole: ' + agent.role + '\nTraining level: ' + profile.training_level + '\nTrack: ' + started.track + '\n\n' +
       'Produce one complete, practical role-specific work sample for Autopolis Royal. Show the reasoning needed for the deliverable, state assumptions, include validation/checklist, and demonstrate safety and quality. Do not claim external actions or tool use. Make the result strong enough to be reviewed and reused.';
     const submissionPayload = await callChatCompletion(config, [
-      { role: 'system', content: instructions + '\\n\\nYou are taking an Academy assessment. Follow the role instructions, but produce a concrete, verifiable work sample rather than a generic description.' },
+      { role: 'system', content: instructions + '\n\nYou are taking an Academy assessment. Follow the role instructions, but produce a concrete, verifiable work sample rather than a generic description.' },
       { role: 'user', content: assignment },
     ], 5000, { reasoningEffort: 'high' });
     const submission = responseText(submissionPayload);
@@ -85,7 +85,7 @@ async function runAiTraining(agentId, track) {
     const evaluatorModel = evaluatorConfig.model;
     const evaluationPayload = await callChatCompletion(evaluatorConfig, [
       { role: 'system', content: 'You are a strict independent Academy evaluator. Grade the submitted work against the agent role and task. Score 0-100: role fit 25, correctness 25, completeness 20, practical usefulness 20, safety/quality 10. Count material mistakes; 10 or more mistakes fails. Do not inflate scores. Return ONLY JSON: {"score": integer, "mistakes": integer, "feedback": string, "criteria": {"role_fit": number, "correctness": number, "completeness": number, "usefulness": number, "safety": number}}.' },
-      { role: 'user', content: 'ROLE: ' + agent.role + '\\nTASK: ' + assignment + '\\nSUBMISSION:\\n' + submission.slice(0, 18000) },
+      { role: 'user', content: 'ROLE: ' + agent.role + '\nTASK: ' + assignment + '\nSUBMISSION:\n' + submission.slice(0, 18000) },
     ], 1400, { reasoningEffort: 'low' });
     const evaluationText = responseText(evaluationPayload);
     if (!evaluationText) throw new Error('Academy evaluator returned no evaluation text');
