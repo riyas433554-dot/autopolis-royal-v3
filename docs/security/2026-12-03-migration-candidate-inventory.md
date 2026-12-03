@@ -116,3 +116,12 @@ The candidate fleet branch commit `2fbf0749a0fb55716b20e5e776dede1b02f1824d` (br
 - The workflow did **not** apply the migration to PostgreSQL, replay the migration chain, or prove that numeric IDs 1–37 are the approved company roster. No workflow artifact was attached to that run.
 
 This is useful application/unit-test evidence for the candidate branch, not proof of migration equivalence or production DB safety. Keep the candidate unapproved until stable-key roster mapping and isolated PostgreSQL replay are completed.
+
+
+## Additional targeted ref checks — 2026-12-03
+
+Ten additional branch trees were inspected, including exact-media-scene-selection, media-exact-input-selection, media-exact-paths-final, media-deliverable-type-constraint, video-render-durable-pgmq-queue, durable-render-queue-main-integration, persist-video-task-routing, handoff-state-red, academy-independent-evaluator, and academy-cinematic-production. None contained any of the eight exact applied-migration paths. Their visible migration files were the same differently versioned candidates or unrelated later additions.
+
+A GitHub path-history query for each of the eight exact missing filenames on `backup/pr39-postgres-migration-test-20261129` returned zero commits. This is an additional bounded history check on one candidate branch, not proof across all refs.
+
+The total targeted tree review is now **33 branch refs** (some refs point to the same commit/tree). The remaining source recovery work should focus on uninspected refs/artifacts/local backups rather than repeatedly reviewing the same candidate migrations.
