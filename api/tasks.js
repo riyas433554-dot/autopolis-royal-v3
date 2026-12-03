@@ -137,6 +137,15 @@ export default async function handler(req, res) {
         patch.lease_expires_at = null;
         patch.lease_token = null;
       }
+      if (status === 'queued') {
+        const { data, error } = await supabase.rpc('requeue_task_and_invalidate_handoffs', {
+          p_task_id: Number(id),
+          p_patch: patch,
+        });
+        if (error) throw error;
+        if (!data) return res.status(404).json({ error: 'Task not found' });
+        return res.status(200).json(data);
+      }
       const { data, error } = await supabase.from('tasks').update(patch).eq('id', id).select().single();
       if (error) throw error;
       return res.status(200).json(data);

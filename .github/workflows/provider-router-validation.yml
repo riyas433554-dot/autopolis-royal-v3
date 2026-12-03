@@ -1,0 +1,35 @@
+name: Provider Router Validation
+on:
+  push:
+    branches: [draft/provider-router-isolated, audit/integration-pr84-pr85]
+    paths:
+      - "api/provider-router.js"
+      - "api/llm-runtime.js"
+      - "api/agent-run.js"
+      - "tests/provider-router.test.js"
+      - ".github/workflows/provider-router-validation.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "api/provider-router.js"
+      - "api/llm-runtime.js"
+      - "api/agent-run.js"
+      - "tests/provider-router.test.js"
+      - ".github/workflows/provider-router-validation.yml"
+permissions:
+  contents: read
+jobs:
+  provider-router:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run provider routing tests
+        run: node --test tests/provider-router.test.js
+      - name: Check runtime syntax
+        run: |
+          node --check api/provider-router.js
+          node --check api/llm-runtime.js
+          node --check api/agent-run.js

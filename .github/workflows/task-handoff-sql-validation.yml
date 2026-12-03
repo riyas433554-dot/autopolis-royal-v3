@@ -1,0 +1,118 @@
+name: Task handoff SQL migration validation
+
+on:
+  push:
+    branches:
+      - draft/company-pipeline-dependencies
+      - audit/integration-pr84-pr85
+    paths:
+      - "supabase/migrations/20261202000400_task_dependency_handoffs.sql"
+      - "supabase/migrations/20261203000100_resource_reference_storage.sql"
+      - "supabase/migrations/20261203000200_academy_training_recovery.sql"
+      - "scripts/validate-academy-training-recovery.sql"
+      - "scripts/validate-task-handoff-migration.sh"
+      - "tests/task-dependency-policy.test.js"
+      - ".github/workflows/task-handoff-sql-validation.yml"
+  pull_request:
+    paths:
+      - "supabase/migrations/20261202000400_task_dependency_handoffs.sql"
+      - "supabase/migrations/20261203000100_resource_reference_storage.sql"
+      - "supabase/migrations/20261203000200_academy_training_recovery.sql"
+      - "scripts/validate-task-handoff-migration.sh"
+      - "scripts/validate-academy-training-recovery.sql"
+      - "tests/task-dependency-policy.test.js"
+      - ".github/workflows/task-handoff-sql-validation.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  migration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: handoff_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d handoff_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/handoff_test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply migration and exercise database invariants
+        run: bash scripts/validate-task-handoff-migration.sh
+
+  supabase-full-chain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Supabase CLI v3
+        uses: supabase/setup-cli@v3
+        with:
+          version: ^3
+      - name: Discover local-only commands
+        run: |
+          supabase --help
+          supabase db --help
+          supabase db start --help
+          supabase db reset --help
+          supabase migration list --help
+      - name: Initialize isolated local project
+        run: supabase init
+      - name: Apply complete migration chain to local Supabase
+        run: |
+          supabase db start
+          supabase db reset --local --no-seed
+          supabase migration list --local
+      - name: Validate non-punitive Academy training recovery
+        run: psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -f scripts/validate-academy-training-recovery.sql
+      - name: Stop local stack
+        if: always()
+        run: supabase stop --no-backup
+
+  baseline-existing-schema:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: baseline_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d baseline_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/baseline_test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply existing schema.sql, then additive baseline
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/schema.sql
+          before="$(psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT (SELECT count(*) FROM buildings), (SELECT count(*) FROM companies), (SELECT count(*) FROM agents), (SELECT count(*) FROM tasks)")"
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261126000000_autopolis_core_schema.sql
+          after="$(psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT (SELECT count(*) FROM buildings), (SELECT count(*) FROM companies), (SELECT count(*) FROM agents), (SELECT count(*) FROM tasks)")"
+          test "$before" = "$after"
+
+  policy-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run dependency policy and atomic-ledger contract tests
+        run: node --test tests/task-dependency-policy.test.js tests/task-handoff-invalidation.test.js
