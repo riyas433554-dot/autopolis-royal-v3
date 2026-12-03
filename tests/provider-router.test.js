@@ -332,3 +332,45 @@ test('NVIDIA polling failure after HTTP 202 never triggers duplicate provider in
   assert.ok(calls.every(url => url.includes('integrate.api.nvidia.com')));
 });
 
+
+test('NVIDIA HTTP 202 without a request id is treated as accepted and never falls back', async () => {
+  resetProviderCooldowns();
+  let calls = 0;
+  const nvidia = {
+    provider: 'nvidia', model: 'nemotron',
+    endpoint: 'https://integrate.api.nvidia.com/v1/chat/completions',
+    apiKey: 'nv-key', fallbackProviders: [backup],
+  };
+  await assert.rejects(callChatCompletion(nvidia, [], 100, {
+    fetchImpl: async () => {
+      calls++;
+      return calls === 1 ? response(202, {}) : response(200, { choices: [] });
+    },
+  }), /without a valid request id/);
+  assert.equal(calls, 1);
+});
+
+test('provider registry rejects custom endpoints unless their exact host is allowlisted', () => {
+  const base = {
+    AUTOPOLIS_LLM_API_KEY: 'custom-key',
+    AUTOPOLIS_LLM_MODEL: 'custom-model',
+    AUTOPOLIS_LLM_BASE_URL: 'https://untrusted.example/v1/chat/completions',
+  };
+  assert.throws(() => buildProviderRegistry(base), /not in AUTOPOLIS_LLM_ALLOWED_HOSTS/);
+  const allowed = buildProviderRegistry({ ...base, AUTOPOLIS_LLM_ALLOWED_HOSTS: 'trusted.example,untrusted.example' });
+  assert.equal(new URL(allowed[0].endpoint).hostname, 'untrusted.example');
+});
+
+test('provider endpoint allowlist does not accept subdomain or protocol downgrade', () => {
+  const base = {
+    AUTOPOLIS_LLM_API_KEY: 'custom-key',
+    AUTOPOLIS_LLM_MODEL: 'custom-model',
+    AUTOPOLIS_LLM_ALLOWED_HOSTS: 'trusted.example',
+  };
+  assert.throws(() => buildProviderRegistry({
+    ...base, AUTOPOLIS_LLM_BASE_URL: 'https://evil.trusted.example/v1/chat/completions',
+  }), /not in AUTOPOLIS_LLM_ALLOWED_HOSTS/);
+  assert.throws(() => buildProviderRegistry({
+    ...base, AUTOPOLIS_LLM_BASE_URL: 'http://trusted.example/v1/chat/completions',
+  }), /must use HTTPS/);
+});
