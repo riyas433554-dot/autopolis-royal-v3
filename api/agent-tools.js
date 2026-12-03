@@ -105,8 +105,8 @@ export async function executeAgentTool(name, args = {}, context) {
 
   if (name === 'search_owner_resources') {
     const query = requiredText(args.query, 'query', 120);
-    const searchTerm = query.replace(/[^a-zA-Z0-9\\s-]/g, ' ').replace(/\\s+/g, ' ').trim();
-    const escaped = searchTerm.replace(/[\\%_]/g, '\\const escaped = query.replace(/[\\%_]/g, '\\$&');');
+    const searchTerm = query.replace(/[^a-zA-Z0-9\s-]/g, ' ').replace(/\s+/g, ' ').trim();
+    const escaped = searchTerm.replace(/[\\%_]/g, '\\$&');
     const { data, error } = await supabase.from('resources')
       .select('id,title,url,type,tags,added_by,storage_path,file_name,mime_type,size_bytes')
       .or('title.ilike.%' + escaped + '%,tags.ilike.%' + escaped + '%')
