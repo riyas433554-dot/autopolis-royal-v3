@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import supabase from './db-client.js';
 import { isResourceOwner, RESOURCE_BUCKET, validateResourceFile } from './resource-file-policy.js';
+import { normalizeReferenceCategory, normalizeReferenceTags, REFERENCE_TYPES } from './reference-taxonomy.js';
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -42,8 +43,14 @@ export default async function handler(req, res) {
       }
       const title = String(body.title || checked.file_name).trim().slice(0, 180);
       const { data, error } = await supabase.from('resources').insert({
-        title, url: '', type: 'asset', tags: String(body.tags || '').slice(0, 500),
-        added_by: 'Owner', storage_path: path, file_name: checked.file_name,
+        title, url: '', type: 'asset', tags: normalizeReferenceTags(body.tags).join(', '),
+        category: normalizeReferenceCategory(body.category),
+        description: String(body.description || '').trim().slice(0, 2000) || null,
+        attribution: String(body.attribution || '').trim().slice(0, 250) || null,
+        license: String(body.license || '').trim().slice(0, 120) || null,
+        reference_kind: REFERENCE_TYPES.includes(body.reference_kind) ? body.reference_kind : 'project-file',
+        subcategory: String(body.subcategory || '').trim().slice(0, 100) || null,
+        reference_status: 'active', added_by: 'Owner', storage_path: path, file_name: checked.file_name,
         mime_type: checked.mime_type, size_bytes: actualSize,
       }).select().single();
       if (error) {
