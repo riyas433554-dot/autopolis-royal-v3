@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 set -euo pipefail
-set -x
 
 : "${DATABASE_URL:?DATABASE_URL must point to the disposable PostgreSQL test database}"
 MIGRATION="supabase/migrations/20261202000400_task_dependency_handoffs.sql"
