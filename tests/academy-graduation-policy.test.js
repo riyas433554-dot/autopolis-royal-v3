@@ -72,7 +72,7 @@ test('independent evaluator endpoint must be on the provider host allowlist', ()
   assert.throws(() => buildIndependentEvaluatorConfig(submission, {
     AUTOPOLIS_LLM_EVALUATOR_API_KEY: 'evaluator-key',
     AUTOPOLIS_LLM_EVALUATOR_BASE_URL: 'https://evaluate.example/v1/chat/completions',
-    AUTOPILOT_LLM_EVALUATOR_MODEL: 'judge-model',
+    AUTOPOLIS_LLM_EVALUATOR_MODEL: 'judge-model',
   }), /not in AUTOPOLIS_LLM_ALLOWED_HOSTS/);
 });
 
