@@ -217,4 +217,13 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT status || ':' || agent_na
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT string_agg(handoff_status,',' ORDER BY task_id) FROM public.task_dependencies WHERE task_id IN (61,62,63)" | grep -qx 'stale,stale,rejected'
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT has_function_privilege('service_role','public.requeue_task_and_invalidate_handoffs(integer,jsonb)','EXECUTE') AND NOT has_function_privilege('anon','public.requeue_task_and_invalidate_handoffs(integer,jsonb)','EXECUTE') AND NOT has_function_privilege('authenticated','public.requeue_task_and_invalidate_handoffs(integer,jsonb)','EXECUTE')" | grep -qx 't'
 
-echo "Migration syntax, ACL, dependency gate, atomic requeue/invalidation, 10-way atomic claim race, same-agent race, lease recovery, and transactional run ledger passed."
+# Submission and acceptance serialize with producer requeue and re-check the producer while locked.
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT public.submit_task_handoff((SELECT id FROM public.task_dependencies WHERE task_id=61),60,'stale','https://example.test/new-artifact.zip',repeat('c',64),2,'v2','{\"checks\":[\"sha verified\"]}'::jsonb,now())->>'code'" | grep -qx 'producer_not_done'
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "UPDATE public.tasks SET status='done' WHERE id=60"
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT public.submit_task_handoff((SELECT id FROM public.task_dependencies WHERE task_id=61),60,'stale','https://example.test/new-artifact.zip',repeat('c',64),2,'v2','{\"checks\":[\"sha verified\"]}'::jsonb,now())->>'ok'" | grep -qx 'true'
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT public.accept_task_handoff((SELECT id FROM public.task_dependencies WHERE task_id=61),60,now(),'test-receiver')->>'ok'" | grep -qx 'true'
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT public.requeue_task_and_invalidate_handoffs(60,'{}'::jsonb)->>'status'" | grep -qx 'queued'
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT handoff_status FROM public.task_dependencies WHERE task_id=61" | grep -qx 'stale'
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT has_function_privilege('service_role','public.submit_task_handoff(bigint,integer,text,text,text,integer,text,jsonb,timestamp with time zone)','EXECUTE') AND NOT has_function_privilege('anon','public.submit_task_handoff(bigint,integer,text,text,text,integer,text,jsonb,timestamp with time zone)','EXECUTE') AND has_function_privilege('service_role','public.accept_task_handoff(bigint,integer,timestamp with time zone,text)','EXECUTE') AND NOT has_function_privilege('authenticated','public.accept_task_handoff(bigint,integer,timestamp with time zone,text)','EXECUTE')" | grep -qx 't'
+
+echo "Migration syntax, ACL, dependency gate, atomic requeue/invalidation, locked handoff submit/accept, 10-way atomic claim race, same-agent race, lease recovery, and transactional run ledger passed."
