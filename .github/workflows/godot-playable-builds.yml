@@ -1,0 +1,130 @@
+name: Godot Playable Builds
+
+on:
+  pull_request:
+    paths:
+      - "games/**"
+      - ".github/workflows/godot-playable-builds.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Godot 4.4 and export templates
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://github.com/godotengine/godot/releases/download/4.4-stable/Godot_v4.4-stable_linux.x86_64.zip" -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          sudo install -m 0755 /tmp/godot/Godot_v4.4-stable_linux.x86_64 /usr/local/bin/godot
+          curl -fsSL "https://github.com/godotengine/godot/releases/download/4.4-stable/Godot_v4.4-stable_export_templates.tpz" -o /tmp/godot-templates.tpz
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.4.stable"
+          unzip -q /tmp/godot-templates.tpz -d /tmp/godot-templates
+          cp /tmp/godot-templates/templates/* "$HOME/.local/share/godot/export_templates/4.4.stable/"
+          godot --version
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android export packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/16.0/bin/sdkmanager"
+          if [[ ! -x "$SDKMANAGER" ]]; then
+            SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -maxdepth 3 -type f -name sdkmanager | sort | tail -n 1)"
+          fi
+          set +o pipefail
+          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses
+          set -o pipefail
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-34" "build-tools;34.0.0" "ndk;23.2.8568313" "cmake;3.10.2.4988404"
+
+      - name: Configure Godot Android export
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.config/godot" "$HOME/.android"
+          cat > "$HOME/.config/godot/editor_settings-4.4.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/debug_keystore = "$HOME/.android/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+          keytool -genkeypair -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey -keypass android -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
+          echo "---- Godot editor settings ----"
+          cat "$HOME/.config/godot/editor_settings-4.4.tres"
+          echo "---- Android SDK files ----"
+          ls -l "$ANDROID_HOME/platform-tools/adb" "$ANDROID_HOME/platforms/android-34/android.jar" "$ANDROID_HOME/build-tools/34.0.0/aapt" "$ANDROID_HOME/ndk/23.2.8568313"
+          echo "---- Godot Android export templates ----"
+          ls -la "$HOME/.local/share/godot/export_templates/4.4.stable"
+          cat "$HOME/.local/share/godot/export_templates/4.4.stable/version.txt"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$HOME/.android/debug.keystore" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
+          python - <<'PY'
+          from pathlib import Path
+          for name in ("games/game-studio-a/export_presets.cfg", "games/game-studio-b/export_presets.cfg"):
+              path = Path(name)
+              content = path.read_text()
+              content = content.replace('keystore/debug=""', f'keystore/debug="{Path.home()}/.android/debug.keystore"')
+              content = content.replace('keystore/debug_user=""', 'keystore/debug_user="androiddebugkey"')
+              content = content.replace('keystore/debug_password=""', 'keystore/debug_password="android"')
+              path.write_text(content)
+          PY
+
+      - name: Import Game Studio A
+        run: godot --headless --editor --path games/game-studio-a --quit
+
+      - name: Smoke test Game Studio A
+        run: godot --headless --path games/game-studio-a --script res://scripts/smoke_test.gd
+
+      - name: Export Game Studio A
+        run: |
+          mkdir -p games/game-studio-a/build
+          godot --headless --path games/game-studio-a --export-release "Linux" build/game-studio-a.x86_64
+          godot --headless --verbose --path games/game-studio-a --export-debug "Android" build/game-studio-a-debug.apk
+
+      - name: Import Game Studio B
+        run: godot --headless --editor --path games/game-studio-b --quit
+
+      - name: Smoke test Game Studio B
+        run: godot --headless --path games/game-studio-b --script res://scripts/smoke_test.gd
+
+      - name: Export Game Studio B
+        run: |
+          mkdir -p games/game-studio-b/build
+          godot --headless --path games/game-studio-b --export-release "Linux" build/game-studio-b.x86_64
+          godot --headless --verbose --path games/game-studio-b --export-debug "Android" build/game-studio-b-debug.apk
+
+      - name: Upload playable builds and source
+        uses: actions/upload-artifact@v4
+        with:
+          name: autopolis-godot-playable-builds
+          path: |
+            games/game-studio-a/build/game-studio-a.x86_64
+            games/game-studio-a/build/game-studio-a-debug.apk
+            games/game-studio-a/project.godot
+            games/game-studio-a/scenes/Main.tscn
+            games/game-studio-a/scripts/**
+            games/game-studio-a/README.md
+            games/game-studio-b/build/game-studio-b.x86_64
+            games/game-studio-b/build/game-studio-b-debug.apk
+            games/game-studio-b/project.godot
+            games/game-studio-b/scenes/Main.tscn
+            games/game-studio-b/scripts/**
+            games/game-studio-b/README.md
+          if-no-files-found: error
