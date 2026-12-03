@@ -1,3 +1,5 @@
+import { isDisallowedModel, isQuotaLimited, validateProviderEndpoint } from './provider-router.js';
+
 export function validateTrainNextRequest(body = {}) {
   if (Object.prototype.hasOwnProperty.call(body, 'company_id')) {
     return {
@@ -16,16 +18,21 @@ export function buildIndependentEvaluatorConfig(submissionConfig, env = process.
   if (!apiKey || !model || !endpointValue) {
     throw new Error('A separate Academy independent evaluator configuration is required: set AUTOPOLIS_LLM_EVALUATOR_API_KEY, AUTOPOLIS_LLM_EVALUATOR_BASE_URL and AUTOPOLIS_LLM_EVALUATOR_MODEL.');
   }
-  if (model === submissionConfig.model) {
+  if (apiKey === String(submissionConfig.apiKey || '')) {
+    throw new Error('Academy evaluator must use a separate API key from the submission model');
+  }
+  if (model.toLowerCase() === String(submissionConfig.model || '').toLowerCase()) {
     throw new Error('Academy evaluator model must differ from the submission model');
   }
-  let endpoint;
-  try { endpoint = new URL(endpointValue); } catch {
-    throw new Error('Academy evaluator endpoint must be a valid HTTPS URL');
+  const access = String(env.AUTOPOLIS_LLM_EVALUATOR_ACCESS || 'configured');
+  if (isQuotaLimited(access)) {
+    throw new Error('Academy evaluator cannot use a free or quota-limited model');
   }
-  if (endpoint.protocol !== 'https:' || endpoint.username || endpoint.password || endpoint.hash) {
-    throw new Error('Academy evaluator endpoint must use credential-free HTTPS');
+  if (isDisallowedModel('academy-evaluator', model, endpointValue)) {
+    throw new Error('DeepSeek is disabled for Autopolis model routing');
   }
+  const endpointValueValidated = validateProviderEndpoint(endpointValue, env, 'academy-evaluator');
+  const endpoint = new URL(endpointValueValidated);
   let submissionEndpoint;
   try { submissionEndpoint = new URL(submissionConfig.endpoint); } catch {
     throw new Error('Submission provider endpoint is invalid');
@@ -39,6 +46,7 @@ export function buildIndependentEvaluatorConfig(submissionConfig, env = process.
     apiKey,
     model,
     endpoint: endpoint.toString(),
+    access,
     fallbackProviders: [],
   };
 }
