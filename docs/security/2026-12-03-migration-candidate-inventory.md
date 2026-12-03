@@ -138,3 +138,26 @@ Exact-path commit-history queries also returned zero commits for the relevant mi
 - the RLS path on `backup/pr38-security-hardening`.
 
 Together with the previous checks, the targeted recursive tree review now covers **43 branch refs** (some refs share a commit/tree). Exact path-history checks cover the 8 filenames on two selected candidate branches, plus the relevant per-domain branches above. The recovery search is still not exhaustive across all 181 branch names, historical deleted refs, GitHub artifact contents, and local archives.
+
+
+## Full branch and artifact inventory closure — 2026-12-03
+
+**Count correction:** earlier sections reported 23/33/43 targeted refs as the search expanded. Those were intermediate undercounts and are superseded by this final inventory check.
+
+- The repository branch listing returned **183 branch refs**.
+- Recursive Git tree checks now cover every branch ref. Duplicate branch names that point to the same commit SHA were deduplicated to the already-inspected tree; the remaining names were verified to resolve to those same commit trees.
+- None of the 183 branch refs contains any of the eight exact applied-but-missing migration paths.
+- PR changed-file inventories #38–#107 were separately scanned; no exact missing filename was found there either.
+- Exact-path commit-history checks across the relevant fleet/media/durable-queue/RLS candidate refs returned zero commits for those filenames.
+
+GitHub Actions artifact inventory:
+- API reports **136 total artifacts** across the complete listing (page 1: 100, page 2: 36, page 3: empty).
+- No artifact name matched `backup`, `bundle`, `dump`, `migration`, `postgres`, `schema`, `database`, `sql`, `supabase`, `academy`, or `fleet`.
+- Artifact ZIP contents were not downloaded/inspected; a generic artifact name could still conceal relevant content, but no obvious migration archive is advertised by its name.
+
+ChatGPT Library recovery search:
+- Title-only searches for exact missing migration filenames returned zero results.
+- Broader semantic searches returned unrelated Vyom design files and research documents, not SQL dumps or migration archives.
+- This is not proof that no unindexed/local file exists.
+
+**Remaining recovery avenues are now narrowed to:** inspect contents of any plausible generic Actions artifacts if one is identified by its workflow run, search unreachable/deleted Git objects or external backups, and inspect the user's local Termux/repository backup archives. Do not fabricate or substitute migration bodies. A clean-room replay remains blocked until authoritative source bodies or owner-approved equivalents with provenance are recovered.
