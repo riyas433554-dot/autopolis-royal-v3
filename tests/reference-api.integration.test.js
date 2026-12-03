@@ -248,7 +248,7 @@ test('agent resource read rejects invalid IDs and archived resources', async () 
   assert.equal(queried, false);
   await assert.rejects(
     executeAgentTool('read_owner_resource', { resource_id: 23 }, { task: {}, profile: {} }, client),
-    /not found or not active/,
+    /Active reference resource not found/,
   );
 });
 
