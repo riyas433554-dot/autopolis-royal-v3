@@ -108,7 +108,7 @@ export async function executeAgentTool(name, args = {}, context) {
     const query = requiredText(args.query, 'query', 120);
     const searchTerm = query.replace(/[^a-zA-Z0-9\s-]/g, ' ').replace(/\s+/g, ' ').trim();
     if (!searchTerm) throw new Error('Search query must contain letters or numbers');
-    const escaped = searchTerm.replace(/[\\%_]/g, '\\    const escaped = searchTerm.replace(/[\\\\%_]/g, '\\\\$&');');
+    const escaped = searchTerm;
     let resourceQuery = supabase.from('resources')
       .select('id,title,url,type,tags,category,subcategory,description,attribution,license,reference_kind,version_label,added_by,storage_path,file_name,mime_type,size_bytes')
       .eq('reference_status', 'active')
