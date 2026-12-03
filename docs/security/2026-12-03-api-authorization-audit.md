@@ -107,3 +107,27 @@ For PR #108 head `0516d96365fc954c0cbe1e191b15d06419044a1b`:
 - Autopolis CI run `47121552038` failed in the Lint step. Unit tests and Render worker tests passed; production build was skipped because lint failed. The log reports 111 existing lint findings (105 errors, 6 warnings), including `no-explicit-any`, `@ts-ignore` ban-ts-comment, and `no-empty` findings. Since this PR changes documentation only, these failures are not caused by its three Markdown files; this is a repository baseline issue, not a green CI result.
 - Autopolis Build Verify run `47121552076` passed all listed steps, including npm tests, durable queue/media acceptance lint, VoiceStudio pytest, server JavaScript syntax, and `npm run build`.
 - These results do not verify production authorization behavior and do not make this PR merge-ready.
+
+## Object-level authorization review — high-risk examples
+
+A second pass inspected the exact handler bodies and the frontend callers. These are concrete authorization gaps, not merely missing generic middleware:
+
+- `/api/messages`: GET returns all conversations when no conversation_id is supplied and returns all messages for a supplied conversation_id. POST inserts into any supplied conversation_id; PUT marks any supplied conversation as read. No participant identity or membership check is performed.
+- `/api/notifications`: GET returns the latest 50 notifications globally; PUT can mark a selected notification read or mark every unread notification read. There is no user/owner scoping.
+- `/api/profiles`: GET returns all profiles; PUT fetches and updates a profile by client-supplied id, including name/bio and follower counts, without proving the caller owns that profile.
+- `/api/bookmarks`: GET and POST use caller-supplied `user_email` (or the shared `guest` fallback) as the bookmark namespace. It is not bound to a verified Supabase user, so one caller can query/toggle another email's bookmarks if the address is known.
+- `/api/posts`: GET lists posts; POST can create posts with client-supplied author identity and draft flag; PUT can change content/draft status or counters for any supplied post id; DELETE deletes by supplied post id. No author/owner check exists.
+- `/api/scheduled`: GET lists all scheduled posts; POST creates records; PUT changes status/schedule by id; DELETE removes by id. No owner boundary exists.
+- `/api/dispatch`: POST can create a dispatch item and PUT can mark it done or create a queued task by dispatching an item. No owner gate exists.
+- The frontend actually calls these routes from normal pages. It sends no Supabase access token through the shared `api()` helper. A few owner-only screens manually send the lifecycle token for selected actions, but that does not protect the other calls.
+
+Impact: the service-role API currently treats client-supplied IDs/emails as authority for several user-facing records. The most urgent fixes are conversation/notification/profile isolation and restricting mutations to trusted roles. This is stronger than a generic CORS issue. No live exploitation was performed.
+
+## Required authorization matrix additions
+
+Before implementation, add tests that specifically prove:
+- A user cannot read or write another user's conversation, message, notification, profile, or bookmark.
+- A user cannot edit/delete another author's post or scheduled post.
+- A non-owner cannot create/dispatch global work items or create companies, hire agents, modify treasury-related state, or mutate global resources.
+- Guest mode can access only explicitly approved public reads and guest-safe social actions; it must not silently inherit owner permissions.
+- Client-supplied `user_email`, `author_name`, `profile id`, `conversation_id`, `company_id`, and row IDs never substitute for server-verified identity and membership.
