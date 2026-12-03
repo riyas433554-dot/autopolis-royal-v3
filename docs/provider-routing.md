@@ -11,11 +11,14 @@ This branch isolates task-aware model selection from the older studio branch.
 - Per-provider credentials/endpoints can use `AUTOPOLIS_PROVIDER_<PROVIDER>_API_KEY` and `AUTOPOLIS_PROVIDER_<PROVIDER>_BASE_URL`.
 - `AUTOPOLIS_AGENT_MODEL_ASSIGNMENTS` is a JSON object mapping agent IDs, `role:<role>`, or task types to a configured model/provider:model.
 
-## Selection
-Task type is inferred from explicit task type, deliverable type, title, description, or role. An agent-specific assignment overrides role assignment, which overrides task-type routing. Only configured open-weight models enter the compatible registry. Entries marked free-tier, quota-limited, or otherwise limited are excluded. Unknown categories fall back to the configured default/first usable model.
+## Selection and failover
+Task type is inferred from explicit task type, deliverable type, title, description, or role. An agent-specific assignment overrides role assignment, which overrides task-type routing. Only configured open-weight models enter the compatible registry. Entries marked free-tier, quota-limited, or otherwise limited are excluded. Normal task routing may fail over only to configured providers supporting the same task; explicit agent/role/task assignments are strict and do not silently switch models.
+
+Runtime failover is bounded to at most three provider attempts. It retries only HTTP 408, 425, 429, 5xx, and recognized transient network/timeout errors. HTTP 400/401/403 and other non-transient responses fail immediately. A provider that fails transiently receives a 30-second in-process cooldown; successful use clears that provider's cooldown.
 
 ## Safety and limits
-- This selects one provider/model before execution; it does **not** implement runtime 429/5xx failover, cooldowns, health scoring, or provider circuit breakers.
+- Cooldowns are process-local best effort, not shared/durable state; serverless restarts or multiple instances do not share them.
+- NVIDIA's accepted (202) asynchronous status polling is preserved. A timeout after acceptance is not automatically sent to another provider, avoiding duplicate inference requests.
 - No free-tier provider is automatically enrolled.
 - A model assignment that names an unconfigured model fails closed.
 - Custom endpoint settings cannot silently redirect NVIDIA traffic; use the NVIDIA-specific endpoint variable.
