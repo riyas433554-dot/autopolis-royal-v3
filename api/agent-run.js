@@ -189,6 +189,19 @@ export default async function handler(req, res) {
       youtube_account_id: requestedYoutubeAccountId,
       reference_url: requestedReferenceUrl,
     });
+    llmConfig = getLlmConfig({ task, agentId, role: agentRow.role });
+    ({ apiKey, model, endpoint, maxTokens } = llmConfig);
+    if (!apiKey || !model) return res.status(503).json({ error: 'Selected task model is not configured' });
+    try {
+      endpointUrl = new URL(endpoint);
+      const localHttp = endpointUrl.protocol === 'http:' &&
+        ['localhost', '127.0.0.1', '::1'].includes(endpointUrl.hostname);
+      if (endpointUrl.protocol !== 'https:' && !localHttp) {
+        return res.status(400).json({ error: 'Selected LLM endpoint must use HTTPS (HTTP is allowed only for localhost)' });
+      }
+    } catch {
+      return res.status(400).json({ error: 'Selected LLM endpoint is not a valid URL' });
+    }
     const selectedYoutubeAccountId = videoInputs.youtube_account_id;
     const selectedReferenceUrl = videoInputs.reference_url;
     if (['video', 'reel', 'anime', 'movie'].includes(String(task.deliverable_type || '').toLowerCase()) && !videoInputs.ready) {
