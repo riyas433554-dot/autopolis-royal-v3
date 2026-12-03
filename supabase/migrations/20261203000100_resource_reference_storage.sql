@@ -28,3 +28,13 @@ set public = false,
 
 -- No anon/authenticated storage.objects policies are added. Upload and signed-read
 -- URLs are issued only by the server using the service-role client after owner auth.
+
+-- Seed verified cinematic reference sources for the agent resource-search tool.
+insert into public.resources (title, url, type, tags, added_by)
+select source.title, source.url, 'reference', source.tags, 'Owner'
+from (values
+  ('Film Vibes — film, commercial and music-video shot references', 'https://filmvibes.io/', 'film, movie, shot reference, cinematography, commercial, music video, storyboard, moodboard'),
+  ('Flim.ai (Film.AI) — searchable film stills and visual moodboards', 'https://flim.ai/', 'film, movie still, visual reference, cinematic, lighting, colour, storyboard, moodboard'),
+  ('ShotDeck — searchable cinematic stills and clips', 'https://shotdeck.com/', 'film, movie, cinematic shot, camera, lens, composition, lighting, color palette, clip')
+) as source(title, url, tags)
+where not exists (select 1 from public.resources existing where lower(existing.title) = lower(source.title));
