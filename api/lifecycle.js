@@ -120,6 +120,20 @@ async function runAiTraining(agentId, track) {
 }
 
 
+async function recoverStaleAcademyTraining() {
+  const configuredLease = positiveInteger(process.env.AUTOPOLIS_ACADEMY_TRAINING_LEASE_SECONDS);
+  const leaseSeconds = configuredLease && configuredLease >= 60 && configuredLease <= 86400
+    ? configuredLease
+    : 3600;
+  const { data, error } = await supabase.rpc('recover_stale_agent_training', {
+    p_stale_after_seconds: leaseSeconds,
+  });
+  if (error) throw error;
+  if (data?.ok !== true) throw new Error('Stale Academy training recovery did not complete');
+  return data;
+}
+
+
 function positiveInteger(value) {
   const n = Number(value);
   return Number.isInteger(n) && n > 0 ? n : null;
@@ -161,6 +175,9 @@ export default async function handler(req, res) {
     if (!isOwner(req)) return res.status(401).json({ error: 'Unauthorized' });
 
     const body = req.body || {};
+    if (body.action === 'train_next' || body.action === 'run_training') {
+      await recoverStaleAcademyTraining();
+    }
     let agentId = positiveInteger(body.agent_id);
     if (body.action === 'train_next') {
       const { data: nextProfile, error: nextProfileError } = await supabase.from('agent_lifecycle_profiles')
