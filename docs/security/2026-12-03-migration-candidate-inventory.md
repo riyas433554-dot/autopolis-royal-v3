@@ -161,3 +161,8 @@ ChatGPT Library recovery search:
 - This is not proof that no unindexed/local file exists.
 
 **Remaining recovery avenues are now narrowed to:** inspect contents of any plausible generic Actions artifacts if one is identified by its workflow run, search unreachable/deleted Git objects or external backups, and inspect the user's local Termux/repository backup archives. Do not fabricate or substitute migration bodies. A clean-room replay remains blocked until authoritative source bodies or owner-approved equivalents with provenance are recovered.
+
+
+### Artifact names inspected
+
+The 136 artifact names are build/smoke artifacts: primarily `media-toolchain-smoke-*`, repository Docker build artifacts ending in `.dockerbuild`, `free-media-smoke-evidence`, and `autopolis-godot-playable-builds`. No named migration bundle, database dump, SQL export, or Supabase schema archive was present. The historical PostgreSQL migration-test workflow run `46284628709` had no attached artifact. No artifact ZIP was downloaded because none of the names indicated a plausible database/migration payload; if a specific run is identified later, its artifact contents can be checked.
