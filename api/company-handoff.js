@@ -178,8 +178,9 @@ export default async function handler(req, res) {
         accepted_at: null,
         accepted_by: null,
         rejection_reason: null,
-      }).eq('id', dependencyId).select().single();
+      }).eq('id', dependencyId).eq('handoff_status', edge.handoff_status).select().maybeSingle();
       if (error) throw error;
+      if (!data) return res.status(409).json({ error: 'Handoff state changed during submission; refresh and retry' });
 
       await invalidateDownstreamHandoffs(supabase, edge.depends_on_task_id, 'Upstream artifact changed; resubmit and re-review.', dependencyId);
       return res.status(200).json({ ok: true, dependency: data, downstream_invalidated: true });
