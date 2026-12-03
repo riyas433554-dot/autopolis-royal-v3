@@ -1,0 +1,19 @@
+name: Provider endpoint fix validation
+on:
+  push:
+    branches: [fix/provider-endpoint-allowlist]
+  pull_request:
+    branches: [audit/integration-pr84-pr85]
+    paths:
+      - 'api/provider-router.js'
+      - 'api/llm-runtime.js'
+      - 'tests/provider-router.test.js'
+jobs:
+  provider-regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tests/provider-router.test.js
