@@ -43,6 +43,18 @@ export function validateResourceFile(input = {}) {
   return { ok: true, file_name: fileName, mime_type: mimeType, size_bytes: sizeBytes };
 }
 
+export function validateUploadedResourceMetadata(metadata, expected) {
+  const actualSize = Number(metadata?.size);
+  const actualMime = String(metadata?.mimetype || metadata?.contentType || '').toLowerCase().split(';')[0].trim();
+  if (!Number.isSafeInteger(actualSize) || actualSize <= 0 || actualSize !== expected.size_bytes || actualSize > MAX_RESOURCE_FILE_BYTES) {
+    return { ok: false, error: 'Uploaded file size did not match the prepared file' };
+  }
+  if (!actualMime || actualMime !== expected.mime_type) {
+    return { ok: false, error: 'Uploaded file content type did not match the prepared file' };
+  }
+  return { ok: true, size_bytes: actualSize, mime_type: actualMime };
+}
+
 export function filterVisibleReferenceResources(resources, ownerCanReadAll = false) {
   const items = Array.isArray(resources) ? resources : [];
   return ownerCanReadAll ? items : items.filter(item => item?.reference_status === 'active');
