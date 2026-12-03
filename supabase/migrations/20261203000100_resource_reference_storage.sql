@@ -96,3 +96,15 @@ from (values
 where not exists (
   select 1 from public.resources existing where lower(existing.title) = lower(source.title)
 );
+
+update public.resources
+set license = 'Non-commercial reference and education only; do not reuse hosted frames or clips in commercial deliverables without separate rights.'
+where title = 'Film Vibes — cinematic shot references';
+
+update public.resources
+set license = 'Third-party content; check provider terms and obtain asset-specific rights before reuse.'
+where title in (
+  'Flim.ai — searchable film stills and visual moodboards',
+  'Pinterest — visual discovery and moodboards',
+  'ShotDeck — searchable cinematic stills and clips'
+);
