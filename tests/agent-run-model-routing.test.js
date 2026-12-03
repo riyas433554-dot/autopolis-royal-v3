@@ -30,6 +30,7 @@ test('agent run uses the assigned task model before atomically claiming the task
     'AUTOPOLIS_OPENAI_COMPAT_API_KEY',
     'AUTOPOLIS_OPENAI_COMPAT_BASE_URL',
     'AUTOPOLIS_OPENAI_COMPAT_MODELS',
+    'AUTOPOLIS_LLM_ALLOWED_HOSTS',
     'AUTOPOLIS_AGENT_MODEL_ASSIGNMENTS',
     'AUTOPOLIS_LLM_MAX_TOKENS',
   ];
@@ -42,6 +43,7 @@ test('agent run uses the assigned task model before atomically claiming the task
     NVIDIA_API_KEY: 'nvidia-test-key',
     AUTOPOLIS_OPENAI_COMPAT_API_KEY: 'qwen-test-key',
     AUTOPOLIS_OPENAI_COMPAT_BASE_URL: 'https://qwen.example/v1/chat/completions',
+    AUTOPOLIS_LLM_ALLOWED_HOSTS: 'qwen.example',
     AUTOPOLIS_OPENAI_COMPAT_MODELS: JSON.stringify([
       { provider: 'qwen', model: 'Qwen-Coder', tasks: ['coding'], modelType: 'open-weight', access: 'configured' },
     ]),
