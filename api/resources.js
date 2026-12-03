@@ -10,10 +10,13 @@ export default async function handler(req, res) {
     if (req.method === 'GET') {
       const { data, error } = await supabase.from('resources').select('*').order('id', { ascending: false }).limit(120);
       if (error) throw error;
+      const ownerCanReadFiles = isResourceOwner(req);
       const resources = await Promise.all((data || []).map(async item => {
         if (!item.storage_path) return item;
-        const { data: signed, error: signError } = await supabase.storage.from(RESOURCE_BUCKET).createSignedUrl(item.storage_path, 300);
-        return { ...item, file_url: signError ? null : signed?.signedUrl || null };
+        const { storage_path, ...metadata } = item;
+        if (!ownerCanReadFiles) return { ...metadata, is_private_file: true, file_url: null };
+        const { data: signed, error: signError } = await supabase.storage.from(RESOURCE_BUCKET).createSignedUrl(storage_path, 300);
+        return { ...metadata, is_private_file: true, file_url: signError ? null : signed?.signedUrl || null };
       }));
       return res.status(200).json(resources);
     }
