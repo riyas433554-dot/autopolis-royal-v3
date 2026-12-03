@@ -172,9 +172,9 @@ The 136 artifact names are build/smoke artifacts: primarily `media-toolchain-smo
 
 The earlier inventory's “eight missing filenames” was only the initial exact-path gap list. A full comparison of all 31 applied migration-history rows against all 23 current `main` migration files found a wider source-drift set:
 
-- **13 exact applied SQL bodies** were absent or materially different from the current main file set. They have now been extracted from production `supabase_migrations.schema_migrations.statements[1]`, SHA-256 recorded, and restored on draft recovery PR #111.
-- Of the other 18 applied bodies, 17 match their main files exactly and `external_video_render_jobs` differs only by one final newline.
-- Three same-named main files have different SQL bodies from the applied versions: `video_account_reference_binding`, `persist_video_task_routing`, and `expand_media_deliverable_types`. Their exact applied versions are restored separately.
+- **13 exact applied SQL bodies** have been restored on draft recovery PR #111: ten were absent under their applied migration names (the eight previously identified files, the initial schema seed, and `social_publish_jobs`), while three same-named main files were formatting/comment revisions of the applied body. The original applied bodies were extracted from production `supabase_migrations.schema_migrations.statements[1]`, SHA-256 recorded, and preserved byte-for-byte.
+- Across the 23 current main migration files, 17 applied bodies match exactly, `external_video_render_jobs` differs only by one final newline, three same-named files differ only in comments/formatting (SQL operations are semantically equivalent), and two files are main-only with no applied-history row.
+- The exact applied bodies for `video_account_reference_binding`, `persist_video_task_routing`, and `expand_media_deliverable_types` are restored separately because the current main copies are not byte-identical (comments/formatting only).
 - `autopolis_initial_schema_seed` is represented by `supabase/schema.sql` on main, but that file has one extra final newline; the exact applied body is restored separately.
 - `social_publish_jobs` is applied but absent by that name on main. `youtube_publish_jobs` and `fix_stale_agent_run_status` are main-only files with no matching applied migration row and are excluded from the applied-chain replay.
 
