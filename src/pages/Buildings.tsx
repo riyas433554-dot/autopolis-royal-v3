@@ -15,7 +15,8 @@ export function BuildingsPage() {
   const [loading, setLoading] = useState(true); const [err, setErr] = useState('');
   const [q, setQ] = useState(''); const [district, setDistrict] = useState('All'); const [status, setStatus] = useState('All');
   const load = async () => { setLoading(true); setErr(''); try { const [b, a] = await Promise.all([api('/api/buildings'), api('/api/agents')]); setBuildings(mergeBuildings(b) as Building[]); setAgents(a); } catch { setBuildings(fallbackBuildings() as Building[]); } finally { setLoading(false); } };
-  useEffect(() => { load(); }, []);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- load() updates state after asynchronous API responses.
+  useEffect(() => { void load(); }, []);
   const districts = ['All', ...new Set(buildings.map(b => b.district))];
   const filtered = buildings.filter(b => (district === 'All' || b.district === district) && (status === 'All' || b.status === status) && (b.name + b.purpose).toLowerCase().includes(q.toLowerCase()));
   return (
@@ -28,7 +29,7 @@ export function BuildingsPage() {
       </div>
       {loading ? <Spinner label="Loading the city directory…" /> : err ? <ErrorBox message={err} onRetry={load} /> : filtered.length === 0 ? <Empty>No buildings match your filters.</Empty> : (
         <>
-          <p className="mb-3 text-xs text-slate-400">Showing {filtered.length} of {buildings.length} buildings · inventory reconciled: <b className="text-amber-300">19 original + 12 expansion + 6 services = {buildings.length} buildings</b>{buildings.some(b => (b as any)._fallback) && <span className="text-amber-200"> · some rows from built-in fallback (run supabase/schema.sql)</span>}</p>
+          <p className="mb-3 text-xs text-slate-400">Showing {filtered.length} of {buildings.length} buildings · inventory reconciled: <b className="text-amber-300">19 original + 12 expansion + 6 services = {buildings.length} buildings</b>{buildings.some(b => (b as Building & { _fallback?: boolean })._fallback) && <span className="text-amber-200"> · some rows from built-in fallback (run supabase/schema.sql)</span>}</p>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {filtered.map((b, i) => {
               const count = agents.filter(a => a.building_slug === b.slug).length;
@@ -96,7 +97,8 @@ export function BuildingDetail() {
   const [tasks, setTasks] = useState<Task[]>([]); const [activity, setActivity] = useState<ActivityItem[]>([]);
   const [loading, setLoading] = useState(true); const [err, setErr] = useState(''); const [agent, setAgent] = useState<Agent | null>(null);
   const load = async () => { setLoading(true); setErr(''); try { const [b, a, t, ac] = await Promise.all([api('/api/buildings'), api('/api/agents'), api('/api/tasks'), api('/api/activity')]); setBuildings(mergeBuildings(b) as Building[]); setAgents(a); setTasks(t); setActivity(ac); } catch { setBuildings(fallbackBuildings() as Building[]); } finally { setLoading(false); } };
-  useEffect(() => { load(); }, []);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- load() updates state after asynchronous API responses.
+  useEffect(() => { void load(); }, []);
   useEffect(() => { window.scrollTo(0, 0); }, [slug]);
   const building = buildings.find(b => b.slug === slug);
   const myAgents = useMemo(() => agents.filter(a => a.building_slug === slug), [agents, slug]);
