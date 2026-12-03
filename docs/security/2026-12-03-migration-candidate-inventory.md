@@ -125,3 +125,16 @@ Ten additional branch trees were inspected, including exact-media-scene-selectio
 A GitHub path-history query for each of the eight exact missing filenames on `backup/pr39-postgres-migration-test-20261129` returned zero commits. This is an additional bounded history check on one candidate branch, not proof across all refs.
 
 The total targeted tree review is now **33 branch refs** (some refs point to the same commit/tree). The remaining source recovery work should focus on uninspected refs/artifacts/local backups rather than repeatedly reviewing the same candidate migrations.
+
+
+## Further media-branch checks — 2026-12-03
+
+Ten more refs were checked: `backup/pr39-media-worker-security`, `backup/pr39-media-worker-tests`, `backup/pr39-media-worker-current`, `backup/pr39-media-queue-preflight-final`, `backup/pr39-media-preflight`, `backup/pr39-media-dispatch-final-docs`, `backup/media-tooling-private-bundle`, `backup/pr39-binary-assets-sandbox`, `feat/media-archive-transfer`, and `feat/media-worker-budget-guardrails`. None contained an exact missing applied-migration path. These refs showed 28–29 migration files, all differently versioned or unrelated.
+
+Exact-path commit-history queries also returned zero commits for the relevant missing filenames on:
+- the three fleet migration paths on `backup/pr39-fleet-capacity-order-fix`;
+- the three artifact/media migration paths on `backup/pr39-github-media-worker`;
+- the durable queue path on `feat/video-render-durable-pgmq-queue`;
+- the RLS path on `backup/pr38-security-hardening`.
+
+Together with the previous checks, the targeted recursive tree review now covers **43 branch refs** (some refs share a commit/tree). Exact path-history checks cover the 8 filenames on two selected candidate branches, plus the relevant per-domain branches above. The recovery search is still not exhaustive across all 181 branch names, historical deleted refs, GitHub artifact contents, and local archives.
