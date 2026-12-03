@@ -1,6 +1,9 @@
 name: Applied migration clean-room replay
 
 on:
+  push:
+    branches:
+      - "recovery/applied-migration-source-recovery-20261203"
   pull_request:
     branches: [main]
     paths:
