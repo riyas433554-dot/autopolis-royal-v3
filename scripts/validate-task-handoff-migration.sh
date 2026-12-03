@@ -34,7 +34,9 @@ CREATE TABLE public.tasks (
   lease_expires_at timestamptz,
   lease_token text,
   title text,
-  company_id integer
+  company_id integer,
+  youtube_account_id text,
+  reference_url text
 );
 CREATE TABLE public.agent_runs (
   id bigserial PRIMARY KEY,
@@ -184,4 +186,35 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT status FROM public.tasks 
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT status FROM public.agents WHERE id=30" | grep -qx 'idle'
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT count(*) FROM public.agent_runs WHERE task_id=30" | grep -qx '0'
 
-echo "Migration syntax, ACL, dependency gate, 10-way atomic claim race, same-agent race, lease recovery, and transactional run ledger passed."
+
+# Requeue and recursive handoff invalidation are one transaction; rejected handoffs remain rejected.
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+INSERT INTO public.tasks(id, status, title, agent_name)
+VALUES
+  (60, 'done', 'Requeue producer', 'old-agent'),
+  (61, 'done', 'Downstream one', 'consumer-one'),
+  (62, 'done', 'Downstream two', 'consumer-two'),
+  (63, 'done', 'Rejected downstream', 'consumer-three');
+SELECT public.link_task_dependency(61,60,'["artifact valid"]'::jsonb);
+SELECT public.link_task_dependency(62,61,'["artifact valid"]'::jsonb);
+SELECT public.link_task_dependency(63,60,'["artifact valid"]'::jsonb);
+UPDATE public.task_dependencies
+SET handoff_status='accepted',
+    artifact_uri='https://example.test/artifact.zip',
+    artifact_sha256=repeat('b',64),
+    artifact_version=1,
+    spec_version='v1',
+    submitted_at=now(),
+    accepted_at=now(),
+    accepted_by='test-reviewer'
+WHERE task_id IN (61,62);
+UPDATE public.task_dependencies
+SET handoff_status='rejected', rejection_reason='review declined'
+WHERE task_id=63;
+SQL
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT public.requeue_task_and_invalidate_handoffs(60,'{\"agent_name\":\"requeued-agent\",\"youtube_account_id\":\"channel-x\",\"reference_url\":null}'::jsonb)->>'status'" | grep -qx 'queued'
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT status || ':' || agent_name || ':' || youtube_account_id || ':' || coalesce(reference_url,'null') FROM public.tasks WHERE id=60" | grep -qx 'queued:requeued-agent:channel-x:null'
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT string_agg(handoff_status,',' ORDER BY task_id) FROM public.task_dependencies WHERE task_id IN (61,62,63)" | grep -qx 'stale,stale,rejected'
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "SELECT has_function_privilege('service_role','public.requeue_task_and_invalidate_handoffs(integer,jsonb)','EXECUTE') AND NOT has_function_privilege('anon','public.requeue_task_and_invalidate_handoffs(integer,jsonb)','EXECUTE') AND NOT has_function_privilege('authenticated','public.requeue_task_and_invalidate_handoffs(integer,jsonb)','EXECUTE')" | grep -qx 't'
+
+echo "Migration syntax, ACL, dependency gate, atomic requeue/invalidation, 10-way atomic claim race, same-agent race, lease recovery, and transactional run ledger passed."
