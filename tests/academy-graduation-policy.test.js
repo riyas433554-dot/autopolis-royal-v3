@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateTrainNextRequest } from '../api/academy-graduation-policy.js';
+import { assertTrainingCycleStarted, validateTrainNextRequest } from '../api/academy-graduation-policy.js';
 
 test('train_next rejects a company_id so training cannot bypass interview and explicit hiring', () => {
   assert.deepEqual(
@@ -104,4 +104,16 @@ test('independent evaluator model comparison is case-insensitive', () => {
     AUTOPOLIS_LLM_ALLOWED_HOSTS: 'evaluate.example',
     AUTOPOLIS_LLM_EVALUATOR_MODEL: 'qwen-coder',
   }), /must differ/);
+});
+
+test('training runner refuses to duplicate an already active cycle', () => {
+  assert.throws(
+    () => assertTrainingCycleStarted({ ok: true, already_in_progress: true, cycle_id: 42 }),
+    error => error.statusCode === 409 && /already in progress/.test(error.message),
+  );
+});
+
+test('training runner requires a new active cycle id before model work', () => {
+  assert.throws(() => assertTrainingCycleStarted({ ok: true, cycle_id: null }), /cycle could not be started/);
+  assert.deepEqual(assertTrainingCycleStarted({ ok: true, cycle_id: '42' }), { ok: true, cycle_id: 42 });
 });
