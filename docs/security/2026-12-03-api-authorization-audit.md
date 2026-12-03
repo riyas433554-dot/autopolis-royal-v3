@@ -11,6 +11,13 @@ Status: **SOURCE REVIEW FINDING / NO CODE CHANGES TO RUNTIME**
 - `server.js` dynamically exposes the `api/*.js` handlers as public `/api/<name>` routes.
 - The service-role key bypasses RLS. Therefore every backend handler must authenticate and authorize the caller before it uses the service-role client. RLS policies alone cannot repair missing API authorization.
 
+## Frontend auth propagation gap
+
+- `src/contexts/AuthContext.tsx` loads the Supabase session and exposes `user`/ `session` to React.
+- `src/lib/api.ts` sends JSON requests to `/api/*` but does not attach the session access token in an Authorization header.
+- `src/App.tsx` uses the signed-in user for the header/profile display, but the inspected route tree is not wrapped in an authentication guard.
+- Therefore, simply adding a server-side `requireUser` middleware would break current frontend API calls until token propagation and login/route behavior are updated together.
+
 ## Routes with no caller-authentication/owner check found in source review
 
 The following handlers were inspected and no Supabase user-token verification or owner/admin-token gate was found in the handler:
