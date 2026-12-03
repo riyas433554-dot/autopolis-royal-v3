@@ -16,7 +16,7 @@ Status: **SOURCE REVIEW FINDING / NO CODE CHANGES TO RUNTIME**
 - `src/contexts/AuthContext.tsx` loads the Supabase session and exposes `user`/ `session` to React.
 - `src/lib/api.ts` sends JSON requests to `/api/*` but does not attach the session access token in an Authorization header.
 - `src/App.tsx` uses the signed-in user for the header/profile display, but the inspected route tree is not wrapped in an authentication guard. Guest browsing is explicitly supported, and registration is open in `LoginPage`.
-- The inspected auth context exposes no application role/owner authorization state; a valid Supabase user currently has no demonstrated company/owner role mapping in the frontend.
+- The inspected auth context exposes no application role/owner authorization state. A read-only Auth catalog count found 1 Auth user and zero users with trusted `app_metadata.role` claims; no owner/admin authorization mapping is currently demonstrated. Do not infer the sole user is an owner without a verified identity/ownership mapping.
 - Therefore, simply adding a server-side `requireUser` middleware would break current frontend API calls until token propagation and login/route behavior are updated together.
 
 ## Routes with no caller-authentication/owner check found in source review
