@@ -15,7 +15,9 @@ on:
   pull_request:
     paths:
       - "supabase/migrations/20261202000400_task_dependency_handoffs.sql"
+      - "supabase/migrations/20261203000100_academy_training_recovery.sql"
       - "scripts/validate-task-handoff-migration.sh"
+      - "scripts/validate-academy-training-recovery.sql"
       - "tests/task-dependency-policy.test.js"
       - ".github/workflows/task-handoff-sql-validation.yml"
 
