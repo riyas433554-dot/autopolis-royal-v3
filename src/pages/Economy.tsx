@@ -15,10 +15,23 @@ interface Review { id: number; output_id: number; reviewer_name: string; stars: 
 interface Award { id: number; title: string; recipient: string; category: string; prize_coins: number; output_id: number; created_at?: string; }
 interface Txn { id: number; company_id: number; type: string; amount: number; note: string; created_at?: string; }
 interface InboxItem { id: number; source: string; title: string; detail: string; company_id: number | null; building_slug: string; agent_name: string; status: string; created_at?: string; }
-interface Resource { id: number; title: string; url: string; type: string; tags: string; added_by: string; created_at?: string; storage_path?: string | null; file_name?: string | null; mime_type?: string | null; size_bytes?: number | null; file_url?: string | null; }
+interface Resource { id: number; title: string; url: string; type: string; tags: string; category?: string; subcategory?: string | null; description?: string | null; attribution?: string | null; license?: string | null; reference_kind?: string; version_label?: string | null; reference_status?: string; added_by: string; created_at?: string; storage_path?: string | null; file_name?: string | null; mime_type?: string | null; size_bytes?: number | null; file_url?: string | null; }
 
 const fmt = (n: number) => n.toLocaleString('en-GB');
 const TYPE_ICON: Record<string, string> = { report: '📄', design: '🎨', video: '🎬', code: '💻', article: '✍️', research: '🔬', product: '📦', game: '🎮', documentary: '🎥', anime: '🌸' };
+const REFERENCE_CATEGORY_OPTIONS = [
+  ['film-cinema', 'Film & Cinema'], ['game-development', 'Game Development'],
+  ['ai-ml', 'AI & Machine Learning'], ['assistant-agents', 'Assistants & Agents'],
+  ['vfx-cgi', 'VFX & CGI'], ['3d-blender', '3D & Blender'],
+  ['audio-sfx-voice', 'Audio, SFX & Voice'], ['learning-research', 'Learning & Research'],
+  ['software-engineering', 'Software Engineering'], ['systems-devops', 'Systems & DevOps'],
+  ['design-ui-ux', 'Design & UI/UX'], ['animation', 'Animation & Motion'],
+  ['writing-story', 'Writing & Story'], ['business-company', 'Business & Company'],
+  ['security', 'Security & Privacy'], ['data-analytics', 'Data & Analytics'],
+  ['general', 'General Reference'],
+] as const;
+const REFERENCE_KIND_OPTIONS = ['website', 'documentation', 'tutorial', 'course', 'research-paper', 'benchmark', 'dataset', 'model', 'prompt', 'workflow', 'template', 'source-code', 'project-file', 'image', 'video', 'audio', '3d-asset', 'texture', 'font', 'plugin', 'api', 'other'];
+const EMPTY_REFERENCE_FORM = { title: '', url: '', type: 'reference', category: 'general', subcategory: '', reference_kind: 'website', description: '', attribution: '', license: '', version_label: '', tags: '' };
 const remaining = (c: Company) => Math.max(0, c.daily_token_budget - c.tokens_used_today);
 const avgStars = (reviews: Review[], outputId: number) => { const r = reviews.filter(x => x.output_id === outputId); return r.length ? r.reduce((s, x) => s + x.stars, 0) / r.length : 0; };
 const Stars = ({ value, size = 13 }: { value: number; size?: number }) => (<span className="flex items-center gap-0.5">{[1, 2, 3, 4, 5].map(i => <Star key={i} size={size} className={i <= Math.round(value) ? 'text-amber-400' : 'text-slate-600'} fill={i <= Math.round(value) ? 'currentColor' : 'none'} />)}</span>);
@@ -120,7 +133,7 @@ export function LibraryPage() {
   const [liked, setLiked] = useState<number[]>(() => JSON.parse(localStorage.getItem('ar-out-liked') || '[]'));
   const [openId, setOpenId] = useState<number | null>(null); const [stars, setStars] = useState(5); const [comment, setComment] = useState('');
   const [filter, setFilter] = useState('All');
-  const [resources, setResources] = useState<Resource[]>([]); const [resForm, setResForm] = useState({ title: '', url: '', type: 'reference', tags: '' }); const [resQ, setResQ] = useState(''); const [resourceFile, setResourceFile] = useState<File | null>(null); const [fileBusy, setFileBusy] = useState(false);
+  const [resources, setResources] = useState<Resource[]>([]); const [resForm, setResForm] = useState(EMPTY_REFERENCE_FORM); const [resQ, setResQ] = useState(''); const [resCategory, setResCategory] = useState('all'); const [resourceFile, setResourceFile] = useState<File | null>(null); const [fileBusy, setFileBusy] = useState(false);
   const load = async () => { setLoading(true); setErr(''); try { const [o, r, c, m, b, res] = await Promise.all([api('/api/outputs'), api('/api/reviews'), api('/api/companies'), api('/api/members'), api('/api/buildings'), api('/api/resources', { headers: ownerToken.trim() ? { Authorization: 'Bearer ' + ownerToken.trim() } : {} })]); setOutputs(o); setReviews(r); setCompanies(c); setMembers(m); setBuildings(mergeBuildings(b) as Building[]); setResources(res); } catch (e: any) { setErr(e.message); } finally { setLoading(false); } };
   useEffect(() => { load(); }, []);
   useEffect(() => { localStorage.setItem('ar-out-liked', JSON.stringify(liked)); }, [liked]);
@@ -135,7 +148,7 @@ export function LibraryPage() {
     try {
       await api('/api/resources', { method: 'POST', headers: { Authorization: 'Bearer ' + ownerToken.trim() }, body: JSON.stringify(resForm) });
       setNote('Reference link saved in Store 1. Agents can search it before production.');
-      setResForm({ title: '', url: '', type: 'reference', tags: '' });
+      setResForm(EMPTY_REFERENCE_FORM);
       await load();
     } catch (e2: any) { setNote('⚠ ' + e2.message); }
   };
@@ -157,6 +170,9 @@ export function LibraryPage() {
         mime_type: resourceFile.type || 'application/octet-stream',
         size_bytes: resourceFile.size,
         tags: resForm.tags,
+        category: resForm.category, subcategory: resForm.subcategory,
+        reference_kind: resForm.reference_kind, description: resForm.description,
+        attribution: resForm.attribution, license: resForm.license, version_label: resForm.version_label,
       };
       const headers = { Authorization: 'Bearer ' + ownerToken.trim() };
       const prepared = await api<{ path: string; token: string }>('/api/resource-files', {
@@ -179,7 +195,7 @@ export function LibraryPage() {
     } catch (e2: any) { setNote('⚠ ' + (e2.message || 'Reference file upload failed')); }
     finally { setFileBusy(false); }
   };
-  const shownRes = resources.filter(r => (r.title + r.type + r.tags).toLowerCase().includes(resQ.toLowerCase()));
+  const shownRes = resources.filter(r => (resCategory === 'all' || r.category === resCategory) && (r.title + r.type + r.category + r.subcategory + r.description + r.tags + r.reference_kind + r.attribution).toLowerCase().includes(resQ.toLowerCase()));
   const deliver = async (e: React.FormEvent) => { e.preventDefault(); if (!form.title.trim() || !form.company_id) { setNote('Title and company are required.'); return; } try { await api('/api/outputs', { method: 'POST', body: JSON.stringify({ ...form, company_id: Number(form.company_id), building_slug: selCompany?.building_slug }) }); setNote('Output delivered to the Resource Library (Grand Library). Tokens deducted from today’s budget. Now get it reviewed ★'); setForm({ title: '', type: 'report', company_id: '', agent_name: '', tokens_used: 2500 }); load(); } catch (e2: any) { setNote('⚠ ' + e2.message); } };
   const loadOutputContent = async (o: Output) => {
     setContentBusy(prev => ({ ...prev, [o.id]: true }));
