@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildProviderRegistry, routeModelForTask } from '../api/provider-router.js';
-import { callChatCompletion, resetProviderCooldowns } from '../api/llm-runtime.js';
+import { callChatCompletion, getLlmConfig, resetProviderCooldowns } from '../api/llm-runtime.js';
 
 const env = {
   NVIDIA_API_KEY: 'nv-test',
@@ -152,6 +152,35 @@ test('NVIDIA endpoint can be overridden only with its provider-specific setting'
     AUTOPOLIS_LLM_BASE_URL: 'https://custom-provider.example/v1/chat/completions',
   });
   assert.equal(registry[0].endpoint, 'https://nvidia-proxy.example/v1/chat/completions');
+});
+
+
+test('task routing exposes only same-task configured fallbacks and explicit assignments stay strict', () => {
+  const keys = ['NVIDIA_API_KEY', 'AUTOPOLIS_LLM_MODEL', 'AUTOPOLIS_OPENAI_COMPAT_API_KEY', 'AUTOPOLIS_OPENAI_COMPAT_BASE_URL', 'AUTOPOLIS_OPENAI_COMPAT_MODELS', 'AUTOPOLIS_AGENT_MODEL_ASSIGNMENTS'];
+  const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  try {
+    process.env.NVIDIA_API_KEY = 'nv-key';
+    process.env.AUTOPOLIS_LLM_MODEL = 'nemotron';
+    process.env.AUTOPOLIS_OPENAI_COMPAT_API_KEY = 'compat-key';
+    process.env.AUTOPOLIS_OPENAI_COMPAT_BASE_URL = 'https://compat.example/v1/chat/completions';
+    process.env.AUTOPOLIS_OPENAI_COMPAT_MODELS = JSON.stringify([
+      { provider: 'qwen', model: 'Qwen-Coder', tasks: ['coding'], modelType: 'open-weight', access: 'configured' },
+      { provider: 'gemma', model: 'Gemma-Planner', tasks: ['planning'], modelType: 'open-weight', access: 'configured' },
+    ]);
+    delete process.env.AUTOPOLIS_AGENT_MODEL_ASSIGNMENTS;
+    const routed = getLlmConfig({ task: { taskType: 'coding' } });
+    assert.equal(routed.model, 'Qwen-Coder');
+    assert.deepEqual(routed.fallbackProviders.map(item => item.model), ['nemotron']);
+    process.env.AUTOPOLIS_AGENT_MODEL_ASSIGNMENTS = JSON.stringify({ '7': 'Gemma-Planner' });
+    const assigned = getLlmConfig({ task: { taskType: 'coding' }, agentId: 7 });
+    assert.equal(assigned.model, 'Gemma-Planner');
+    assert.deepEqual(assigned.fallbackProviders, []);
+  } finally {
+    for (const key of keys) {
+      if (previous[key] === undefined) delete process.env[key];
+      else process.env[key] = previous[key];
+    }
+  }
 });
 
 function response(status, payload = {}) {
