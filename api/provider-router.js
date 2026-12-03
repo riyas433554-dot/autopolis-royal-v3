@@ -20,7 +20,7 @@ function normalizeTasks(value) {
 }
 
 export function isDisallowedModel(provider, model, endpoint = '') {
-  return /\\bdeepseek\\b/i.test([provider, model, endpoint].filter(Boolean).join(' '));
+  return /\bdeepseek\b/i.test([provider, model, endpoint].filter(Boolean).join(' '));
 }
 
 export function validateProviderEndpoint(value, env, provider) {
