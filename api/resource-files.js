@@ -50,6 +50,7 @@ export default async function handler(req, res) {
         license: String(body.license || '').trim().slice(0, 120) || null,
         reference_kind: REFERENCE_TYPES.includes(body.reference_kind) ? body.reference_kind : 'project-file',
         subcategory: String(body.subcategory || '').trim().slice(0, 100) || null,
+        version_label: String(body.version_label || '').trim().slice(0, 80) || null,
         reference_status: 'active', added_by: 'Owner', storage_path: path, file_name: checked.file_name,
         mime_type: checked.mime_type, size_bytes: actualSize,
       }).select().single();
