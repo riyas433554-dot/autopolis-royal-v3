@@ -107,3 +107,13 @@ The lifecycle arithmetic also matches the candidate target:
 - Stable-key mapping should use a reviewed immutable company key (candidate: building slug after adding a unique constraint or a dedicated `company_key`) and an explicit canonical/legacy/demo status.
 - No production row, membership, lifecycle state, role, task, or fleet setting was changed.
 - Before using this roster, the owner must confirm the two demo-named active companies are intended to remain in the canonical 37 and approve the 13 preserved rows. The candidate migration then needs a full PostgreSQL 17 clean-room replay, invariant checks, rollback rehearsal, and explicit production approval.
+
+
+## Production non-application check
+
+A fresh read-only catalog check found:
+- `public.company_fleet_roster`: absent;
+- `public.agent_fleet_transition_backup`: absent;
+- `public.agent_fleet_config`: present.
+
+The candidate migration version is not in the 31 applied migration records, and its two distinctive tables are absent. This confirms the PR #39 fleet candidate has **not** been applied to production. It remains a proposal only.
