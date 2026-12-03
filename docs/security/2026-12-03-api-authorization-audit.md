@@ -131,3 +131,43 @@ Before implementation, add tests that specifically prove:
 - A non-owner cannot create/dispatch global work items or create companies, hire agents, modify treasury-related state, or mutate global resources.
 - Guest mode can access only explicitly approved public reads and guest-safe social actions; it must not silently inherit owner permissions.
 - Client-supplied `user_email`, `author_name`, `profile id`, `conversation_id`, `company_id`, and row IDs never substitute for server-verified identity and membership.
+
+## Further route review — task control, company administration, and simulated-economy integrity
+
+Reviewed the exact handlers on `main` commit `727ac917d4e73b0c29bee830553ddc4d1392715b`. The following are source-level findings; no endpoint was actively exploited.
+
+### Task and agent control
+
+- `/api/tasks` GET returns the complete task list. POST allows unauthenticated task creation (the lifecycle owner token is checked only when video account/reference fields are supplied). PUT permits unauthenticated changes to task status, progress and agent_name for any supplied task ID; the owner gate only protects selected video fields and the media-preview completion path. DELETE removes any supplied task ID without auth. For non-preview tasks, the source does not require owner auth to set status to done.
+- `/api/agents` GET returns all agent records. POST allows public scratch-agent registration (which correctly starts in Academy and writes lifecycle events), but no caller identity or rate limit is checked. PUT can change status/current_task for any agent ID without checking identity, company membership or role.
+- `/api/members` GET returns all company memberships. POST can hire an agent into any company; PUT can activate/deactivate any membership (the two-active-agent business rule is enforced, but authorization is not); DELETE removes any membership. All actions rely on client-supplied row/company IDs.
+- `/api/companies` GET returns all company rows. POST creates a company, grants 500 simulated Royal Coins and posts a public announcement. PUT can reset token usage or borrow up to 50,000 simulated tokens for any company. No owner or company-membership check exists.
+
+### Company operations, leads, and library
+
+- `/api/clients` GET returns up to 120 leads and 80 deals globally. POST can create leads or deals. PUT can change lead stage/drafts/approval fields or change deal status; setting a deal to `paid` credits its company with the caller-supplied deal value as simulated Royal Coins. DELETE removes a lead. There is no user/company authorization boundary.
+- `/api/resources` GET exposes up to 120 resource rows; POST adds a resource with client-supplied `added_by`; DELETE removes any supplied resource ID. No owner gate exists despite the handler's activity text describing these as owner-added resources.
+- `/api/connected` GET is unauthenticated and returns connected account identifiers/names/status/avatar metadata, OAuth redirect URIs, environment variable names and boolean presence/readiness flags. It does not return secret values in the inspected code. POST and DELETE are owner-token protected. Restrict GET to owner or return a deliberately minimized public readiness response.
+- `/api/treasury` GET exposes the latest 100 simulated treasury transactions, optionally filtered by a client-supplied company_id, without user/company authorization.
+
+### Publishing and simulated-economy integrity
+
+- `/api/outputs` POST allows an unauthenticated caller to create an output directly in `in_library`, rather than a private task-generated draft. PUT permits public view/like counter changes. For outputs without a task_id, the `publish` action does not require the owner token; it credits the company using a formula derived from mutable counters and review averages. Thus callers can create/publish synthetic outputs and manipulate simulated Royal Coin balances. This is in-app simulated currency, not real money, but it corrupts the economy and audit trail.
+- `/api/awards` POST accepts caller-supplied `prize_coins` with no upper bound, and credits the output's company if at least one review exists. No owner or company authorization check exists. This permits arbitrary simulated-currency inflation and fake award announcements.
+- `/api/reviews` POST is intentionally guest-facing for public library content, but it trusts client-supplied reviewer_name and has no rate limit or verified reviewer identity. Treat this as a spam/fraud control issue, distinct from owner-only authorization.
+
+### Priority order
+
+1. Immediately protect destructive/global mutation routes and task state transitions: tasks, agents, members, companies, dispatch, resources, clients, scheduled, posts, messages, notifications, profiles.
+2. Protect owner financial/economy controls: outputs publish path, awards prize credit, client deal paid transition, company grants/token borrowing.
+3. Protect private operational reads: tasks, messages, notifications, profiles, client leads/deals, resources, connected account metadata, treasury.
+4. Retain deliberately public, narrowly scoped social reads/reviews only with input validation, abuse limits, and explicit public-read allowlists.
+5. Verify the actual scheduled-post worker/publishing trigger separately before deciding which status values are allowed. The inspected `/api/scheduled` handler accepts client-supplied status values, but this review has not established whether a background worker interprets any of those values as a publish command.
+
+### Test additions
+
+- Anonymous calls cannot mutate task state, delete tasks, hire/activate agents, create companies, change token budgets, dispatch work, delete resources, alter deals or approve outreach drafts.
+- Owner-only operations reject absent, invalid, expired and wrong-role tokens; renderer credentials never satisfy owner checks.
+- A normal user can only read/write records belonging to their verified identity and authorized company membership.
+- Public output/review endpoints cannot mint company balances, award prizes, change owner drafts, or alter global operational state.
+- Counter updates are rate-limited/idempotent or derived server-side; award prizes and simulated payments use server-validated policies and immutable ledger entries.
