@@ -33,6 +33,7 @@ const REFERENCE_CATEGORY_OPTIONS = [
 const REFERENCE_KIND_OPTIONS = ['website', 'documentation', 'tutorial', 'course', 'research-paper', 'benchmark', 'dataset', 'model', 'prompt', 'workflow', 'template', 'source-code', 'project-file', 'image', 'video', 'audio', '3d-asset', 'texture', 'font', 'plugin', 'api', 'other'];
 const EMPTY_REFERENCE_FORM = { title: '', url: '', type: 'reference', category: 'general', subcategory: '', reference_kind: 'website', description: '', attribution: '', license: '', version_label: '', tags: '' };
 const remaining = (c: Company) => Math.max(0, c.daily_token_budget - c.tokens_used_today);
+const errorMessage = (error: unknown): string => error instanceof Error ? error.message : typeof error === 'string' ? error : 'Request failed';
 const avgStars = (reviews: Review[], outputId: number) => { const r = reviews.filter(x => x.output_id === outputId); return r.length ? r.reduce((s, x) => s + x.stars, 0) / r.length : 0; };
 const Stars = ({ value, size = 13 }: { value: number; size?: number }) => (<span className="flex items-center gap-0.5">{[1, 2, 3, 4, 5].map(i => <Star key={i} size={size} className={i <= Math.round(value) ? 'text-amber-400' : 'text-slate-600'} fill={i <= Math.round(value) ? 'currentColor' : 'none'} />)}</span>);
 const FlowBar = ({ step }: { step: number }) => { const steps = ['Dispatch Inbox', 'Company Task', 'Resource Library', 'Review ★', 'Awards', 'Publishing', 'Treasury']; return (<div className="mb-4 flex gap-1 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">{steps.map((s, i) => <span key={s} className={`flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1.5 text-[10px] font-black ${i === step ? 'bg-amber-400 text-slate-950' : i < step ? 'bg-emerald-500/20 text-emerald-300' : 'bg-white/5 text-slate-400'}`}>{i < step ? '✓' : i + 1} {s}{i < steps.length - 1 && <span className="ml-1 text-slate-500">→</span>}</span>)}</div>); };
@@ -44,15 +45,16 @@ export function CompaniesPage() {
   const [loading, setLoading] = useState(true); const [err, setErr] = useState(''); const [note, setNote] = useState('');
   const [form, setForm] = useState({ name: '', industry: '', building_slug: 'commerce-exchange', daily_token_budget: 50000 });
   const [pick, setPick] = useState<Record<number, string>>({}); const [saving, setSaving] = useState(false);
-  const load = async () => { setLoading(true); setErr(''); try { const [c, m, a, b, o] = await Promise.all([api('/api/companies'), api('/api/members'), api('/api/agents'), api('/api/buildings'), api('/api/outputs')]); setCompanies(c); setMembers(m); setAgents(a); setBuildings(mergeBuildings(b) as Building[]); setOutputs(o); } catch (e: any) { setErr(e.message); } finally { setLoading(false); } };
-  useEffect(() => { load(); }, []);
+  const load = async () => { setLoading(true); setErr(''); try { const [c, m, a, b, o] = await Promise.all([api('/api/companies'), api('/api/members'), api('/api/agents'), api('/api/buildings'), api('/api/outputs')]); setCompanies(c); setMembers(m); setAgents(a); setBuildings(mergeBuildings(b) as Building[]); setOutputs(o); } catch (e: unknown) { setErr(errorMessage(e)); } finally { setLoading(false); } };
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- load() updates state after asynchronous API responses.
+  useEffect(() => { void load(); }, []);
   const bName = (s: string) => buildings.find(b => b.slug === s)?.name || s;
-  const create = async (e: React.FormEvent) => { e.preventDefault(); if (!form.name.trim()) { setNote('Company name is required.'); return; } setSaving(true); setNote(''); try { await api('/api/companies', { method: 'POST', body: JSON.stringify(form) }); setNote('Company founded with a 500 Royal Coin grant — and announced on Autopolis Social (#CityEvents).'); setForm({ name: '', industry: '', building_slug: 'commerce-exchange', daily_token_budget: 50000 }); load(); } catch (e2: any) { setNote(e2.message); } finally { setSaving(false); } };
-  const addMember = async (c: Company) => { const name = pick[c.id]; if (!name) { setNote('Pick an agent first.'); return; } const ag = agents.find(a => a.name === name); try { await api('/api/members', { method: 'POST', body: JSON.stringify({ company_id: c.id, agent_id: ag?.id, agent_name: name }) }); setNote(`${name} joined ${c.name} — a “new hire” post was auto-published to Autopolis Social.`); load(); } catch (e: any) { setNote(e.message); } };
-  const toggle = async (m: Member) => { try { await api('/api/members', { method: 'PUT', body: JSON.stringify({ id: m.id, is_active: !m.is_active }) }); load(); } catch (e: any) { setNote('⚠ ' + e.message); } };
-  const remove = async (m: Member) => { try { await api('/api/members', { method: 'DELETE', body: JSON.stringify({ id: m.id }) }); load(); } catch (e: any) { setNote(e.message); } };
-  const resetTokens = async (c: Company) => { try { await api('/api/companies', { method: 'PUT', body: JSON.stringify({ id: c.id, action: 'reset_tokens' }) }); setNote(`New day started for ${c.name}: token usage reset to 0 (demo day-rollover).`); load(); } catch (e: any) { setNote(e.message); } };
-  const borrowTokens = async (c: Company) => { try { await api('/api/companies', { method: 'PUT', body: JSON.stringify({ id: c.id, action: 'borrow_tokens', amount: 10000 }) }); setNote(`🏦 Token Bank lent 10,000 extra tokens to ${c.name} for today (simulated lending from the 30-crore city reserve).`); load(); } catch (e: any) { setNote('⚠ ' + e.message); } };
+  const create = async (e: React.FormEvent) => { e.preventDefault(); if (!form.name.trim()) { setNote('Company name is required.'); return; } setSaving(true); setNote(''); try { await api('/api/companies', { method: 'POST', body: JSON.stringify(form) }); setNote('Company founded with a 500 Royal Coin grant — and announced on Autopolis Social (#CityEvents).'); setForm({ name: '', industry: '', building_slug: 'commerce-exchange', daily_token_budget: 50000 }); load(); } catch (e2: unknown) { setNote(errorMessage(e2)); } finally { setSaving(false); } };
+  const addMember = async (c: Company) => { const name = pick[c.id]; if (!name) { setNote('Pick an agent first.'); return; } const ag = agents.find(a => a.name === name); try { await api('/api/members', { method: 'POST', body: JSON.stringify({ company_id: c.id, agent_id: ag?.id, agent_name: name }) }); setNote(`${name} joined ${c.name} — a “new hire” post was auto-published to Autopolis Social.`); load(); } catch (e: unknown) { setNote(errorMessage(e)); } };
+  const toggle = async (m: Member) => { try { await api('/api/members', { method: 'PUT', body: JSON.stringify({ id: m.id, is_active: !m.is_active }) }); load(); } catch (e: unknown) { setNote('⚠ ' + errorMessage(e)); } };
+  const remove = async (m: Member) => { try { await api('/api/members', { method: 'DELETE', body: JSON.stringify({ id: m.id }) }); load(); } catch (e: unknown) { setNote(errorMessage(e)); } };
+  const resetTokens = async (c: Company) => { try { await api('/api/companies', { method: 'PUT', body: JSON.stringify({ id: c.id, action: 'reset_tokens' }) }); setNote(`New day started for ${c.name}: token usage reset to 0 (demo day-rollover).`); load(); } catch (e: unknown) { setNote(errorMessage(e)); } };
+  const borrowTokens = async (c: Company) => { try { await api('/api/companies', { method: 'PUT', body: JSON.stringify({ id: c.id, action: 'borrow_tokens', amount: 10000 }) }); setNote(`🏦 Token Bank lent 10,000 extra tokens to ${c.name} for today (simulated lending from the 30-crore city reserve).`); load(); } catch (e: unknown) { setNote('⚠ ' + errorMessage(e)); } };
   return (
     <div className="mx-auto max-w-7xl px-4 py-6">
       <PageHead title="City Companies" sub="Companies live inside city buildings, hire agents (max 2 ACTIVE at a time — enforced by the API), spend a daily token budget to produce outputs, and earn Royal Coins into the Treasury. Coins & tokens are a simulated in-city economy — not real money." badge="live" />
@@ -92,11 +94,12 @@ export function DispatchPage() {
   const [items, setItems] = useState<InboxItem[]>([]); const [companies, setCompanies] = useState<Company[]>([]); const [buildings, setBuildings] = useState<Building[]>([]); const [agents, setAgents] = useState<Agent[]>([]);
   const [loading, setLoading] = useState(true); const [err, setErr] = useState(''); const [note, setNote] = useState('');
   const [form, setForm] = useState({ source: 'owner', title: '', detail: '', building_slug: 'operations-tower', company_id: '', agent_name: '' });
-  const load = async () => { setLoading(true); setErr(''); try { const [i, c, b, a] = await Promise.all([api('/api/dispatch'), api('/api/companies'), api('/api/buildings'), api('/api/agents')]); setItems(i); setCompanies(c); setBuildings(mergeBuildings(b) as Building[]); setAgents(a); } catch (e: any) { setErr(e.message); } finally { setLoading(false); } };
-  useEffect(() => { load(); }, []);
+  const load = async () => { setLoading(true); setErr(''); try { const [i, c, b, a] = await Promise.all([api('/api/dispatch'), api('/api/companies'), api('/api/buildings'), api('/api/agents')]); setItems(i); setCompanies(c); setBuildings(mergeBuildings(b) as Building[]); setAgents(a); } catch (e: unknown) { setErr(errorMessage(e)); } finally { setLoading(false); } };
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- load() updates state after asynchronous API responses.
+  useEffect(() => { void load(); }, []);
   const bName = (s: string) => buildings.find(b => b.slug === s)?.name || s;
-  const submit = async (e: React.FormEvent) => { e.preventDefault(); if (!form.title.trim()) { setNote('Work title is required.'); return; } try { await api('/api/dispatch', { method: 'POST', body: JSON.stringify({ ...form, company_id: form.company_id ? Number(form.company_id) : null }) }); setNote('Work received in the Dispatch Inbox. Dispatch it below to create a live task in City Operations.'); setForm({ source: 'owner', title: '', detail: '', building_slug: 'operations-tower', company_id: '', agent_name: '' }); load(); } catch (e2: any) { setNote(e2.message); } };
-  const act = async (it: InboxItem, action: string) => { try { const r = await api('/api/dispatch', { method: 'PUT', body: JSON.stringify({ id: it.id, action }) }); setNote(action === 'dispatch' ? `Dispatched! Task #${r.task?.id} created in City Operations — track it under Tasks.` : 'Marked done.'); load(); } catch (e: any) { setNote('⚠ ' + e.message); } };
+  const submit = async (e: React.FormEvent) => { e.preventDefault(); if (!form.title.trim()) { setNote('Work title is required.'); return; } try { await api('/api/dispatch', { method: 'POST', body: JSON.stringify({ ...form, company_id: form.company_id ? Number(form.company_id) : null }) }); setNote('Work received in the Dispatch Inbox. Dispatch it below to create a live task in City Operations.'); setForm({ source: 'owner', title: '', detail: '', building_slug: 'operations-tower', company_id: '', agent_name: '' }); load(); } catch (e2: unknown) { setNote(errorMessage(e2)); } };
+  const act = async (it: InboxItem, action: string) => { try { const r = await api('/api/dispatch', { method: 'PUT', body: JSON.stringify({ id: it.id, action }) }); setNote(action === 'dispatch' ? `Dispatched! Task #${r.task?.id} created in City Operations — track it under Tasks.` : 'Marked done.'); load(); } catch (e: unknown) { setNote('⚠ ' + errorMessage(e)); } };
   const srcLabel = (s: string) => s === 'claude_code' ? '💻 Claude Code / external order' : s === 'city' ? '🏙️ City department' : '👑 City Owner';
   return (
     <div className="mx-auto max-w-6xl px-4 py-6">
@@ -134,8 +137,9 @@ export function LibraryPage() {
   const [openId, setOpenId] = useState<number | null>(null); const [stars, setStars] = useState(5); const [comment, setComment] = useState('');
   const [filter, setFilter] = useState('All');
   const [resources, setResources] = useState<Resource[]>([]); const [resForm, setResForm] = useState(EMPTY_REFERENCE_FORM); const [resQ, setResQ] = useState(''); const [resCategory, setResCategory] = useState('all'); const [resourceFile, setResourceFile] = useState<File | null>(null); const [fileBusy, setFileBusy] = useState(false);
-  const load = async () => { setLoading(true); setErr(''); try { const [o, r, c, m, b, res] = await Promise.all([api('/api/outputs'), api('/api/reviews'), api('/api/companies'), api('/api/members'), api('/api/buildings'), api('/api/resources', { headers: ownerToken.trim() ? { Authorization: 'Bearer ' + ownerToken.trim() } : {} })]); setOutputs(o); setReviews(r); setCompanies(c); setMembers(m); setBuildings(mergeBuildings(b) as Building[]); setResources(res); } catch (e: any) { setErr(e.message); } finally { setLoading(false); } };
-  useEffect(() => { load(); }, []);
+  const load = async () => { setLoading(true); setErr(''); try { const [o, r, c, m, b, res] = await Promise.all([api('/api/outputs'), api('/api/reviews'), api('/api/companies'), api('/api/members'), api('/api/buildings'), api('/api/resources', { headers: ownerToken.trim() ? { Authorization: 'Bearer ' + ownerToken.trim() } : {} })]); setOutputs(o); setReviews(r); setCompanies(c); setMembers(m); setBuildings(mergeBuildings(b) as Building[]); setResources(res); } catch (e: unknown) { setErr(errorMessage(e)); } finally { setLoading(false); } };
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- load() updates state after asynchronous API responses.
+  useEffect(() => { void load(); }, []);
   useEffect(() => { localStorage.setItem('ar-out-liked', JSON.stringify(liked)); }, [liked]);
   const cName = (id: number) => companies.find(c => c.id === id)?.name || 'Company #' + id;
   const bName = (s: string) => buildings.find(b => b.slug === s)?.name || s;
@@ -150,14 +154,14 @@ export function LibraryPage() {
       setNote('Reference link saved in Store 1. Agents can search it before production.');
       setResForm(EMPTY_REFERENCE_FORM);
       await load();
-    } catch (e2: any) { setNote('⚠ ' + e2.message); }
+    } catch (e2: unknown) { setNote('⚠ ' + errorMessage(e2)); }
   };
   const delResource = async (r: Resource) => {
     if (!ownerToken.trim()) { setNote('Owner lifecycle token required to delete Store 1 resources.'); return; }
     try {
       await api('/api/resources', { method: 'DELETE', headers: { Authorization: 'Bearer ' + ownerToken.trim() }, body: JSON.stringify({ id: r.id }) });
       await load();
-    } catch (e2: any) { setNote('⚠ ' + e2.message); }
+    } catch (e2: unknown) { setNote('⚠ ' + errorMessage(e2)); }
   };
   const uploadResourceFile = async () => {
     if (!ownerToken.trim()) { setNote('Owner lifecycle token required to upload reference files.'); return; }
@@ -192,11 +196,11 @@ export function LibraryPage() {
       setResourceFile(null);
       setResForm(EMPTY_REFERENCE_FORM);
       await load();
-    } catch (e2: any) { setNote('⚠ ' + (e2.message || 'Reference file upload failed')); }
+    } catch (e2: unknown) { setNote('⚠ ' + (errorMessage(e2) || 'Reference file upload failed')); }
     finally { setFileBusy(false); }
   };
   const shownRes = resources.filter(r => (resCategory === 'all' || r.category === resCategory) && (r.title + r.type + r.category + r.subcategory + r.description + r.tags + r.reference_kind + r.attribution).toLowerCase().includes(resQ.toLowerCase()));
-  const deliver = async (e: React.FormEvent) => { e.preventDefault(); if (!form.title.trim() || !form.company_id) { setNote('Title and company are required.'); return; } try { await api('/api/outputs', { method: 'POST', body: JSON.stringify({ ...form, company_id: Number(form.company_id), building_slug: selCompany?.building_slug }) }); setNote('Output delivered to the Resource Library (Grand Library). Tokens deducted from today’s budget. Now get it reviewed ★'); setForm({ title: '', type: 'report', company_id: '', agent_name: '', tokens_used: 2500 }); load(); } catch (e2: any) { setNote('⚠ ' + e2.message); } };
+  const deliver = async (e: React.FormEvent) => { e.preventDefault(); if (!form.title.trim() || !form.company_id) { setNote('Title and company are required.'); return; } try { await api('/api/outputs', { method: 'POST', body: JSON.stringify({ ...form, company_id: Number(form.company_id), building_slug: selCompany?.building_slug }) }); setNote('Output delivered to the Resource Library (Grand Library). Tokens deducted from today’s budget. Now get it reviewed ★'); setForm({ title: '', type: 'report', company_id: '', agent_name: '', tokens_used: 2500 }); load(); } catch (e2: unknown) { setNote('⚠ ' + errorMessage(e2)); } };
   const loadOutputContent = async (o: Output) => {
     setContentBusy(prev => ({ ...prev, [o.id]: true }));
     setContentErrors(prev => ({ ...prev, [o.id]: '' }));
@@ -206,8 +210,8 @@ export function LibraryPage() {
       setContentById(prev => ({ ...prev, [o.id]: result.content || '' }));
       const files = await api<Array<{ path: string; content: string; mime_type: string; size_bytes: number }>>('/api/deliverable-files?output_id=' + o.id, { headers });
       setArtifactFilesById(prev => ({ ...prev, [o.id]: Array.isArray(files) ? files : [] }));
-    } catch (e: any) {
-      setContentErrors(prev => ({ ...prev, [o.id]: e.message || 'Could not load deliverable content.' }));
+    } catch (e: unknown) {
+      setContentErrors(prev => ({ ...prev, [o.id]: errorMessage(e) || 'Could not load deliverable content.' }));
     } finally {
       setContentBusy(prev => ({ ...prev, [o.id]: false }));
     }
@@ -242,7 +246,7 @@ export function LibraryPage() {
       link.remove();
       window.URL.revokeObjectURL(url);
       setNote('Downloaded source package for “' + o.title + '”.');
-    } catch (e: any) { setNote('⚠ ' + (e.message || 'ZIP download failed')); }
+    } catch (e: unknown) { setNote('⚠ ' + (errorMessage(e) || 'ZIP download failed')); }
   };
   const submitDraftForReview = async (o: Output) => {
     if (!ownerToken.trim()) { setNote('Owner token required to submit a draft to the public Library.'); return; }
@@ -250,10 +254,10 @@ export function LibraryPage() {
       await api('/api/outputs', { method: 'PUT', headers: { Authorization: 'Bearer ' + ownerToken.trim() }, body: JSON.stringify({ id: o.id, action: 'submit_for_review' }) });
       setNote('Owner approved the draft for public Library review. Citizens can now view and rate it.');
       setOutputs(prev => prev.map(x => x.id === o.id ? { ...x, status: 'in_library' } : x));
-    } catch (e: any) { setNote('⚠ ' + e.message); }
+    } catch (e: unknown) { setNote('⚠ ' + errorMessage(e)); }
   };
   const like = async (o: Output) => { const has = liked.includes(o.id); setLiked(has ? liked.filter(i => i !== o.id) : [...liked, o.id]); try { await api('/api/outputs', { method: 'PUT', body: JSON.stringify({ id: o.id, action: has ? 'unlike' : 'like' }) }); load(); } catch { /* noop */ } };
-  const review = async (o: Output) => { if (o.status === 'draft') { setNote('Draft is private. Owner must submit it to the Library before citizens can review.'); return; } try { await api('/api/reviews', { method: 'POST', body: JSON.stringify({ output_id: o.id, reviewer_name: myName, stars, comment }) }); setComment(''); setNote(`Review saved: ${stars}★ for “${o.title}”. Reviewed outputs become eligible for Awards & Publishing.`); load(); } catch (e: any) { setNote('⚠ ' + e.message); } };
+  const review = async (o: Output) => { if (o.status === 'draft') { setNote('Draft is private. Owner must submit it to the Library before citizens can review.'); return; } try { await api('/api/reviews', { method: 'POST', body: JSON.stringify({ output_id: o.id, reviewer_name: myName, stars, comment }) }); setComment(''); setNote(`Review saved: ${stars}★ for “${o.title}”. Reviewed outputs become eligible for Awards & Publishing.`); load(); } catch (e: unknown) { setNote('⚠ ' + errorMessage(e)); } };
   const shown = outputs.filter(o => filter === 'All' || o.status === filter);
   return (
     <div className="mx-auto max-w-7xl px-4 py-6">
@@ -332,12 +336,13 @@ export function AwardsPage() {
   const [loading, setLoading] = useState(true); const [err, setErr] = useState(''); const [note, setNote] = useState('');
   const [board, setBoard] = useState<'money' | 'tasks' | 'tokens' | 'budget'>('money');
   const [form, setForm] = useState({ output_id: '', category: 'Royal Excellence Award', prize_coins: 250 });
-  const load = async () => { setLoading(true); setErr(''); try { const [c, o, r, a] = await Promise.all([api('/api/companies'), api('/api/outputs'), api('/api/reviews'), api('/api/awards')]); setCompanies(c); setOutputs(o); setReviews(r); setAwards(a); } catch (e: any) { setErr(e.message); } finally { setLoading(false); } };
-  useEffect(() => { load(); }, []);
+  const load = async () => { setLoading(true); setErr(''); try { const [c, o, r, a] = await Promise.all([api('/api/companies'), api('/api/outputs'), api('/api/reviews'), api('/api/awards')]); setCompanies(c); setOutputs(o); setReviews(r); setAwards(a); } catch (e: unknown) { setErr(errorMessage(e)); } finally { setLoading(false); } };
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- load() updates state after asynchronous API responses.
+  useEffect(() => { void load(); }, []);
   const rows = useMemo(() => companies.map(c => { const outs = outputs.filter(o => o.company_id === c.id); return { c, money: c.balance_coins, tasks: outs.filter(o => o.status === 'published').length, outputs: outs.length, tokens: outs.reduce((s, o) => s + o.tokens_used, 0), usedToday: c.tokens_used_today, left: remaining(c), earned: outs.reduce((s, o) => s + o.earning_coins, 0) + awards.filter(a => outs.some(o => o.id === a.output_id)).reduce((s, a) => s + a.prize_coins, 0) }; }), [companies, outputs, awards]);
   const sorted = [...rows].sort((a, b) => board === 'money' ? b.money - a.money : board === 'tasks' ? b.tasks - a.tasks || b.outputs - a.outputs : board === 'tokens' ? b.tokens - a.tokens : b.left - a.left);
   const eligible = outputs.filter(o => reviews.some(r => r.output_id === o.id)).sort((a, b) => avgStars(reviews, b.id) - avgStars(reviews, a.id));
-  const give = async (e: React.FormEvent) => { e.preventDefault(); if (!form.output_id) { setNote('Choose a reviewed output first.'); return; } try { await api('/api/awards', { method: 'POST', body: JSON.stringify({ output_id: Number(form.output_id), category: form.category, prize_coins: Number(form.prize_coins) }) }); setNote('🏆 Award granted! Prize credited to the company Treasury and auto-posted on Autopolis Social (#Awards).'); load(); } catch (e2: any) { setNote('⚠ ' + e2.message); } };
+  const give = async (e: React.FormEvent) => { e.preventDefault(); if (!form.output_id) { setNote('Choose a reviewed output first.'); return; } try { await api('/api/awards', { method: 'POST', body: JSON.stringify({ output_id: Number(form.output_id), category: form.category, prize_coins: Number(form.prize_coins) }) }); setNote('🏆 Award granted! Prize credited to the company Treasury and auto-posted on Autopolis Social (#Awards).'); load(); } catch (e2: unknown) { setNote('⚠ ' + errorMessage(e2)); } };
   const medal = (i: number) => i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `#${i + 1}`;
   const boardVal = (r: typeof rows[0]) => board === 'money' ? fmt(r.money) + ' coins' : board === 'tasks' ? r.tasks + ' published · ' + r.outputs + ' outputs' : board === 'tokens' ? fmt(r.tokens) + ' tok (all outputs) · ' + fmt(r.usedToday) + ' today' : fmt(r.left) + ' tokens left today';
   return (
@@ -374,11 +379,12 @@ export function PublishingPage() {
   const [outputs, setOutputs] = useState<Output[]>([]); const [reviews, setReviews] = useState<Review[]>([]); const [companies, setCompanies] = useState<Company[]>([]);
   const [ownerToken, setOwnerToken] = useState('');
   const [loading, setLoading] = useState(true); const [err, setErr] = useState(''); const [note, setNote] = useState(''); const [busy, setBusy] = useState<number | null>(null);
-  const load = async () => { setLoading(true); setErr(''); try { const [o, r, c] = await Promise.all([api('/api/outputs'), api('/api/reviews'), api('/api/companies')]); setOutputs(o); setReviews(r); setCompanies(c); } catch (e: any) { setErr(e.message); } finally { setLoading(false); } };
-  useEffect(() => { load(); }, []);
+  const load = async () => { setLoading(true); setErr(''); try { const [o, r, c] = await Promise.all([api('/api/outputs'), api('/api/reviews'), api('/api/companies')]); setOutputs(o); setReviews(r); setCompanies(c); } catch (e: unknown) { setErr(errorMessage(e)); } finally { setLoading(false); } };
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- load() updates state after asynchronous API responses.
+  useEffect(() => { void load(); }, []);
   const cName = (id: number) => companies.find(c => c.id === id)?.name || 'Company #' + id;
   const estimate = (o: Output) => Math.round(40 + o.likes * 2 + Math.floor(o.views / 5) + avgStars(reviews, o.id) * 15);
-  const publish = async (o: Output) => { if (o.task_id && !ownerToken.trim()) { setNote('Owner token required to publish company deliverables.'); return; } setBusy(o.id); try { const r = await api('/api/outputs', { method: 'PUT', headers: ownerToken.trim() ? ({ Authorization: 'Bearer ' + ownerToken.trim() } as Record<string, string>) : ({} as Record<string, string>), body: JSON.stringify({ id: o.id, action: 'publish' }) }); setNote(`📢 “${o.title}” published in Autopolis! ${fmt(r.earning_coins)} simulated Royal Coins credited to ${cName(o.company_id)}'s Treasury.`); load(); } catch (e: any) { setNote('⚠ ' + e.message); } finally { setBusy(null); } };
+  const publish = async (o: Output) => { if (o.task_id && !ownerToken.trim()) { setNote('Owner token required to publish company deliverables.'); return; } setBusy(o.id); try { const r = await api('/api/outputs', { method: 'PUT', headers: ownerToken.trim() ? ({ Authorization: 'Bearer ' + ownerToken.trim() } as Record<string, string>) : ({} as Record<string, string>), body: JSON.stringify({ id: o.id, action: 'publish' }) }); setNote(`📢 “${o.title}” published in Autopolis! ${fmt(r.earning_coins)} simulated Royal Coins credited to ${cName(o.company_id)}'s Treasury.`); load(); } catch (e: unknown) { setNote('⚠ ' + errorMessage(e)); } finally { setBusy(null); } };
   const ready = outputs.filter(o => o.status !== 'published'); const done = outputs.filter(o => o.status === 'published');
   const Card = ({ o, pub }: { o: Output; pub?: boolean }) => { const avg = avgStars(reviews, o.id); return (<div className="rounded-3xl border border-white/10 bg-white/[0.03] p-4"><div className="flex items-start gap-3"><span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-amber-500/12 text-xl">{TYPE_ICON[o.type] || '📦'}</span><div className="min-w-0 flex-1"><h3 className="text-[15px] font-bold leading-snug text-white">{o.title}</h3><p className="mt-0.5 text-[11px] text-slate-400">🏢 {cName(o.company_id)} · 👤 {o.agent_name}</p><p className="mt-1 flex flex-wrap items-center gap-x-2.5 text-[11px] text-slate-300"><Stars value={avg} />{avg ? avg.toFixed(1) + '★' : 'unreviewed'} · 👁 {fmt(o.views)} · ❤ {fmt(o.likes)}</p></div></div>{pub ? <p className="mt-3 flex items-center gap-1.5 rounded-xl bg-emerald-500/12 px-3 py-2 text-xs font-bold text-emerald-200"><Coins size={13} /> Earned {fmt(o.earning_coins)} Royal Coins → Treasury · {timeAgo(o.created_at)}</p> : (<div className="mt-3 flex items-center gap-2"><span className="text-[11px] text-slate-400">Estimated earning: <b className="text-amber-300">≈ {fmt(estimate(o))} coins</b></span><button disabled={busy === o.id || (!!o.task_id && (o.status !== 'reviewed' || !ownerToken.trim()))} onClick={() => publish(o)} title={o.task_id && o.status !== 'reviewed' ? 'Submit draft to Library and get a review first' : 'Publish reviewed output'} className="ml-auto flex items-center gap-1.5 rounded-full bg-gradient-to-r from-amber-500 to-yellow-400 px-4 py-2.5 text-[11px] font-black text-slate-950 disabled:opacity-50"><Rocket size={13} /> {busy === o.id ? 'PUBLISHING…' : 'PUBLISH'}</button></div>)}</div>); };
   return (
@@ -401,8 +407,9 @@ export function PublishingPage() {
 export function TreasuryPage() {
   const [companies, setCompanies] = useState<Company[]>([]); const [txns, setTxns] = useState<Txn[]>([]);
   const [loading, setLoading] = useState(true); const [err, setErr] = useState(''); const [filter, setFilter] = useState('All');
-  const load = async () => { setLoading(true); setErr(''); try { const [c, t] = await Promise.all([api('/api/companies'), api('/api/treasury')]); setCompanies(c); setTxns(t); } catch (e: any) { setErr(e.message); } finally { setLoading(false); } };
-  useEffect(() => { load(); }, []);
+  const load = async () => { setLoading(true); setErr(''); try { const [c, t] = await Promise.all([api('/api/companies'), api('/api/treasury')]); setCompanies(c); setTxns(t); } catch (e: unknown) { setErr(errorMessage(e)); } finally { setLoading(false); } };
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- load() updates state after asynchronous API responses.
+  useEffect(() => { void load(); }, []);
   const total = companies.reduce((s, c) => s + c.balance_coins, 0);
   const shown = txns.filter(t => filter === 'All' || t.type === filter);
   const icon = (t: string) => t === 'award' ? '🏆' : t === 'publishing' ? '📢' : t === 'grant' ? '👑' : '🪙';
