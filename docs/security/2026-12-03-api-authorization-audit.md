@@ -104,8 +104,8 @@ Additional route findings:
 ## CI evidence for this audit PR
 
 For PR #108 head `0516d96365fc954c0cbe1e191b15d06419044a1b`:
-- Autopolis CI run `47121552038` failed in the Lint step. Unit tests and Render worker tests passed; production build was skipped because lint failed. The log reports 111 existing lint findings (105 errors, 6 warnings), including `no-explicit-any`, `@ts-ignore` ban-ts-comment, and `no-empty` findings. Since this PR changes documentation only, these failures are not caused by its three Markdown files; this is a repository baseline issue, not a green CI result.
-- Autopolis Build Verify run `47121552076` passed all listed steps, including npm tests, durable queue/media acceptance lint, VoiceStudio pytest, server JavaScript syntax, and `npm run build`.
+- Latest Autopolis CI run `47124467573` failed in the Lint step. Unit tests and Render worker tests passed; production build was skipped because lint failed. Its log again reports 111 lint findings (105 errors, 6 warnings), including `no-explicit-any`, `@ts-ignore` ban-ts-comment, and `no-empty` findings. This repeats the repository lint baseline failure; it is not a green CI result.
+- Latest Autopolis Build Verify run `47124467633` passed all listed steps, including npm tests, durable queue/media acceptance lint, VoiceStudio pytest, server JavaScript syntax, and `npm run build`.
 - These results do not verify production authorization behavior and do not make this PR merge-ready.
 
 ## Object-level authorization review — high-risk examples
