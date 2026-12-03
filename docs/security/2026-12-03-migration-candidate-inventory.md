@@ -185,3 +185,15 @@ Recovery PR #111: https://github.com/riyas433554-dot/autopolis-royal-v3/pull/111
 - A disposable PostgreSQL 17 replay harness is now running in CI. This update does not mean replay has passed yet.
 
 No production SQL, schema, migration history or data was changed.
+
+
+## External seed dependency uncovered by disposable replay — 2026-12-03
+
+The first disposable replay stopped at `first_company_launch_task`, which assigns agent ID 43 even though the recorded migration chain had created only demo agent ID 1. Production timestamps and ID ranges show that the applied migration history is not a complete data-build history; three external seed cohorts existed between migrations:
+
+- ECC import: 72 agents (IDs 2–73), profiles 1–72 and `ecc_imported` events, created around 2026-11-26 11:50 UTC. This is reproducible through the original pinned `affaan-m/ECC` source manifest/tarball, `buildInitialEccRoster`, and `import_ecc_agent_definitions(jsonb)` RPC.
+- Scratch company workers: 17 agents (IDs 74–90), profiles 73–89 and 17 `company_members` rows, created around 2026-11-27 10:55 UTC. Exact rows are retained as a test-only snapshot.
+- Academy reserve: 1,516 agents (IDs 539–2,054), profiles 538–2,053, bench memberships 539–2,054, enrolled cycles 484–1,999, and `academy_reserve_seeded` events 521–2,036, created 2026-11-29 09:49:37.079945 UTC. The original bulk SQL/API command was not found in the repository, backup branch, retained database logs or prior conversation. A deterministic test-only generator was reconstructed from live rows and verified against all 1,516 records (sequential IDs/names/codes, 30-slot role/department rotation, uniform profile/membership/cycle/event fields).
+- The 448 additional scratch Academy candidates (IDs 91–538) are produced by the recorded `seed_500_agent_company_fleet` migration and are not duplicated in the fixture.
+
+These test-only prerequisites are wired into draft recovery PR #111 at their observed insertion points. The replay must pass before Stage 1's migration/recovery milestone can be closed. No production rows were changed.
