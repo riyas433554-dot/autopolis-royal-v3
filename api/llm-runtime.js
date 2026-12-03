@@ -93,7 +93,11 @@ async function requestProvider(config, messages, maxTokens, options) {
   let payload = await readJson(response);
   if (response.status === 202 && isNvidia) {
     const requestId = response.headers.get('NVCF-REQID') || payload?.requestId || payload?.request_id;
-    if (!requestId || String(requestId).length > 64) throw new Error('NVIDIA returned pending status without a valid request id');
+    if (!requestId || String(requestId).length > 64) {
+      const error = new Error('NVIDIA returned pending status without a valid request id');
+      error.requestAccepted = true;
+      throw error;
+    }
     const statusUrl = new URL('/v1/status/' + encodeURIComponent(String(requestId)), endpoint.origin);
     const pollDeadline = Date.now() + 60000;
     let fulfilled = false;
