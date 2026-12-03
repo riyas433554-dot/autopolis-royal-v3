@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MAX_RESOURCE_FILE_BYTES, safeResourceFilename, validateResourceFile, isResourceOwner } from '../api/resource-file-policy.js';
+import { MAX_RESOURCE_FILE_BYTES, safeResourceFilename, validateResourceFile, isResourceOwner, filterVisibleReferenceResources } from '../api/resource-file-policy.js';
 
 test('accepts supported image, video, audio and document files within the size limit', () => {
   for (const mime_type of ['image/jpeg', 'video/mp4', 'audio/wav', 'application/pdf', 'text/plain', 'model/gltf-binary', 'application/octet-stream']) {
@@ -17,12 +17,18 @@ test('rejects active HTML and unsupported executable content', () => {
 
 test('rejects active-content filename extensions even when MIME type is disguised', () => {
   for (const file_name of ['page.html', 'page.htm', 'page.xhtml', 'vector.svg', 'script.js', 'script.mjs', 'script.cjs', 'shell.sh', 'run.bat', 'run.cmd', 'run.ps1', 'program.exe', 'library.dll', 'archive.jar']) {
-    assert.equal(
-      validateResourceFile({ file_name, mime_type: 'application/octet-stream', size_bytes: 128 }).ok,
-      false,
-      file_name + ' must not pass by claiming a harmless MIME type',
-    );
+    assert.equal(validateResourceFile({ file_name, mime_type: 'application/octet-stream', size_bytes: 128 }).ok, false, file_name + ' must not pass by claiming a harmless MIME type');
   }
+});
+
+test('public resource reads exclude archived and needs-review references while owner reads retain them', () => {
+  const resources = [
+    { id: 1, reference_status: 'active' },
+    { id: 2, reference_status: 'needs-review' },
+    { id: 3, reference_status: 'archived' },
+  ];
+  assert.deepEqual(filterVisibleReferenceResources(resources), [resources[0]]);
+  assert.deepEqual(filterVisibleReferenceResources(resources, true), resources);
 });
 
 test('rejects empty, invalid and oversized files', () => {
