@@ -383,3 +383,20 @@ test('provider endpoint allowlist does not accept subdomain or protocol downgrad
     ...base, AUTOPOLIS_LLM_BASE_URL: 'http://trusted.example/v1/chat/completions',
   }), /must use HTTPS/);
 });
+
+test('provider registry never includes DeepSeek provider or model entries', () => {
+  const registry = buildProviderRegistry({
+    NVIDIA_API_KEY: 'nvidia-test-key',
+    AUTOPOLIS_NVIDIA_MODEL: 'nvidia/nemotron-3.5-super-vl-120b-a12b',
+    AUTOPOLIS_OPENAI_COMPAT_API_KEY: 'compat-test-key',
+    AUTOPOLIS_OPENAI_COMPAT_BASE_URL: 'https://deepseek.example/v1/chat/completions',
+    AUTOPOLIS_LLM_ALLOWED_HOSTS: 'deepseek.example',
+    AUTOPOLIS_OPENAI_COMPAT_MODELS: JSON.stringify([
+      { provider: 'deepseek', model: 'DeepSeek-V3', tasks: ['coding'], modelType: 'open-weight', access: 'configured' },
+      { provider: 'compatible', model: 'DeepSeek-R1', tasks: ['coding'], modelType: 'open-weight', access: 'configured' },
+    ]),
+  });
+  assert.deepEqual(registry.map(({ provider, model }) => ({ provider, model })), [
+    { provider: 'nvidia', model: 'nvidia/nemotron-3.5-super-vl-120b-a12b' },
+  ]);
+});
