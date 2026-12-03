@@ -106,9 +106,9 @@ export async function executeAgentTool(name, args = {}, context) {
 
   if (name === 'search_owner_resources') {
     const query = requiredText(args.query, 'query', 120);
-    const searchTerm = query.replace(/[^a-zA-Z0-9\\s-]/g, ' ').replace(/\\s+/g, ' ').trim();
+    const searchTerm = query.replace(/[^a-zA-Z0-9\s-]/g, ' ').replace(/\s+/g, ' ').trim();
     if (!searchTerm) throw new Error('Search query must contain letters or numbers');
-    const escaped = searchTerm.replace(/[\\\\%_]/g, '\\\\$&');
+    const escaped = searchTerm.replace(/[\\%_]/g, '\\    const escaped = searchTerm.replace(/[\\\\%_]/g, '\\\\$&');');
     let resourceQuery = supabase.from('resources')
       .select('id,title,url,type,tags,category,subcategory,description,attribution,license,reference_kind,version_label,added_by,storage_path,file_name,mime_type,size_bytes')
       .eq('reference_status', 'active')
@@ -116,7 +116,8 @@ export async function executeAgentTool(name, args = {}, context) {
     if (args.category) resourceQuery = resourceQuery.eq('category', normalizeReferenceCategory(args.category));
     const { data, error } = await resourceQuery
       .order('id', { ascending: false })
-      .limit(20);    if (error) throw error;
+      .limit(20);
+    if (error) throw error;
     const resources = await Promise.all((data || []).map(async item => {
       if (!item.storage_path) return item;
       const { data: signed, error: signError } = await supabase.storage.from(RESOURCE_BUCKET).createSignedUrl(item.storage_path, 300);
