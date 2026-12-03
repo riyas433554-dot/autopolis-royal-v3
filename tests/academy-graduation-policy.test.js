@@ -32,6 +32,7 @@ test('independent evaluator rejects the submission model or provider endpoint', 
   const base = {
     AUTOPOLIS_LLM_EVALUATOR_API_KEY: 'evaluator-key',
     AUTOPOLIS_LLM_EVALUATOR_BASE_URL: 'https://evaluate.example/v1/chat/completions',
+    AUTOPOLIS_LLM_ALLOWED_HOSTS: 'evaluate.example,submit.example',
   };
   assert.throws(() => buildIndependentEvaluatorConfig(submission, {
     ...base, AUTOPOLIS_LLM_EVALUATOR_MODEL: 'submission-model',
