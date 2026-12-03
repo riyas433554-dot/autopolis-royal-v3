@@ -34,6 +34,21 @@ fi
 for file in "${migration_files[@]}"; do
   echo "Applying $file"
   psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f "$file"
+
+  case "$(basename "$file")" in
+    20261126000500_agent_execution_runtime.sql)
+      echo "Applying recovered external ECC import snapshot"
+      psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/migration-replay/fixtures/seed-ecc-import.sql
+      ;;
+    20261127105442_social_publish_jobs.sql)
+      echo "Applying recovered 17-company-worker snapshot"
+      psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/migration-replay/fixtures/seed-company-workers.sql
+      ;;
+    20261129072955_agent_fleet_templates_and_capacity.sql)
+      echo "Applying reconstructed 1,516-agent Academy reserve fixture"
+      psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/migration-replay/fixtures/seed-academy-reserve-1516.sql
+      ;;
+  esac
 done
 
 echo "PASS applied all 31 recorded production migrations in version order"
