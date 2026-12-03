@@ -140,13 +140,13 @@ export default async function handler(req, res) {
     if (agentError) throw agentError;
     if (!task) return res.status(404).json({ error: 'Task not found' });
     if (!agentRow) return res.status(404).json({ error: 'Agent not found' });
-    llmConfig = getLlmConfig({ task, agentId, role: agentRow.role });
-    ({ apiKey, model, endpoint, maxTokens } = llmConfig);
-    if (!apiKey || !model) return res.status(503).json({ error: 'Selected task model is not configured' });
     const videoInputs = resolveVideoTaskInputs(task, {
       youtube_account_id: requestedYoutubeAccountId,
       reference_url: requestedReferenceUrl,
     });
+    llmConfig = getLlmConfig({ task, agentId, role: agentRow.role });
+    ({ apiKey, model, endpoint, maxTokens } = llmConfig);
+    if (!apiKey || !model) return res.status(503).json({ error: 'Selected task model is not configured' });
     const selectedYoutubeAccountId = videoInputs.youtube_account_id;
     const selectedReferenceUrl = videoInputs.reference_url;
     if (['video', 'reel', 'anime', 'movie'].includes(String(task.deliverable_type || '').toLowerCase()) && !videoInputs.ready) {
