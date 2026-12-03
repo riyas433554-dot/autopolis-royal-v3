@@ -24,7 +24,7 @@ export function validateResourceFile(input = {}) {
   const fileName = safeResourceFilename(input.file_name);
   const mimeType = String(input.mime_type || 'application/octet-stream').toLowerCase().split(';')[0].trim();
   const sizeBytes = Number(input.size_bytes);
-  const validMime = /^[a-z0-9][a-z0-9.+-]*\\/[a-z0-9][a-z0-9.+-]*$/.test(mimeType);
+  const validMime = /^[a-z0-9][a-z0-9.+-]*\/[a-z0-9][a-z0-9.+-]*$/.test(mimeType);
   if (!validMime || BLOCKED_MIME_TYPES.has(mimeType)) {
     return { ok: false, error: 'This active or executable file type is blocked. Other common creative, media, archive and project files are supported.' };
   }
