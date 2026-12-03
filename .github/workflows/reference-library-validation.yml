@@ -1,0 +1,65 @@
+name: Reference Library Validation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'api/agent-run.js'
+      - 'api/agent-tools.js'
+      - 'api/reference-taxonomy.js'
+      - 'api/resource-file-policy.js'
+      - 'api/resource-files.js'
+      - 'api/resources.js'
+      - 'src/pages/Buildings.tsx'
+      - 'src/pages/Economy.tsx'
+      - 'src/lib/referenceTaxonomy.ts'
+      - 'supabase/migrations/*resource_reference_storage.sql'
+      - 'tests/reference-taxonomy.test.js'
+      - 'tests/resource-file-policy.test.js'
+      - 'tests/reference-api.integration.test.js'
+      - '.github/workflows/reference-library-validation.yml'
+  push:
+    branches: [feature/film-reference-library]
+    paths:
+      - 'api/agent-run.js'
+      - 'api/agent-tools.js'
+      - 'api/reference-taxonomy.js'
+      - 'api/resource-file-policy.js'
+      - 'api/resource-files.js'
+      - 'api/resources.js'
+      - 'src/pages/Buildings.tsx'
+      - 'src/pages/Economy.tsx'
+      - 'supabase/migrations/*resource_reference_storage.sql'
+      - 'tests/reference-taxonomy.test.js'
+      - 'tests/resource-file-policy.test.js'
+      - 'tests/reference-api.integration.test.js'
+      - '.github/workflows/reference-library-validation.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  reference-library:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Focused reference tests
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ci-placeholder-not-a-real-key
+        run: node --test tests/reference-taxonomy.test.js tests/resource-file-policy.test.js tests/reference-api.integration.test.js
+      - name: Check changed API JavaScript syntax
+        run: |
+          node --check api/reference-taxonomy.js
+          node --check api/resource-file-policy.js
+          node --check api/resource-files.js
+          node --check api/resources.js
+          node --check api/agent-tools.js
+          node --check api/agent-run.js
+      - name: Production frontend build
+        run: npm run build
