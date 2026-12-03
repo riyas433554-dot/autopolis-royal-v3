@@ -114,18 +114,14 @@ SELECT s.profile_id, s.agent_id, 'scratch', NULL, NULL, 'academy',
        NULL
 FROM seed s CROSS JOIN stamp t;
 
-WITH seed AS (
-  SELECT n, 538 + n AS agent_id
-  FROM generate_series(1, 1516) AS g(n)
-),
-stamp AS (
-  SELECT '2026-11-29 09:49:37.079945+00'::timestamptz AS created_at
-)
-INSERT INTO public.agent_fleet_memberships
-  (agent_id, role_template_id, pool_status, assigned_building_slug,
-   last_claimed_at, created_at, updated_at)
-SELECT s.agent_id, NULL, 'bench', 'agent-academy', NULL, t.created_at, t.created_at
-FROM seed s CROSS JOIN stamp t;
+-- The applied agent_lifecycle_fleet_sync trigger creates one bench membership
+-- for each inserted Academy profile. Restore the historical timestamps after
+-- the trigger has created those rows.
+UPDATE public.agent_fleet_memberships
+SET created_at = '2026-11-29 09:49:37.079945+00'::timestamptz,
+    updated_at = '2026-11-29 09:49:37.079945+00'::timestamptz
+WHERE agent_id BETWEEN 539 AND 2054;
+
 
 WITH seed AS (
   SELECT n, 538 + n AS agent_id, 537 + n AS profile_id, 483 + n AS cycle_id
