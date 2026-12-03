@@ -470,7 +470,711 @@ begin
 
   if p_dependency_id is null or p_dependency_id < 1
      or p_producer_task_id is null or p_producer_task_id < 1
-     or coalesce(p_artifact_uri, '') !~ '^https://[^[:space:]]+
+     or coalesce(p_artifact_uri, '') !~ '^https://[^[:space:]]+  select status into v_producer_status
+  from public.tasks
+  where id = p_producer_task_id
+  for update;
+  if not found then
+    return jsonb_build_object('ok', false, 'code', 'producer_not_found');
+  end if;
+  if v_producer_status <> 'done' then
+    return jsonb_build_object('ok', false, 'code', 'producer_not_done');
+  end if;
+
+  update public.task_dependencies
+  set handoff_status = 'submitted',
+      artifact_uri = p_artifact_uri,
+      artifact_sha256 = lower(p_artifact_sha256),
+      artifact_version = p_artifact_version,
+      spec_version = p_spec_version,
+      qc_evidence = p_qc_evidence,
+      submitted_at = p_submitted_at,
+      accepted_at = null,
+      accepted_by = null,
+      rejection_reason = null
+  where id = p_dependency_id
+    and depends_on_task_id = p_producer_task_id
+    and handoff_status = p_expected_status
+  returning * into v_dependency;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'code', 'handoff_state_changed');
+  end if;
+
+  with recursive affected(task_id) as (
+    select p_producer_task_id
+    union
+    select d.task_id
+    from public.task_dependencies d
+    join affected a on d.depends_on_task_id = a.task_id
+  )
+  update public.task_dependencies d
+  set handoff_status = 'stale',
+      accepted_at = null,
+      accepted_by = null,
+      rejection_reason = 'Upstream artifact changed; resubmit and re-review.'
+  from affected a
+  where d.depends_on_task_id = a.task_id
+    and d.id <> p_dependency_id
+    and d.handoff_status in ('accepted', 'submitted');
+
+  return jsonb_build_object('ok', true, 'dependency', to_jsonb(v_dependency));
+end;
+$submit$;
+
+revoke all on function public.submit_task_handoff(bigint, integer, text, text, text, integer, text, jsonb, timestamptz)
+  from public, anon, authenticated;
+grant execute on function public.submit_task_handoff(bigint, integer, text, text, text, integer, text, jsonb, timestamptz)
+  to service_role;
+
+create or replace function public.accept_task_handoff(
+  p_dependency_id bigint,
+  p_producer_task_id integer,
+  p_accepted_at timestamptz,
+  p_accepted_by text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog, pg_temp
+as $accept$
+declare
+  v_producer_status text;
+  v_dependency public.task_dependencies%rowtype;
+begin
+  if p_dependency_id is null or p_dependency_id < 1
+     or p_producer_task_id is null or p_producer_task_id < 1
+     or p_accepted_at is null
+     or coalesce(length(trim(p_accepted_by)), 0) = 0 then
+    return jsonb_build_object('ok', false, 'code', 'invalid_acceptance');
+  end if;
+
+  perform pg_advisory_xact_lock(20261202, 84);
+  select status into v_producer_status
+  from public.tasks
+  where id = p_producer_task_id
+  for update;
+  if not found then
+    return jsonb_build_object('ok', false, 'code', 'producer_not_found');
+  end if;
+  if v_producer_status <> 'done' then
+    return jsonb_build_object('ok', false, 'code', 'producer_not_done');
+  end if;
+
+  update public.task_dependencies
+  set handoff_status = 'accepted',
+      accepted_at = p_accepted_at,
+      accepted_by = p_accepted_by,
+      rejection_reason = null
+  where id = p_dependency_id
+    and depends_on_task_id = p_producer_task_id
+    and handoff_status = 'submitted'
+  returning * into v_dependency;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'code', 'handoff_state_changed');
+  end if;
+  return jsonb_build_object('ok', true, 'dependency', to_jsonb(v_dependency));
+end;
+$accept$;
+
+revoke all on function public.accept_task_handoff(bigint, integer, timestamptz, text)
+  from public, anon, authenticated;
+grant execute on function public.accept_task_handoff(bigint, integer, timestamptz, text)
+  to service_role;
+
+     or coalesce(p_artifact_sha256, '') !~ '^[a-fA-F0-9]{64}
+  perform pg_advisory_xact_lock(20261202, 84);
+  select status into v_producer_status
+  from public.tasks
+  where id = p_producer_task_id
+  for update;
+  if not found then
+    return jsonb_build_object('ok', false, 'code', 'producer_not_found');
+  end if;
+  if v_producer_status <> 'done' then
+    return jsonb_build_object('ok', false, 'code', 'producer_not_done');
+  end if;
+
+  update public.task_dependencies
+  set handoff_status = 'submitted',
+      artifact_uri = p_artifact_uri,
+      artifact_sha256 = lower(p_artifact_sha256),
+      artifact_version = p_artifact_version,
+      spec_version = p_spec_version,
+      qc_evidence = p_qc_evidence,
+      submitted_at = p_submitted_at,
+      accepted_at = null,
+      accepted_by = null,
+      rejection_reason = null
+  where id = p_dependency_id
+    and depends_on_task_id = p_producer_task_id
+    and handoff_status = p_expected_status
+  returning * into v_dependency;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'code', 'handoff_state_changed');
+  end if;
+
+  with recursive affected(task_id) as (
+    select p_producer_task_id
+    union
+    select d.task_id
+    from public.task_dependencies d
+    join affected a on d.depends_on_task_id = a.task_id
+  )
+  update public.task_dependencies d
+  set handoff_status = 'stale',
+      accepted_at = null,
+      accepted_by = null,
+      rejection_reason = 'Upstream artifact changed; resubmit and re-review.'
+  from affected a
+  where d.depends_on_task_id = a.task_id
+    and d.id <> p_dependency_id
+    and d.handoff_status in ('accepted', 'submitted');
+
+  return jsonb_build_object('ok', true, 'dependency', to_jsonb(v_dependency));
+end;
+$submit$;
+
+revoke all on function public.submit_task_handoff(bigint, integer, text, text, text, integer, text, jsonb, timestamptz)
+  from public, anon, authenticated;
+grant execute on function public.submit_task_handoff(bigint, integer, text, text, text, integer, text, jsonb, timestamptz)
+  to service_role;
+
+create or replace function public.accept_task_handoff(
+  p_dependency_id bigint,
+  p_producer_task_id integer,
+  p_accepted_at timestamptz,
+  p_accepted_by text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog, pg_temp
+as $accept$
+declare
+  v_producer_status text;
+  v_dependency public.task_dependencies%rowtype;
+begin
+  if p_dependency_id is null or p_dependency_id < 1
+     or p_producer_task_id is null or p_producer_task_id < 1
+     or p_accepted_at is null
+     or coalesce(length(trim(p_accepted_by)), 0) = 0 then
+    return jsonb_build_object('ok', false, 'code', 'invalid_acceptance');
+  end if;
+
+  perform pg_advisory_xact_lock(20261202, 84);
+  select status into v_producer_status
+  from public.tasks
+  where id = p_producer_task_id
+  for update;
+  if not found then
+    return jsonb_build_object('ok', false, 'code', 'producer_not_found');
+  end if;
+  if v_producer_status <> 'done' then
+    return jsonb_build_object('ok', false, 'code', 'producer_not_done');
+  end if;
+
+  update public.task_dependencies
+  set handoff_status = 'accepted',
+      accepted_at = p_accepted_at,
+      accepted_by = p_accepted_by,
+      rejection_reason = null
+  where id = p_dependency_id
+    and depends_on_task_id = p_producer_task_id
+    and handoff_status = 'submitted'
+  returning * into v_dependency;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'code', 'handoff_state_changed');
+  end if;
+  return jsonb_build_object('ok', true, 'dependency', to_jsonb(v_dependency));
+end;
+$accept$;
+
+revoke all on function public.accept_task_handoff(bigint, integer, timestamptz, text)
+  from public, anon, authenticated;
+grant execute on function public.accept_task_handoff(bigint, integer, timestamptz, text)
+  to service_role;
+
+     or p_artifact_version is null or p_artifact_version < 1
+     or coalesce(length(trim(p_spec_version)), 0) = 0
+     or jsonb_typeof(p_qc_evidence) is distinct from 'object'
+     or p_submitted_at is null then
+    return jsonb_build_object('ok', false, 'code', 'invalid_handoff_evidence');
+  end if;
+
+  perform pg_advisory_xact_lock(20261202, 84);
+  select status into v_producer_status
+  from public.tasks
+  where id = p_producer_task_id
+  for update;
+  if not found then
+    return jsonb_build_object('ok', false, 'code', 'producer_not_found');
+  end if;
+  if v_producer_status <> 'done' then
+    return jsonb_build_object('ok', false, 'code', 'producer_not_done');
+  end if;
+
+  update public.task_dependencies
+  set handoff_status = 'submitted',
+      artifact_uri = p_artifact_uri,
+      artifact_sha256 = lower(p_artifact_sha256),
+      artifact_version = p_artifact_version,
+      spec_version = p_spec_version,
+      qc_evidence = p_qc_evidence,
+      submitted_at = p_submitted_at,
+      accepted_at = null,
+      accepted_by = null,
+      rejection_reason = null
+  where id = p_dependency_id
+    and depends_on_task_id = p_producer_task_id
+    and handoff_status = p_expected_status
+  returning * into v_dependency;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'code', 'handoff_state_changed');
+  end if;
+
+  with recursive affected(task_id) as (
+    select p_producer_task_id
+    union
+    select d.task_id
+    from public.task_dependencies d
+    join affected a on d.depends_on_task_id = a.task_id
+  )
+  update public.task_dependencies d
+  set handoff_status = 'stale',
+      accepted_at = null,
+      accepted_by = null,
+      rejection_reason = 'Upstream artifact changed; resubmit and re-review.'
+  from affected a
+  where d.depends_on_task_id = a.task_id
+    and d.id <> p_dependency_id
+    and d.handoff_status in ('accepted', 'submitted');
+
+  return jsonb_build_object('ok', true, 'dependency', to_jsonb(v_dependency));
+end;
+$submit$;
+
+revoke all on function public.submit_task_handoff(bigint, integer, text, text, text, integer, text, jsonb, timestamptz)
+  from public, anon, authenticated;
+grant execute on function public.submit_task_handoff(bigint, integer, text, text, text, integer, text, jsonb, timestamptz)
+  to service_role;
+
+create or replace function public.accept_task_handoff(
+  p_dependency_id bigint,
+  p_producer_task_id integer,
+  p_accepted_at timestamptz,
+  p_accepted_by text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog, pg_temp
+as $accept$
+declare
+  v_producer_status text;
+  v_dependency public.task_dependencies%rowtype;
+begin
+  if p_dependency_id is null or p_dependency_id < 1
+     or p_producer_task_id is null or p_producer_task_id < 1
+     or p_accepted_at is null
+     or coalesce(length(trim(p_accepted_by)), 0) = 0 then
+    return jsonb_build_object('ok', false, 'code', 'invalid_acceptance');
+  end if;
+
+  perform pg_advisory_xact_lock(20261202, 84);
+  select status into v_producer_status
+  from public.tasks
+  where id = p_producer_task_id
+  for update;
+  if not found then
+    return jsonb_build_object('ok', false, 'code', 'producer_not_found');
+  end if;
+  if v_producer_status <> 'done' then
+    return jsonb_build_object('ok', false, 'code', 'producer_not_done');
+  end if;
+
+  update public.task_dependencies
+  set handoff_status = 'accepted',
+      accepted_at = p_accepted_at,
+      accepted_by = p_accepted_by,
+      rejection_reason = null
+  where id = p_dependency_id
+    and depends_on_task_id = p_producer_task_id
+    and handoff_status = 'submitted'
+  returning * into v_dependency;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'code', 'handoff_state_changed');
+  end if;
+  return jsonb_build_object('ok', true, 'dependency', to_jsonb(v_dependency));
+end;
+$accept$;
+
+revoke all on function public.accept_task_handoff(bigint, integer, timestamptz, text)
+  from public, anon, authenticated;
+grant execute on function public.accept_task_handoff(bigint, integer, timestamptz, text)
+  to service_role;
+
+     or coalesce(p_artifact_sha256, '') !~ '^[a-fA-F0-9]{64}  select status into v_producer_status
+  from public.tasks
+  where id = p_producer_task_id
+  for update;
+  if not found then
+    return jsonb_build_object('ok', false, 'code', 'producer_not_found');
+  end if;
+  if v_producer_status <> 'done' then
+    return jsonb_build_object('ok', false, 'code', 'producer_not_done');
+  end if;
+
+  update public.task_dependencies
+  set handoff_status = 'submitted',
+      artifact_uri = p_artifact_uri,
+      artifact_sha256 = lower(p_artifact_sha256),
+      artifact_version = p_artifact_version,
+      spec_version = p_spec_version,
+      qc_evidence = p_qc_evidence,
+      submitted_at = p_submitted_at,
+      accepted_at = null,
+      accepted_by = null,
+      rejection_reason = null
+  where id = p_dependency_id
+    and depends_on_task_id = p_producer_task_id
+    and handoff_status = p_expected_status
+  returning * into v_dependency;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'code', 'handoff_state_changed');
+  end if;
+
+  with recursive affected(task_id) as (
+    select p_producer_task_id
+    union
+    select d.task_id
+    from public.task_dependencies d
+    join affected a on d.depends_on_task_id = a.task_id
+  )
+  update public.task_dependencies d
+  set handoff_status = 'stale',
+      accepted_at = null,
+      accepted_by = null,
+      rejection_reason = 'Upstream artifact changed; resubmit and re-review.'
+  from affected a
+  where d.depends_on_task_id = a.task_id
+    and d.id <> p_dependency_id
+    and d.handoff_status in ('accepted', 'submitted');
+
+  return jsonb_build_object('ok', true, 'dependency', to_jsonb(v_dependency));
+end;
+$submit$;
+
+revoke all on function public.submit_task_handoff(bigint, integer, text, text, text, integer, text, jsonb, timestamptz)
+  from public, anon, authenticated;
+grant execute on function public.submit_task_handoff(bigint, integer, text, text, text, integer, text, jsonb, timestamptz)
+  to service_role;
+
+create or replace function public.accept_task_handoff(
+  p_dependency_id bigint,
+  p_producer_task_id integer,
+  p_accepted_at timestamptz,
+  p_accepted_by text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog, pg_temp
+as $accept$
+declare
+  v_producer_status text;
+  v_dependency public.task_dependencies%rowtype;
+begin
+  if p_dependency_id is null or p_dependency_id < 1
+     or p_producer_task_id is null or p_producer_task_id < 1
+     or p_accepted_at is null
+     or coalesce(length(trim(p_accepted_by)), 0) = 0 then
+    return jsonb_build_object('ok', false, 'code', 'invalid_acceptance');
+  end if;
+
+  perform pg_advisory_xact_lock(20261202, 84);
+  select status into v_producer_status
+  from public.tasks
+  where id = p_producer_task_id
+  for update;
+  if not found then
+    return jsonb_build_object('ok', false, 'code', 'producer_not_found');
+  end if;
+  if v_producer_status <> 'done' then
+    return jsonb_build_object('ok', false, 'code', 'producer_not_done');
+  end if;
+
+  update public.task_dependencies
+  set handoff_status = 'accepted',
+      accepted_at = p_accepted_at,
+      accepted_by = p_accepted_by,
+      rejection_reason = null
+  where id = p_dependency_id
+    and depends_on_task_id = p_producer_task_id
+    and handoff_status = 'submitted'
+  returning * into v_dependency;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'code', 'handoff_state_changed');
+  end if;
+  return jsonb_build_object('ok', true, 'dependency', to_jsonb(v_dependency));
+end;
+$accept$;
+
+revoke all on function public.accept_task_handoff(bigint, integer, timestamptz, text)
+  from public, anon, authenticated;
+grant execute on function public.accept_task_handoff(bigint, integer, timestamptz, text)
+  to service_role;
+
+     or coalesce(p_artifact_sha256, '') !~ '^[a-fA-F0-9]{64}
+  perform pg_advisory_xact_lock(20261202, 84);
+  select status into v_producer_status
+  from public.tasks
+  where id = p_producer_task_id
+  for update;
+  if not found then
+    return jsonb_build_object('ok', false, 'code', 'producer_not_found');
+  end if;
+  if v_producer_status <> 'done' then
+    return jsonb_build_object('ok', false, 'code', 'producer_not_done');
+  end if;
+
+  update public.task_dependencies
+  set handoff_status = 'submitted',
+      artifact_uri = p_artifact_uri,
+      artifact_sha256 = lower(p_artifact_sha256),
+      artifact_version = p_artifact_version,
+      spec_version = p_spec_version,
+      qc_evidence = p_qc_evidence,
+      submitted_at = p_submitted_at,
+      accepted_at = null,
+      accepted_by = null,
+      rejection_reason = null
+  where id = p_dependency_id
+    and depends_on_task_id = p_producer_task_id
+    and handoff_status = p_expected_status
+  returning * into v_dependency;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'code', 'handoff_state_changed');
+  end if;
+
+  with recursive affected(task_id) as (
+    select p_producer_task_id
+    union
+    select d.task_id
+    from public.task_dependencies d
+    join affected a on d.depends_on_task_id = a.task_id
+  )
+  update public.task_dependencies d
+  set handoff_status = 'stale',
+      accepted_at = null,
+      accepted_by = null,
+      rejection_reason = 'Upstream artifact changed; resubmit and re-review.'
+  from affected a
+  where d.depends_on_task_id = a.task_id
+    and d.id <> p_dependency_id
+    and d.handoff_status in ('accepted', 'submitted');
+
+  return jsonb_build_object('ok', true, 'dependency', to_jsonb(v_dependency));
+end;
+$submit$;
+
+revoke all on function public.submit_task_handoff(bigint, integer, text, text, text, integer, text, jsonb, timestamptz)
+  from public, anon, authenticated;
+grant execute on function public.submit_task_handoff(bigint, integer, text, text, text, integer, text, jsonb, timestamptz)
+  to service_role;
+
+create or replace function public.accept_task_handoff(
+  p_dependency_id bigint,
+  p_producer_task_id integer,
+  p_accepted_at timestamptz,
+  p_accepted_by text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog, pg_temp
+as $accept$
+declare
+  v_producer_status text;
+  v_dependency public.task_dependencies%rowtype;
+begin
+  if p_dependency_id is null or p_dependency_id < 1
+     or p_producer_task_id is null or p_producer_task_id < 1
+     or p_accepted_at is null
+     or coalesce(length(trim(p_accepted_by)), 0) = 0 then
+    return jsonb_build_object('ok', false, 'code', 'invalid_acceptance');
+  end if;
+
+  perform pg_advisory_xact_lock(20261202, 84);
+  select status into v_producer_status
+  from public.tasks
+  where id = p_producer_task_id
+  for update;
+  if not found then
+    return jsonb_build_object('ok', false, 'code', 'producer_not_found');
+  end if;
+  if v_producer_status <> 'done' then
+    return jsonb_build_object('ok', false, 'code', 'producer_not_done');
+  end if;
+
+  update public.task_dependencies
+  set handoff_status = 'accepted',
+      accepted_at = p_accepted_at,
+      accepted_by = p_accepted_by,
+      rejection_reason = null
+  where id = p_dependency_id
+    and depends_on_task_id = p_producer_task_id
+    and handoff_status = 'submitted'
+  returning * into v_dependency;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'code', 'handoff_state_changed');
+  end if;
+  return jsonb_build_object('ok', true, 'dependency', to_jsonb(v_dependency));
+end;
+$accept$;
+
+revoke all on function public.accept_task_handoff(bigint, integer, timestamptz, text)
+  from public, anon, authenticated;
+grant execute on function public.accept_task_handoff(bigint, integer, timestamptz, text)
+  to service_role;
+
+     or p_artifact_version is null or p_artifact_version < 1
+     or coalesce(length(trim(p_spec_version)), 0) = 0
+     or jsonb_typeof(p_qc_evidence) is distinct from 'object'
+     or p_submitted_at is null then
+    return jsonb_build_object('ok', false, 'code', 'invalid_handoff_evidence');
+  end if;
+
+  perform pg_advisory_xact_lock(20261202, 84);
+  select status into v_producer_status
+  from public.tasks
+  where id = p_producer_task_id
+  for update;
+  if not found then
+    return jsonb_build_object('ok', false, 'code', 'producer_not_found');
+  end if;
+  if v_producer_status <> 'done' then
+    return jsonb_build_object('ok', false, 'code', 'producer_not_done');
+  end if;
+
+  update public.task_dependencies
+  set handoff_status = 'submitted',
+      artifact_uri = p_artifact_uri,
+      artifact_sha256 = lower(p_artifact_sha256),
+      artifact_version = p_artifact_version,
+      spec_version = p_spec_version,
+      qc_evidence = p_qc_evidence,
+      submitted_at = p_submitted_at,
+      accepted_at = null,
+      accepted_by = null,
+      rejection_reason = null
+  where id = p_dependency_id
+    and depends_on_task_id = p_producer_task_id
+    and handoff_status = p_expected_status
+  returning * into v_dependency;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'code', 'handoff_state_changed');
+  end if;
+
+  with recursive affected(task_id) as (
+    select p_producer_task_id
+    union
+    select d.task_id
+    from public.task_dependencies d
+    join affected a on d.depends_on_task_id = a.task_id
+  )
+  update public.task_dependencies d
+  set handoff_status = 'stale',
+      accepted_at = null,
+      accepted_by = null,
+      rejection_reason = 'Upstream artifact changed; resubmit and re-review.'
+  from affected a
+  where d.depends_on_task_id = a.task_id
+    and d.id <> p_dependency_id
+    and d.handoff_status in ('accepted', 'submitted');
+
+  return jsonb_build_object('ok', true, 'dependency', to_jsonb(v_dependency));
+end;
+$submit$;
+
+revoke all on function public.submit_task_handoff(bigint, integer, text, text, text, integer, text, jsonb, timestamptz)
+  from public, anon, authenticated;
+grant execute on function public.submit_task_handoff(bigint, integer, text, text, text, integer, text, jsonb, timestamptz)
+  to service_role;
+
+create or replace function public.accept_task_handoff(
+  p_dependency_id bigint,
+  p_producer_task_id integer,
+  p_accepted_at timestamptz,
+  p_accepted_by text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog, pg_temp
+as $accept$
+declare
+  v_producer_status text;
+  v_dependency public.task_dependencies%rowtype;
+begin
+  if p_dependency_id is null or p_dependency_id < 1
+     or p_producer_task_id is null or p_producer_task_id < 1
+     or p_accepted_at is null
+     or coalesce(length(trim(p_accepted_by)), 0) = 0 then
+    return jsonb_build_object('ok', false, 'code', 'invalid_acceptance');
+  end if;
+
+  perform pg_advisory_xact_lock(20261202, 84);
+  select status into v_producer_status
+  from public.tasks
+  where id = p_producer_task_id
+  for update;
+  if not found then
+    return jsonb_build_object('ok', false, 'code', 'producer_not_found');
+  end if;
+  if v_producer_status <> 'done' then
+    return jsonb_build_object('ok', false, 'code', 'producer_not_done');
+  end if;
+
+  update public.task_dependencies
+  set handoff_status = 'accepted',
+      accepted_at = p_accepted_at,
+      accepted_by = p_accepted_by,
+      rejection_reason = null
+  where id = p_dependency_id
+    and depends_on_task_id = p_producer_task_id
+    and handoff_status = 'submitted'
+  returning * into v_dependency;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'code', 'handoff_state_changed');
+  end if;
+  return jsonb_build_object('ok', true, 'dependency', to_jsonb(v_dependency));
+end;
+$accept$;
+
+revoke all on function public.accept_task_handoff(bigint, integer, timestamptz, text)
+  from public, anon, authenticated;
+grant execute on function public.accept_task_handoff(bigint, integer, timestamptz, text)
+  to service_role;
+
+     or p_artifact_version is null or p_artifact_version < 1
+     or coalesce(length(trim(p_spec_version)), 0) = 0
+     or jsonb_typeof(p_qc_evidence) is distinct from 'object'
+     or p_submitted_at is null then
+    return jsonb_build_object('ok', false, 'code', 'invalid_handoff_evidence');
+  end if;
+
   perform pg_advisory_xact_lock(20261202, 84);
   select status into v_producer_status
   from public.tasks
