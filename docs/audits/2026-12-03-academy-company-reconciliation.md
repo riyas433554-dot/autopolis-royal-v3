@@ -84,3 +84,8 @@ A candidate migration was found on branch `backup/pr39-fleet-capacity-order-fix-
 This candidate is evidence that one historical workstream *proposed* IDs 1–37, not proof that those are the approved canonical companies. It also includes the two rows explicitly named AppCraft/WebNest demo seeds. It conflicts with the former IDs 14–50 assumption and with the live fact that 48 rows are not explicitly marked demo. Do not apply or use its ID range as the canonical registry.
 
 The correct state is therefore: **50 live company rows; two explicitly demo-named rows; 48 other rows; a 37-company target; no signed-off stable-key mapping yet.** This mapping conflict is an active blocker, not a seat-allocation task that can safely be automated.
+
+
+## Candidate branch CI evidence
+
+The candidate Academy/fleet branch passed its Autopolis CI run `46284628709` on 2026-11-29. Its unit tests assert the 37 × 40 target, deterministic 1,480 company candidates + 520 reserve, and preservation of surplus identities/memberships. A static test checks SQL transaction and named DO-block delimiters; targeted lint and the production frontend build passed. This run did not execute the migration against PostgreSQL or validate the numeric ID 1–37 roster against a signed-off stable-key registry. Treat it as candidate logic test evidence only.
