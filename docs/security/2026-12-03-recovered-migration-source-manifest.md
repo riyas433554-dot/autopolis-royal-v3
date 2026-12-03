@@ -63,7 +63,7 @@ A full name-and-body comparison of all 23 migration files on `main` against the 
 The 23 current `main` migration files classify as follows when compared by migration name and stored applied body:
 - **17** applied migration bodies match their `main` files exactly.
 - `external_video_render_jobs` matches except for one final newline in the `main` file.
-- Three same-named `main` files are materially different from their applied bodies; the exact applied bodies are restored separately above:
+- Three same-named `main` files are not byte-identical because comments/formatting differ, but their SQL operations are semantically equivalent. The exact applied bodies are restored separately above for byte-level provenance:
   - `video_account_reference_binding`: `main` file version `20261202000100`, applied version `20261202054641`.
   - `persist_video_task_routing`: `main` file version `20261202000200`, applied version `20261202055251`.
   - `expand_media_deliverable_types`: `main` file version `20261202000300`, applied version `20261202063944`.
