@@ -107,4 +107,4 @@ jobs:
         with:
           node-version: 22
       - name: Run dependency policy and atomic-ledger contract tests
-        run: node --test tests/task-dependency-policy.test.js
+        run: node --test tests/task-dependency-policy.test.js tests/task-handoff-invalidation.test.js
