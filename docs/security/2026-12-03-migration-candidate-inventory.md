@@ -104,3 +104,15 @@ Notable checked refs included:
 The repository's first two Actions artifact pages were also checked for artifact names that indicate migration, schema, PostgreSQL, SQL, Academy, or fleet archives. No clearly named migration-source archive was identified. Artifact names are not proof of archive contents; binary artifact inspection remains open if a plausible archive/run is located.
 
 A roster-related candidate was also examined directly: branch `backup/pr39-fleet-capacity-order-fix-20261129`, file `20261129160000_academy_37_company_40_fleet.sql`, blob SHA `e98d18a82360479884c4297365716b22bd7be9a9`. It assigns canonical inclusion by numeric IDs 1–37, not stable company keys, and has material lifecycle effects. It is not accepted as the approved roster or as an original applied migration source.
+
+
+## Candidate fleet CI evidence — limits of validation
+
+The candidate fleet branch commit `2fbf0749a0fb55716b20e5e776dede1b02f1824d` (branch `feat/academy-37x40-hard-training-20261129`) has a successful Autopolis CI run:
+- Run ID: `46284628709`, run number 694.
+- `npm test` passed; the log includes tests for a 37-company × 40-seat target, 1,480 company candidates + 520 reserve, preservation/archive behavior, and balanced SQL DO-block delimiters/transaction boundaries.
+- The changed Academy fleet sources passed targeted ESLint and the production frontend build completed.
+- The full-repository lint step still reported 102 findings (96 errors, 6 warnings); this workflow treated the known baseline-debt step as non-blocking.
+- The workflow did **not** apply the migration to PostgreSQL, replay the migration chain, or prove that numeric IDs 1–37 are the approved company roster. No workflow artifact was attached to that run.
+
+This is useful application/unit-test evidence for the candidate branch, not proof of migration equivalence or production DB safety. Keep the candidate unapproved until stable-key roster mapping and isolated PostgreSQL replay are completed.
