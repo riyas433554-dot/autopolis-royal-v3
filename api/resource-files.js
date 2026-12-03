@@ -25,7 +25,7 @@ export default async function handler(req, res) {
 
     if (body.action === 'complete') {
       const path = String(body.path || '');
-      const match = /^references\\/[a-f0-9-]{36}-[a-zA-Z0-9._-]{1,120}$/.test(path);
+      const match = /^references\/[a-f0-9-]{36}-[a-zA-Z0-9._-]{1,120}$/.test(path);
       if (!match) return res.status(400).json({ error: 'Invalid uploaded file path' });
       const checked = validateResourceFile(body);
       if (!checked.ok) return res.status(400).json({ error: checked.error });
@@ -36,7 +36,7 @@ export default async function handler(req, res) {
       const uploaded = (entries || []).find(item => item.name === fileName);
       if (!uploaded) return res.status(409).json({ error: 'Upload not found in private storage; retry the upload' });
       const actualSize = Number(uploaded.metadata?.size || 0);
-      if (!actualSize || actualSize > checked.size_bytes || actualSize > 100 * 1024 * 1024) {
+      if (!actualSize || actualSize !== checked.size_bytes || actualSize > 100 * 1024 * 1024) {
         await supabase.storage.from(RESOURCE_BUCKET).remove([path]);
         return res.status(400).json({ error: 'Uploaded file size did not match the prepared file' });
       }
