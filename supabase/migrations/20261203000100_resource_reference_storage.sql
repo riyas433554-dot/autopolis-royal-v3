@@ -96,9 +96,3 @@ from (values
 where not exists (
   select 1 from public.resources existing where lower(existing.title) = lower(source.title)
 );
-update public.resources set category = 'film-cinema', reference_kind = 'website', reference_status = 'active'
-where title in (
-  'Film Vibes — film, commercial and music-video shot references',
-  'Flim.ai (Film.AI) — searchable film stills and visual moodboards',
-  'ShotDeck — searchable cinematic stills and clips'
-);
