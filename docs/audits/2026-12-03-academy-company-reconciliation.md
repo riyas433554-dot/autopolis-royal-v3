@@ -89,3 +89,16 @@ The correct state is therefore: **50 live company rows; two explicitly demo-name
 ## Candidate branch CI evidence
 
 The candidate Academy/fleet branch passed its Autopolis CI run `46284628709` on 2026-11-29. Its unit tests assert the 37 × 40 target, deterministic 1,480 company candidates + 520 reserve, and preservation of surplus identities/memberships. A static test checks SQL transaction and named DO-block delimiters; targeted lint and the production frontend build passed. This run did not execute the migration against PostgreSQL or validate the numeric ID 1–37 roster against a signed-off stable-key registry. Treat it as candidate logic test evidence only.
+
+
+## Building-field repair candidate — stronger join verification
+
+A fresh read-only join across `agent_lifecycle_profiles`, `agents`, `companies`, and `agent_role_templates` returned:
+- 17 joined rows;
+- 17 distinct profile IDs, 17 distinct agent IDs, 17 distinct company IDs, and 17 distinct role-template IDs;
+- all 17 company `building_slug` values equal their linked role template's `default_building_slug`;
+- all 17 have `assigned_building_slug IS NULL`.
+
+The affected profile IDs are 73–89 and agent IDs are 74–90. The set includes company IDs 1–17 (including the two explicitly demo-named AppCraft/WebNest records and the 15 portfolio-seed companies). This repair is independent of choosing the canonical 37-company roster: it would fill a missing location field from two already-matching linked values, not change company assignment, lifecycle, role, or membership.
+
+No update was executed. It still requires a backup/restore test, before/after snapshot, and explicit approval before any production write.
