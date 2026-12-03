@@ -297,21 +297,22 @@
     },
     {
       "path": "supabase/migrations/20261202000100_video_account_reference_binding.sql",
-      "reason": "Body differs from applied source; use recovered 20261202054641 version."
+      "reason": "Main body is not byte-identical because comments/formatting differ; SQL operations are semantically equivalent. Use recovered exact applied body for byte-level replay."
     },
     {
       "path": "supabase/migrations/20261202000200_persist_video_task_routing.sql",
-      "reason": "Body differs from applied source; use recovered 20261202055251 version."
+      "reason": "Main body is not byte-identical because comments/formatting differ; SQL operations are semantically equivalent. Use recovered exact applied body for byte-level replay."
     },
     {
       "path": "supabase/migrations/20261202000300_expand_media_deliverable_types.sql",
-      "reason": "Body differs from applied source; use recovered 20261202063944 version."
+      "reason": "Main body is not byte-identical because comments/formatting differ; SQL operations are semantically equivalent. Use recovered exact applied body for byte-level replay."
     }
   ],
   "notes": [
     "17 current main files match applied bodies exactly.",
     "external_video_render_jobs differs only by one trailing newline.",
-    "13 applied bodies are restored as exact source files on this recovery branch.",
-    "All 13 restored source files were fetched back and compared exactly to the stored source strings."
+    "Three other same-named main files differ only in comments/formatting; their exact applied bodies are restored separately for byte-level replay.",
+    "13 exact applied bodies are restored: 10 not present under their applied migration names in the migration directory, plus 3 formatting-only main equivalents.",
+    "Two main-only migration files have no applied-history row and are excluded from the replay."
   ]
 }
