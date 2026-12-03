@@ -151,3 +151,24 @@ test('agent resource search is active-only, category-filterable, and strips stor
   assert.equal(result.resources[0].file_url, 'https://signed.example/agent-file');
   assert.equal('storage_path' in result.resources[0], false);
 });
+
+
+test('resource DELETE requires owner token before database access', async () => {
+  const client = { from: () => { throw new Error('database must not be touched'); } };
+  const res = response();
+  await createResourcesHandler({ client, env })(request('DELETE', { id: 7 }), res);
+  assert.equal(res.statusCode, 401);
+});
+
+test('file complete requires owner token before private storage access', async () => {
+  const client = { storage: { from: () => { throw new Error('storage must not be touched'); } } };
+  const res = response();
+  await createResourceFilesHandler({ client, env })(request('POST', {
+    action: 'complete',
+    path: 'references/12345678-1234-1234-1234-123456789abc-ref.png',
+    file_name: 'ref.png',
+    mime_type: 'image/png',
+    size_bytes: 12,
+  }), res);
+  assert.equal(res.statusCode, 401);
+});
