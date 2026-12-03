@@ -1,7 +1,6 @@
 import supabase from './db-client.js';
 import { normalizeReferenceUrl } from './video-renderer.js';
 import { canPassMediaTask, requiresPreviewReview } from './media-acceptance.js';
-import { invalidateDownstreamHandoffs } from './task-handoff-invalidation.js';
 
 function isOwner(req) {
   const token = process.env.AUTOPOLIS_LIFECYCLE_ADMIN_TOKEN || '';
@@ -138,11 +137,17 @@ export default async function handler(req, res) {
         patch.lease_expires_at = null;
         patch.lease_token = null;
       }
+      if (status === 'queued') {
+        const { data, error } = await supabase.rpc('requeue_task_and_invalidate_handoffs', {
+          p_task_id: Number(id),
+          p_patch: patch,
+        });
+        if (error) throw error;
+        if (!data) return res.status(404).json({ error: 'Task not found' });
+        return res.status(200).json(data);
+      }
       const { data, error } = await supabase.from('tasks').update(patch).eq('id', id).select().single();
       if (error) throw error;
-      if (status === 'queued') {
-        await invalidateDownstreamHandoffs(supabase, id, 'Producer task was re-queued; previous artifact handoffs are stale.');
-      }
       return res.status(200).json(data);
     }
     if (req.method === 'DELETE') {
