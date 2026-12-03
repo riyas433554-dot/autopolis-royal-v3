@@ -118,3 +118,17 @@ Further PR changed-file and patch inspection found these candidate artifacts:
 
 PR #38's three same-suffix fleet SQL patches are useful leads, but timestamp and content provenance still need confirmation against the applied migration source. PR #39/#40/#61 contain related implementation work, not exact matches for the corresponding applied migration records. No candidate has been copied into `main` or replayed. The original SQL for the composite media asset-selection fix and the RLS-enable migration remains unlocated.
 
+
+
+## Privilege inventory refinement — 2026-12-03
+
+A fresh read-only PostgreSQL catalog query enumerated the exact 25 public tables on which both `anon` and `authenticated` have all seven checked table privileges: `SELECT`, `INSERT`, `UPDATE`, `DELETE`, `TRUNCATE`, `REFERENCES`, and `TRIGGER`.
+
+Tables:
+`activity`, `agent_lifecycle_events`, `agent_lifecycle_profiles`, `agent_training_cycles`, `agents`, `awards`, `bookmarks`, `buildings`, `client_leads`, `comments`, `companies`, `company_members`, `connected_accounts`, `conversations`, `deals`, `dispatch_inbox`, `messages`, `notifications`, `posts`, `profiles`, `resources`, `reviews`, `scheduled_posts`, `tasks`, `treasury_txns`.
+
+The other 7 of 32 public tables did not show those seven privileges in this effective-privilege query. The 25-table result applies to both roles, not just `anon`.
+
+A separate read-only `pg_default_acl` expansion confirmed that both `postgres` and `supabase_admin` default table ACLs grant each of `anon` and `authenticated`: `SELECT`, `INSERT`, `UPDATE`, `DELETE`, `TRUNCATE`, `REFERENCES`, `TRIGGER`, and PostgreSQL 17 `MAINTAIN` (all with `is_grantable=false`). The same default ACLs also grant those privileges to `service_role`; do not revoke service-role privileges as part of client hardening.
+
+These checks are still catalog privilege evidence, not a live exploit test. No privileges were changed. The proposed isolated-copy revocation must be checked against every actual insert/update/delete path before production approval.
