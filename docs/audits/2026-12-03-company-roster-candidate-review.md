@@ -129,3 +129,21 @@ The live `agent_fleet_config` row currently has:
 The candidate migration would change this to `target_capacity = 2000`, `reserve_floor_percent = 26`, `max_parallel_jobs = 8`, yielding a 1,480 company-candidate cap and 520 Academy reserve floor. Thus the intended 2,000-person fleet target is **not currently configured in production**. The candidate migration is not merely a roster label change; it changes capacity and reserve policy plus the membership synchronization function.
 
 No configuration was changed.
+
+
+## Additional function behavior changes in the candidate
+
+The candidate migration also replaces `sync_agent_fleet_membership()`:
+- Live function currently counts every `pool_status='active'` membership when calculating the cap for both `city_staff` and `company` lifecycle profiles.
+- Candidate function keeps city staff active separately and counts only company lifecycle profiles toward the 1,480 company-active cap.
+
+The candidate also adds `promote_academy_agent_level(integer)`, which is absent from production today. It requires a passed practical cycle, score at least 80, fewer than 10 mistakes, a non-empty submission, and evaluation evidence before promotion to the next Academy level.
+
+These are behavior changes, not just roster metadata. The candidate should be decomposed into separately reviewed work:
+1. stable company registry and 37/13 classification;
+2. capacity/reserve policy;
+3. existing-worker transition and reserve archival;
+4. Academy practical-promotion gate;
+5. fleet membership trigger semantics.
+
+Each part needs independent PostgreSQL 17 tests and rollback checks. Do not apply the whole candidate migration as one unreviewed block.
