@@ -12,6 +12,9 @@ export function getLlmConfig({ task = {}, agentId, role } = {}) {
     }
   }
   const routed = routeModelForTask({ ...task, agentId, role }, registry, assignments);
+  const compatible = registry.filter(item =>
+    item.model !== routed.model || item.provider !== routed.provider
+  ).filter(item => item.tasks.includes(routed.taskType) || item.tasks.includes('*'));
   return {
     provider: routed.provider,
     apiKey: routed.apiKey,
@@ -20,6 +23,9 @@ export function getLlmConfig({ task = {}, agentId, role } = {}) {
     access: routed.access,
     taskType: routed.taskType,
     selection: routed.selection,
+    // Explicit agent/role/task assignments remain strict; normal routing can
+    // fail over only to configured providers supporting the same task.
+    fallbackProviders: routed.selection === 'assigned' ? [] : compatible,
     maxTokens: (() => {
       const value = Number(process.env.AUTOPOLIS_LLM_MAX_TOKENS || 8000);
       return Number.isInteger(value) && value >= 1024 && value <= 16000 ? value : 8000;
@@ -42,8 +48,24 @@ function providerError(payload, status) {
   return String(payload?.error?.message || payload?.message || payload?.detail || 'LLM provider returned HTTP ' + status).slice(0, 500);
 }
 
-export async function callChatCompletion(config, messages, maxTokens, options = {}) {
-  if (!config.apiKey || !config.model) throw new Error('LLM runtime is not configured');
+const cooldowns = new Map();
+const DEFAULT_COOLDOWN_MS = 30_000;
+const MAX_PROVIDER_ATTEMPTS = 3;
+
+function providerKey(provider) {
+  return [provider.provider, provider.model, provider.endpoint].join('|');
+}
+
+function retryableStatus(status) {
+  return status === 408 || status === 425 || status === 429 || status >= 500;
+}
+
+function retryableNetworkError(error) {
+  return error instanceof TypeError || error?.name === 'AbortError' || error?.name === 'TimeoutError' ||
+    error?.code === 'ECONNRESET' || error?.code === 'ETIMEDOUT' || error?.code === 'EAI_AGAIN';
+}
+
+async function requestProvider(config, messages, maxTokens, options) {
   const endpoint = new URL(config.endpoint);
   const localHttp = endpoint.protocol === 'http:' && ['localhost', '127.0.0.1', '::1'].includes(endpoint.hostname);
   if (endpoint.protocol !== 'https:' && !localHttp) throw new Error('LLM endpoint must use HTTPS (HTTP allowed only for localhost)');
@@ -61,7 +83,8 @@ export async function callChatCompletion(config, messages, maxTokens, options = 
   if (options.parallelToolCalls !== undefined) body.parallel_tool_calls = options.parallelToolCalls;
   if (options.responseFormat) body.response_format = options.responseFormat;
 
-  let response = await fetch(endpoint, {
+  const fetchImpl = options.fetchImpl || fetch;
+  let response = await fetchImpl(endpoint, {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + config.apiKey, 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify(body),
@@ -76,18 +99,65 @@ export async function callChatCompletion(config, messages, maxTokens, options = 
     let fulfilled = false;
     for (let attempt = 0; attempt < 40 && Date.now() < pollDeadline; attempt++) {
       await new Promise(resolve => setTimeout(resolve, Math.min(1500, Math.max(0, pollDeadline - Date.now()))));
-      response = await fetch(statusUrl, {
+      response = await fetchImpl(statusUrl, {
         headers: { Authorization: 'Bearer ' + config.apiKey, Accept: 'application/json', 'NVCF-POLL-SECONDS': '10' },
         signal: AbortSignal.timeout(Math.min(10000, Math.max(1000, pollDeadline - Date.now()))),
       });
       payload = await readJson(response);
       if (response.status === 202) continue;
-      if (!response.ok) throw new Error(providerError(payload, response.status));
+      if (!response.ok) {
+        const error = new Error(providerError(payload, response.status));
+        error.status = response.status;
+        throw error;
+      }
       fulfilled = true;
       break;
     }
     if (!fulfilled) throw new Error('NVIDIA inference is still pending after 60 seconds; retry the task');
   }
-  if (!response.ok) throw new Error(providerError(payload, response.status));
+  if (!response.ok) {
+    const error = new Error(providerError(payload, response.status));
+    error.status = response.status;
+    throw error;
+  }
   return payload;
+}
+
+export async function callChatCompletion(config, messages, maxTokens, options = {}) {
+  if (!config.apiKey || !config.model) throw new Error('LLM runtime is not configured');
+  const providers = [config, ...(Array.isArray(config.fallbackProviders) ? config.fallbackProviders : [])]
+    .filter(item => item?.apiKey && item?.model && item?.endpoint)
+    .filter((item, index, all) => all.findIndex(other => providerKey(other) === providerKey(item)) === index)
+    .slice(0, Math.max(1, Math.min(MAX_PROVIDER_ATTEMPTS, Number(options.maxProviderAttempts) || MAX_PROVIDER_ATTEMPTS)));
+  if (!providers.length) throw new Error('No configured LLM provider available');
+
+  const now = typeof options.now === 'function' ? options.now : Date.now;
+  const cooldownMs = Number.isFinite(options.cooldownMs) ? Math.max(0, options.cooldownMs) : DEFAULT_COOLDOWN_MS;
+  const currentTime = now();
+  const ready = providers.filter(item => (cooldowns.get(providerKey(item)) || 0) <= currentTime);
+  // If every candidate is cooling down, make one bounded attempt against the
+  // earliest-expiring candidate rather than leaving the task permanently stuck.
+  const candidates = ready.length ? ready : [providers.slice().sort((a, b) =>
+    (cooldowns.get(providerKey(a)) || 0) - (cooldowns.get(providerKey(b)) || 0)
+  )[0]];
+
+  let lastError;
+  for (const provider of candidates) {
+    try {
+      const payload = await requestProvider(provider, messages, maxTokens, options);
+      cooldowns.delete(providerKey(provider));
+      return payload;
+    } catch (error) {
+      lastError = error;
+      const transient = retryableStatus(error?.status) || retryableNetworkError(error);
+      if (!transient) throw error;
+      cooldowns.set(providerKey(provider), now() + cooldownMs);
+    }
+  }
+  throw lastError || new Error('All configured LLM providers failed');
+}
+
+// Exposed for deterministic unit-test isolation; does not alter provider config.
+export function resetProviderCooldowns() {
+  cooldowns.clear();
 }
