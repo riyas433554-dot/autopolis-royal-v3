@@ -1,5 +1,6 @@
 import supabase from './db-client.js';
 import { isResourceOwner, RESOURCE_BUCKET } from './resource-file-policy.js';
+import { normalizeReferenceCategory, normalizeReferenceTags, REFERENCE_TYPES } from './reference-taxonomy.js';
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -22,7 +23,7 @@ export default async function handler(req, res) {
     }
     if (req.method === 'POST') {
       if (!isResourceOwner(req)) return res.status(401).json({ error: 'Owner lifecycle token required to add reference links' });
-      const { title, url, type, tags } = req.body || {};
+      const { title, url, type, tags, category, subcategory, description, attribution, license, reference_kind, version_label } = req.body || {};
       if (typeof title !== 'string' || !title.trim()) return res.status(400).json({ error: 'title required' });
       const normalizedUrl = String(url || '').trim();
       if (normalizedUrl) {
@@ -33,9 +34,17 @@ export default async function handler(req, res) {
       }
       const allowedTypes = new Set(['reference', 'asset', 'link', 'guide', 'dataset']);
       const resourceType = allowedTypes.has(type) ? type : 'reference';
+      const normalizedKind = REFERENCE_TYPES.includes(reference_kind) ? reference_kind : (resourceType === 'link' ? 'website' : 'other');
       const { data, error } = await supabase.from('resources').insert({
         title: title.trim().slice(0, 180), url: normalizedUrl, type: resourceType,
-        tags: String(tags || '').slice(0, 500), added_by: 'Owner',
+        tags: normalizeReferenceTags(tags).join(', '), category: normalizeReferenceCategory(category),
+        subcategory: String(subcategory || '').trim().slice(0, 100) || null,
+        description: String(description || '').trim().slice(0, 2000) || null,
+        attribution: String(attribution || '').trim().slice(0, 250) || null,
+        license: String(license || '').trim().slice(0, 120) || null,
+        reference_kind: normalizedKind,
+        version_label: String(version_label || '').trim().slice(0, 80) || null,
+        reference_status: 'active', added_by: 'Owner',
       }).select().single();
       if (error) throw error;
       await supabase.from('activity').insert({ type: 'event', title: 'Owner added a resource: ' + data.title, building_slug: 'grand-library', detail: `${data.type} · ${data.tags || 'no tags'} · Store 1 of the Resource Library` });
