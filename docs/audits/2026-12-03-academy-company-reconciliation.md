@@ -126,3 +126,12 @@ There are 50 rows and 50 distinct non-empty `building_slug` values today, but th
 `company_members` has only `id`, `company_id`, `agent_id`, `agent_name`, and `is_active`; it does not encode human-user ownership or a canonical-company marker.
 
 Therefore the target 37-company roster cannot be represented reliably by current schema flags or by numeric ID ranges. A future approved registry should use an immutable unique `company_key` and explicit canonical/legacy/demo lifecycle status, with a signed-off mapping to current company IDs and building slugs. No such schema change or backfill was made.
+
+
+## Roster evidence update — candidate IDs 1–37 now strongly corroborated
+
+The live-state cross-check now matches the PR #39 fleet candidate's preflight exactly: 17 active company workers, 16 reserve seed identities, and 37 rows in IDs 1–37. The 17 active memberships are exactly one each on IDs 1–17. IDs 18–37 have zero active memberships and zero tasks; IDs 38–50 also have zero active memberships and zero tasks.
+
+This changes the assessment from “numeric range candidate with weak support” to **strongest provisional candidate: IDs 1–37 included, IDs 38–50 (13 rows) preserved out-of-scope**. It aligns with the 37-company/13-preserved split in the candidate workstream and the live baseline counts.
+
+It is still not approved or production-safe: the candidate uses numeric IDs, includes two demo-named but active companies, and has major workforce lifecycle effects. See `docs/audits/2026-12-03-company-roster-candidate-review.md` for the full 50-row mapping, evidence, and risks. No live rows were changed.
