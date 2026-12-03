@@ -43,7 +43,7 @@ export function buildProviderRegistry(env = process.env) {
     registry.push({
       provider: 'nvidia',
       apiKey: nvidiaKey,
-      endpoint: env.AUTOPOLIS_LLM_BASE_URL || DEFAULT_NVIDIA_ENDPOINT,
+      endpoint: env.AUTOPOLIS_NVIDIA_BASE_URL || DEFAULT_NVIDIA_ENDPOINT,
       model: env.AUTOPOLIS_NVIDIA_MODEL || (customKey ? DEFAULT_NVIDIA_MODEL : configuredModel || DEFAULT_NVIDIA_MODEL),
       tasks: ['*'],
       modelType: 'open-weight',
