@@ -19,6 +19,22 @@ function normalizeTasks(value) {
   return Array.isArray(value) && value.length ? value.map(String) : ['general'];
 }
 
+function validateProviderEndpoint(value, env, provider) {
+  let endpoint;
+  try { endpoint = new URL(value); } catch { throw new Error('Invalid LLM endpoint URL for provider ' + provider); }
+  if (endpoint.protocol !== 'https:') throw new Error('LLM provider endpoint must use HTTPS');
+  if (endpoint.username || endpoint.password || endpoint.hash) throw new Error('LLM provider endpoint cannot contain credentials or a URL fragment');
+  const allowed = new Set([
+    'api.openai.com',
+    'integrate.api.nvidia.com',
+    ...(String(env.AUTOPOLIS_LLM_ALLOWED_HOSTS || '').split(',').map(host => host.trim().toLowerCase()).filter(Boolean)),
+  ]);
+  if (!allowed.has(endpoint.hostname.toLowerCase())) {
+    throw new Error('LLM provider endpoint host ' + endpoint.hostname + ' is not in AUTOPOLIS_LLM_ALLOWED_HOSTS');
+  }
+  return endpoint.toString();
+}
+
 export function buildProviderRegistry(env = process.env) {
   const registry = [];
   const customKey = env.AUTOPOLIS_LLM_API_KEY || '';
@@ -30,7 +46,7 @@ export function buildProviderRegistry(env = process.env) {
     registry.push({
       provider: 'custom',
       apiKey: customKey,
-      endpoint: env.AUTOPOLIS_LLM_BASE_URL || DEFAULT_OPENAI_ENDPOINT,
+      endpoint: validateProviderEndpoint(env.AUTOPOLIS_LLM_BASE_URL || DEFAULT_OPENAI_ENDPOINT, env, 'custom'),
       model: configuredModel,
       tasks: ['*'],
       modelType: env.AUTOPOLIS_LLM_MODEL_TYPE || 'configured',
@@ -43,7 +59,7 @@ export function buildProviderRegistry(env = process.env) {
     registry.push({
       provider: 'nvidia',
       apiKey: nvidiaKey,
-      endpoint: env.AUTOPOLIS_NVIDIA_BASE_URL || DEFAULT_NVIDIA_ENDPOINT,
+      endpoint: validateProviderEndpoint(env.AUTOPOLIS_NVIDIA_BASE_URL || DEFAULT_NVIDIA_ENDPOINT, env, 'nvidia'),
       model: env.AUTOPOLIS_NVIDIA_MODEL || (customKey ? DEFAULT_NVIDIA_MODEL : configuredModel || DEFAULT_NVIDIA_MODEL),
       tasks: ['*'],
       modelType: 'open-weight',
@@ -67,7 +83,7 @@ export function buildProviderRegistry(env = process.env) {
     registry.push({
       provider: providerName,
       apiKey: providerKey,
-      endpoint: providerEndpoint,
+      endpoint: validateProviderEndpoint(providerEndpoint, env, providerName),
       model: item.model.trim(),
       tasks: normalizeTasks(item.tasks),
       modelType,
