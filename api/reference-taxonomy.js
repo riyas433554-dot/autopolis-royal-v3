@@ -44,3 +44,14 @@ export function normalizeReferenceTags(value) {
   }
   return result;
 }
+
+export function buildReferenceSearchFilter(value) {
+  const rawTerms = String(value || '').toLowerCase().match(/[a-z0-9]+/g) || [];
+  const terms = [...new Set(rawTerms)].slice(0, 8);
+  if (!terms.length) return '';
+  const clauses = terms.map(term =>
+    'or(title.ilike.%' + term + '%,subcategory.ilike.%' + term +
+    '%,description.ilike.%' + term + '%,tags.ilike.%' + term + '%)',
+  );
+  return clauses.length === 1 ? clauses[0] : 'and(' + clauses.join(',') + ')';
+}
