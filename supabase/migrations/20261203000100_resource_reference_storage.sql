@@ -66,16 +66,36 @@ set public = false,
 -- No anon/authenticated storage.objects policies are added. Upload and signed-read
 -- URLs are issued only by the server using the service-role client after owner auth.
 
--- Seed verified cinematic reference sources for the agent resource-search tool.
-insert into public.resources (title, url, type, tags, added_by)
-select source.title, source.url, 'reference', source.tags, 'Owner'
+-- Seed initial curated sources across the city's production and engineering domains.
+insert into public.resources
+  (title, url, type, tags, added_by, category, subcategory, reference_kind, description, attribution, reference_status)
+select source.title, source.url, 'reference', source.tags, 'Owner',
+       source.category, source.subcategory, source.reference_kind,
+       source.description, source.attribution, 'active'
 from (values
-  ('Film Vibes — film, commercial and music-video shot references', 'https://filmvibes.io/', 'film, movie, shot reference, cinematography, commercial, music video, storyboard, moodboard'),
-  ('Flim.ai (Film.AI) — searchable film stills and visual moodboards', 'https://flim.ai/', 'film, movie still, visual reference, cinematic, lighting, colour, storyboard, moodboard'),
-  ('ShotDeck — searchable cinematic stills and clips', 'https://shotdeck.com/', 'film, movie, cinematic shot, camera, lens, composition, lighting, color palette, clip')
-) as source(title, url, tags)
-where not exists (select 1 from public.resources existing where lower(existing.title) = lower(source.title));
-
+  ('Film Vibes — cinematic shot references', 'https://filmvibes.io/', 'film-cinema', 'Film', 'website', 'Search film, commercial and music-video shots for visual research and moodboards', 'Film Vibes'),
+  ('Flim.ai — searchable film stills and visual moodboards', 'https://flim.ai/', 'film-cinema', 'Film', 'website', 'Search cinematic stills by visual description, colour and mood; build reference boards', 'Flim'),
+  ('Pinterest — visual discovery and moodboards', 'https://www.pinterest.com/', 'design-ui-ux', 'Visual discovery', 'website', 'Discover visual ideas and organize moodboards; verify rights before reusing any asset', 'Pinterest'),
+  ('ShotDeck — searchable cinematic stills and clips', 'https://shotdeck.com/', 'film-cinema', 'Film', 'website', 'Search cinematic frames by composition, lighting, lens, location and mood', 'ShotDeck'),
+  ('Godot Engine — official stable documentation', 'https://docs.godotengine.org/en/stable/', 'game-development', 'Godot', 'documentation', 'Official game engine manual, scripting, scenes, rendering, animation, export and platform guides', 'Godot Engine'),
+  ('Blender — official user manual', 'https://docs.blender.org/manual/en/latest/', '3d-blender', 'Blender', 'documentation', 'Official Blender reference for modeling, geometry nodes, rigging, animation, rendering and compositing', 'Blender Foundation'),
+  ('FFmpeg — official documentation', 'https://ffmpeg.org/documentation.html', 'vfx-cgi', 'FFmpeg', 'documentation', 'Official multimedia processing, codecs, filters, command-line and API documentation', 'FFmpeg Project'),
+  ('Hugging Face — documentation', 'https://huggingface.co/docs', 'ai-ml', 'Models and datasets', 'documentation', 'Model hubs, datasets, transformers, inference and AI tooling documentation', 'Hugging Face'),
+  ('PyTorch — official documentation', 'https://pytorch.org/docs/stable/index.html', 'ai-ml', 'Machine learning', 'documentation', 'Official tensor, model training, inference and deployment documentation', 'PyTorch'),
+  ('Model Context Protocol — specification', 'https://modelcontextprotocol.io/specification/', 'assistant-agents', 'MCP', 'documentation', 'Protocol specification for connecting AI applications to tools and external context', 'Model Context Protocol'),
+  ('LangGraph — agent orchestration documentation', 'https://docs.langchain.com/oss/python/langgraph/overview', 'assistant-agents', 'Agent orchestration', 'documentation', 'Graph-based agent orchestration, state, persistence, streaming and human-in-the-loop patterns', 'LangChain'),
+  ('MDN Web Docs — web platform reference', 'https://developer.mozilla.org/en-US/', 'software-engineering', 'Web development', 'documentation', 'HTML, CSS, JavaScript, browser APIs and web platform guides', 'MDN'),
+  ('GitHub Docs — repository and CI workflows', 'https://docs.github.com/', 'software-engineering', 'GitHub', 'documentation', 'Official guides for repositories, Actions, security, code review and collaboration', 'GitHub'),
+  ('Supabase Docs — database, auth and storage', 'https://supabase.com/docs', 'systems-devops', 'Supabase', 'documentation', 'Official database, authentication, storage, edge functions and platform documentation', 'Supabase'),
+  ('Docker Docs — containers and deployment', 'https://docs.docker.com/', 'systems-devops', 'Docker', 'documentation', 'Official container build, runtime, compose, networking and deployment guides', 'Docker'),
+  ('OWASP Top 10 — application security', 'https://owasp.org/www-project-top-ten/', 'security', 'Application security', 'documentation', 'Security awareness reference for common web application risks and defensive controls', 'OWASP'),
+  ('Audacity Manual — audio editing', 'https://manual.audacityteam.org/', 'audio-sfx-voice', 'Audacity', 'documentation', 'Audio editing, recording, effects, cleanup and export documentation', 'Audacity Team'),
+  ('Khronos glTF — 3D asset format', 'https://www.khronos.org/gltf/', '3d-blender', 'glTF', 'documentation', 'Open standard for efficient runtime delivery of 3D scenes and models', 'Khronos Group'),
+  ('OpenColorIO — colour management', 'https://opencolorio.org/', 'vfx-cgi', 'Colour management', 'documentation', 'Open-source colour management for visual effects and animation production', 'OpenColorIO')
+) as source(title, url, category, subcategory, reference_kind, description, attribution)
+where not exists (
+  select 1 from public.resources existing where lower(existing.title) = lower(source.title)
+);
 update public.resources set category = 'film-cinema', reference_kind = 'website', reference_status = 'active'
 where title in (
   'Film Vibes — film, commercial and music-video shot references',
