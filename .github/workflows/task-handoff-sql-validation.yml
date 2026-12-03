@@ -7,6 +7,8 @@ on:
       - audit/integration-pr84-pr85
     paths:
       - "supabase/migrations/20261202000400_task_dependency_handoffs.sql"
+      - "supabase/migrations/20261203000100_academy_training_recovery.sql"
+      - "scripts/validate-academy-training-recovery.sql"
       - "scripts/validate-task-handoff-migration.sh"
       - "tests/task-dependency-policy.test.js"
       - ".github/workflows/task-handoff-sql-validation.yml"
@@ -67,6 +69,8 @@ jobs:
           supabase db start
           supabase db reset --local --no-seed
           supabase migration list --local
+      - name: Validate non-punitive Academy training recovery
+        run: psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -f scripts/validate-academy-training-recovery.sql
       - name: Stop local stack
         if: always()
         run: supabase stop --no-backup
