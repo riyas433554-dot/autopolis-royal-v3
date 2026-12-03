@@ -60,7 +60,7 @@ jobs:
   media-worker:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
-    timeout-minutes: 50
+    timeout-minutes: 12
     steps:
       - name: Check whether the private media queue has work
         id: preflight
@@ -70,6 +70,11 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$MEDIA_TOOL_WORKER_TOKEN" || { echo "::error::Add MEDIA_TOOL_WORKER_TOKEN as a repository Actions secret"; exit 1; }
+          cleanup="$(curl --fail --silent --show-error --max-time 30 -X POST "$MEDIA_WORKER_API" \
+            -H "Authorization: Bearer $MEDIA_TOOL_WORKER_TOKEN" -H "Content-Type: application/json" \
+            --data '{"action":"cleanup"}')"
+          echo "$cleanup" | jq .
+          echo "$cleanup" | jq -e '.ok == true' >/dev/null
           response="$(curl --fail --silent --show-error --max-time 30 -X POST "$MEDIA_WORKER_API" \
             -H "Authorization: Bearer $MEDIA_TOOL_WORKER_TOKEN" -H "Content-Type: application/json" \
             --data '{"action":"has_work"}')"
@@ -95,8 +100,8 @@ jobs:
           MEDIA_TOOL_WORKER_TOKEN: ${{ secrets.MEDIA_TOOL_WORKER_TOKEN }}
           MEDIA_SANDBOX_IMAGE: autopolis-media-sandbox:local
           MEDIA_WORKER_STORAGE_HOST: ndktfnkwghcvqpunsary.supabase.co
-          MEDIA_WORKER_SLOTS: "4"
-          MEDIA_WORKER_MAX_JOBS: "3"
+          MEDIA_WORKER_SLOTS: "2"
+          MEDIA_WORKER_MAX_JOBS: "1"
         run: |
           set -euo pipefail
           test -n "$MEDIA_TOOL_WORKER_TOKEN" || { echo "::error::Add MEDIA_TOOL_WORKER_TOKEN as a repository Actions secret"; exit 1; }

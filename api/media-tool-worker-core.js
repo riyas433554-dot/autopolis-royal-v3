@@ -21,7 +21,8 @@ function safeOutputPath(value) {
 async function ensureBucket(storage, bucket = BUCKET) {
   const { error } = await storage.getBucket(bucket);
   if (!error) return;
-  const { error: createError } = await storage.createBucket(bucket, { public: false, fileSizeLimit: '50MB' });
+  const fileSizeLimit = bucket === BUCKET ? '10MB' : '50MB';
+  const { error: createError } = await storage.createBucket(bucket, { public: false, fileSizeLimit });
   if (createError && !/already exists|duplicate/i.test(String(createError.message || createError))) throw createError;
 }
 export function createMediaToolWorkerHandler({ supabaseClient, env = process.env, logger = console } = {}) {
@@ -34,6 +35,31 @@ export function createMediaToolWorkerHandler({ supabaseClient, env = process.env
     if (!authorized(req, env)) return res.status(401).json({ error: 'Worker token required' });
     const action = String(req.body?.action || '');
     try {
+      if (action === 'cleanup') {
+        const { data: expired, error: listError } = await supabaseClient.rpc('list_expired_media_tool_storage', { p_retention_hours: 48 });
+        if (listError) throw listError;
+        const entries = Array.isArray(expired) ? expired : [];
+        const grouped = new Map(), jobIds = new Set(), assetIds = new Set();
+        for (const entry of entries) {
+          const bucket=String(entry?.bucket||''),objectPath=String(entry?.object_path||'');
+          const prefix=bucket===BUCKET?'media-tool-jobs/':bucket===INPUT_BUCKET?'media-inputs/task-':'';
+          if (!prefix || !objectPath.startsWith(prefix) || objectPath.startsWith('/') || objectPath.split('/').some(part=>!part||part==='.'||part==='..')) throw new Error('Expired storage object is outside the media worker allowlist');
+          if(!grouped.has(bucket))grouped.set(bucket,new Set());grouped.get(bucket).add(objectPath);
+          if(entry.job_id&&validJobId(entry.job_id))jobIds.add(String(entry.job_id));if(entry.asset_id&&validJobId(entry.asset_id))assetIds.add(String(entry.asset_id));
+        }
+        for(const [bucket,paths] of grouped){const {error:removeError}=await supabaseClient.storage.from(bucket).remove([...paths]);if(removeError)throw removeError;}
+        let marked=null;
+        if(entries.length){const {data,error:markError}=await supabaseClient.rpc('mark_expired_media_tool_storage',{p_job_ids:[...jobIds],p_asset_ids:[...assetIds]});if(markError)throw markError;marked=data;}
+        const {data:pruned,error:pruneError}=await supabaseClient.rpc('prune_media_tool_job_history',{p_retention_days:14});if(pruneError)throw pruneError;
+        return res.status(200).json({ok:true,deleted_objects:entries.length,expired_jobs:jobIds.size,expired_inputs:assetIds.size,marked,pruned_jobs:Number(pruned||0)});
+      }
+      if (action === 'reserve_egress') {
+        const jobId=validJobId(req.body?.job_id),leaseToken=validJobId(req.body?.lease_token),bytes=Number(req.body?.bytes);
+        if(!jobId||!leaseToken||!Number.isSafeInteger(bytes)||bytes<0||bytes>50*1024*1024) return res.status(400).json({error:'Invalid media input egress reservation'});
+        const {data,error}=await supabaseClient.rpc('reserve_media_tool_egress',{p_job_id:jobId,p_lease_token:leaseToken,p_bytes:bytes});
+        if(error)throw error;
+        return res.status(200).json({ok:true,reservation:data});
+      }
       if (action === 'has_work') {
         const { data, error } = await supabaseClient.rpc('has_pending_media_tool_jobs');
         if (error) throw error;
@@ -84,7 +110,8 @@ export function createMediaToolWorkerHandler({ supabaseClient, env = process.env
         if (!jobId || !leaseToken) return res.status(400).json({ error: 'Valid job_id and lease_token are required' });
         const status = String(req.body?.status || '');
         if (!['succeeded', 'failed'].includes(status)) return res.status(400).json({ error: 'status must be succeeded or failed' });
-        const artifacts = Array.isArray(req.body?.artifacts) ? req.body.artifacts.slice(0, 20) : [];
+        const artifacts = Array.isArray(req.body?.artifacts) ? req.body.artifacts : [];
+        if (artifacts.length > 10) return res.status(400).json({ error: 'Artifact receipt exceeds 10 files' });
         const artifactPrefix = 'media-tool-jobs/' + jobId + '/';
         const seenArtifacts = new Set();
         let totalArtifactBytes = 0;
@@ -96,7 +123,7 @@ export function createMediaToolWorkerHandler({ supabaseClient, env = process.env
           const size = Number(item?.size_bytes);
           totalArtifactBytes += size;
           if (!item || objectPath !== artifactPrefix + safeSuffix || seenArtifacts.has(objectPath) ||
-              !Number.isSafeInteger(size) || size < 0 || size > 50 * 1024 * 1024 || totalArtifactBytes > 100 * 1024 * 1024 ||
+              !Number.isSafeInteger(size) || size < 0 || size > 10 * 1024 * 1024 || totalArtifactBytes > 10 * 1024 * 1024 ||
               !/^[a-f0-9]{64}$/i.test(String(item.sha256 || ''))) return res.status(400).json({ error: 'Invalid or out-of-scope artifact receipt' });
           seenArtifacts.add(objectPath);
         }

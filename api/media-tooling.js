@@ -135,7 +135,7 @@ export async function getMediaToolchainStatus({ env = process.env, fetchImpl = f
   if (String(env.MEDIA_TOOL_GITHUB_ACTIONS_ENABLED || '').toLowerCase() === 'true' && env.MEDIA_TOOL_WORKER_TOKEN) {
     return { status: 'queued_worker', worker: 'github-actions-ephemeral', features: ['godot','blender','ffmpeg','vfx','cgi','audio'],
       supported_actions: Object.keys(ACTIONS).filter(action => action !== 'voice_synthesize'),
-      dispatch_mode: env.MEDIA_WORKER_GITHUB_TOKEN ? 'immediate_plus_scheduled_fallback' : 'scheduled_fallback' };
+      dispatch_mode: env.MEDIA_WORKER_GITHUB_TOKEN ? 'immediate_bounded_with_scheduled_fallback' : 'scheduled_fallback' };
   }
   const config = requiredEnv(env);
   if (!config.configured) return { status: 'not_configured', missing: config.missing, features: [] };
@@ -203,8 +203,8 @@ export async function dispatchMediaToolJob({ task, profile, args, projectFiles =
     return { ok: true, job_id: String(data.job_id), status: 'queued', feature: validated.feature, worker: 'github-actions-ephemeral',
       dispatch_requested: dispatch.requested, dispatch_error: dispatch.error || null,
       note: dispatch.requested
-        ? 'Queued and GitHub Actions workflow dispatch requested. Verify the terminal job receipt and private output artifact.'
-        : 'Queued for the scheduled fallback worker; immediate workflow dispatch was unavailable. Verify the terminal job receipt and private output artifact.' };
+        ? 'Queued and bounded GitHub Actions workflow dispatch requested. A single production drain runs at a time; verify the terminal job receipt and private output artifact.'
+        : 'Queued for the scheduled fallback worker; immediate dispatch unavailable. Verify the terminal job receipt and private output artifact.' };
   }
   const config = requiredEnv(env);
   if (!config.configured) throw new Error('Media tool worker is not configured: ' + config.missing.join(', '));

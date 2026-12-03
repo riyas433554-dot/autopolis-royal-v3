@@ -4,12 +4,13 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { resolveMediaInputPath, resolveBlenderScenePath } from './input-path.js';
+import { resolveWorkerLimits } from './limits.js';
 import { runGame2dPipeline, runGame3dPipeline, runVfxPipeline, writeProceduralSfx } from './production-pipelines.js';
 
 const API = String(process.env.MEDIA_WORKER_API || '').replace(/\/$/, '');
 const TOKEN = String(process.env.MEDIA_TOOL_WORKER_TOKEN || '');
 const IMAGE = String(process.env.MEDIA_SANDBOX_IMAGE || 'autopolis-media-sandbox:local');
-const MAX_LOG = 60000, MAX_OUTPUT_FILES = 20, MAX_OUTPUT_BYTES = 100 * 1024 * 1024;
+const MAX_LOG = 12000, MAX_OUTPUT_FILES = 10, MAX_OUTPUT_BYTES = 10 * 1024 * 1024;
 
 function validateStorageUrl(value, expectedPathPrefix) {
   let parsed;
@@ -64,19 +65,22 @@ async function downloadInputAssets(job,root) {
   const assets=Array.isArray(job.input_assets)?job.input_assets:[];
   if(assets.length>10)throw new Error('Input asset count exceeds 10');
   const projectPrefix=job.project_path?safePath(job.project_path)+'/':'';
-  let total=0;
+  let total=0;const prepared=[];
   for(const asset of assets) {
     const rel=safePath(projectPrefix+safePath(asset.relative_path)),target=path.resolve(root,rel);
     if(!target.startsWith(root+path.sep))throw new Error('Input asset path escaped workspace');
     const size=Number(asset.size_bytes);
     if(!Number.isSafeInteger(size)||size<1||size>50*1024*1024)throw new Error('Private input asset exceeds 50 MB limit');
-    total+=size;if(total>200*1024*1024)throw new Error('Private input assets exceed 200 MB total');
-    const url=validateStorageUrl(asset.signed_url,'/storage/v1/object/sign/autopolis-media-tool-inputs/');
-    const response=await fetch(url,{signal:AbortSignal.timeout(120000)});
+    total+=size;if(total>50*1024*1024)throw new Error('Private input assets exceed 50 MB total');
+    prepared.push({asset,rel,target,size,url:validateStorageUrl(asset.signed_url,'/storage/v1/object/sign/autopolis-media-tool-inputs/')});
+  }
+  if(total>0)await apiJson('reserve_egress',{job_id:job.id,lease_token:job.lease_token,bytes:total});
+  for(const item of prepared) {
+    const response=await fetch(item.url,{signal:AbortSignal.timeout(120000)});
     if(!response.ok)throw new Error('Private input asset download failed HTTP '+response.status);
     const bytes=Buffer.from(await response.arrayBuffer());
-    if(bytes.length!==size)throw new Error('Private input asset size mismatch for '+String(asset.file_name||'asset'));
-    await mkdir(path.dirname(target),{recursive:true});await writeFile(target,bytes,{mode:0o600});
+    if(bytes.length!==item.size)throw new Error('Private input asset size mismatch for '+String(item.asset.file_name||'asset'));
+    await mkdir(path.dirname(item.target),{recursive:true});await writeFile(item.target,bytes,{mode:0o600});
   }
 }
 async function docker(job,root,out,args,timeoutMs=600000) {
@@ -156,20 +160,25 @@ async function execute(job,root,out) {
   }
   throw new Error('Action is not supported by this sandbox worker: '+action);
 }
-async function uploadArtifacts(job,out) {
-  const files=await collectFiles(out);if(files.length>MAX_OUTPUT_FILES) throw new Error('Output artifact count exceeds 20');
-  let total=0;const receipts=[];
+async function uploadArtifacts(job,out,onReceipt=()=>{}) {
+  const files=await collectFiles(out);if(files.length>MAX_OUTPUT_FILES) throw new Error('Output artifact count exceeds 10');
+  let total=0;const prepared=[];
   for(const file of files) {
     const rel=safePath(path.relative(out,file).split(path.sep).join('/')),bytes=await readFile(file);total+=bytes.length;
-    if(bytes.length>50*1024*1024) throw new Error('Single artifact exceeds 50 MB private bucket limit');
-    if(total>MAX_OUTPUT_BYTES) throw new Error('Output artifacts exceed 100 MB total');
-    const digest=createHash('sha256').update(bytes).digest('hex');
-    const signed=await apiJson('upload_url',{job_id:job.id,lease_token:job.lease_token,path:rel,mime_type:mime(rel)});
+    if(bytes.length>10*1024*1024) throw new Error('Single artifact exceeds 10 MB private storage budget');
+    if(total>MAX_OUTPUT_BYTES) throw new Error('Output artifacts exceed 10 MB total storage budget');
+    prepared.push({rel,bytes,digest:createHash('sha256').update(bytes).digest('hex')});
+  }
+  const receipts=[];
+  for(const item of prepared) {
+    const signed=await apiJson('upload_url',{job_id:job.id,lease_token:job.lease_token,path:item.rel,mime_type:mime(item.rel)});
     const signedUrl=validateStorageUrl(signed.signed_url,'/storage/v1/object/upload/sign/autopolis-media-tool-artifacts/');
-    const response=await fetch(signedUrl,{method:'PUT',headers:{'content-type':mime(rel),'x-upsert':'false'},body:bytes,signal:AbortSignal.timeout(120000)});
+    const response=await fetch(signedUrl,{method:'PUT',headers:{'content-type':mime(item.rel),'x-upsert':'false'},body:item.bytes,signal:AbortSignal.timeout(120000)});
     if(!response.ok) throw new Error('Private artifact upload failed HTTP '+response.status);
-    receipts.push({object_path:signed.object_path,path:rel,mime_type:mime(rel),size_bytes:bytes.length,sha256:digest});
-  }return receipts;
+    const receipt={object_path:signed.object_path,path:item.rel,mime_type:mime(item.rel),size_bytes:item.bytes.length,sha256:item.digest};
+    receipts.push(receipt);onReceipt(receipt);
+  }
+  return receipts;
 }
 async function processOne(workerIndex) {
   const claim=await apiJson('claim',{worker_id:'github-runner-'+process.env.GITHUB_RUN_ID+'-'+workerIndex}),job=claim.job;
@@ -177,7 +186,7 @@ async function processOne(workerIndex) {
   const base=await mkdtemp(path.join(tmpdir(),'autopolis-media-')),root=path.join(base,'work'),out=path.join(base,'out');
   await mkdir(root);await mkdir(out);
   let status='failed',result={},artifacts=[],error='';const start=Date.now();
-  try {await writeProject(job,root);await downloadInputAssets(job,root);result=await execute(job,root,out);artifacts=await uploadArtifacts(job,out);status='succeeded';}
+  try {await writeProject(job,root);await downloadInputAssets(job,root);result=await execute(job,root,out);await uploadArtifacts(job,out,receipt=>artifacts.push(receipt));status='succeeded';}
   catch(e){error=String(e?.message||e).slice(0,1000);result={message:'Sandbox job failed',logs:error};}
   const receipt={runner:'github-actions-ephemeral',sandbox_image:IMAGE,action:job.action,elapsed_ms:Date.now()-start,
     sandbox_network:'disabled',container_memory_limit_bytes:3*1024*1024*1024,artifact_count:artifacts.length};
@@ -188,7 +197,7 @@ async function processOne(workerIndex) {
 async function slot(index,maxJobs) {let processed=0;while(processed<maxJobs){if(!await processOne(index))break;processed++;}return processed;}
 async function main() {
   if(!API||!TOKEN) throw new Error('MEDIA_WORKER_API and MEDIA_TOOL_WORKER_TOKEN are required');
-  const slots=Math.max(1,Math.min(4,Number(process.env.MEDIA_WORKER_SLOTS||4))),maxJobs=Math.max(1,Math.min(4,Number(process.env.MEDIA_WORKER_MAX_JOBS||3)));
+  const {slots,maxJobs}=resolveWorkerLimits(process.env);
   const results=await Promise.all(Array.from({length:slots},(_,i)=>slot(i+1,maxJobs)));
   console.log('MEDIA_WORKER_DRAIN_COMPLETE',JSON.stringify({slots,maxJobs,processed:results.reduce((a,b)=>a+b,0)}));
 }
