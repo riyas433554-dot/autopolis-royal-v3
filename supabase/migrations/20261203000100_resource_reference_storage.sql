@@ -26,11 +26,7 @@ values (
   'autopolis-reference-assets',
   false,
   104857600,
-  array[
-    'image/*', 'video/*', 'audio/*',
-    'application/pdf', 'application/zip', 'application/x-zip-compressed',
-    'application/json', 'text/plain', 'text/markdown', 'application/octet-stream'
-  ]
+  null
 )
 on conflict (id) do update
 set public = false,
