@@ -22,6 +22,12 @@ Status: **DRAFT / NOT APPLIED**
 - Read-only SELECT probes returned no rows on five sampled tables (`agents`, `companies`, `connected_accounts`, `tasks`, `resources`). This is consistent with RLS enabled/no policies, but is not a full endpoint or app-functionality test.
 - No evidence here proves an externally exploitable arbitrary SQL/TRUNCATE endpoint. Treat this as a serious privilege-hardening issue, not a confirmed breach.
 
+## Migration-source drift
+
+- Supabase records migration version `20261202133736` named `enable_rls_all_public_tables` as applied.
+- The corresponding file `supabase/migrations/20261202133736_enable_rls_all_public_tables.sql` is not present on repository `main` (GitHub returned 404), and the current `main` migration tree does not contain that filename.
+- Do not recreate, reapply, or mark this migration as synchronized by guessing its contents. Recover the exact applied SQL from the original branch/commit or an authoritative migration artifact, review it, then reconcile repository and database history without replaying it.
+
 ## Remediation sequence
 
 1. Verify a recent successful database backup and an available restore point in the Supabase dashboard. Record timestamp and retention window.
