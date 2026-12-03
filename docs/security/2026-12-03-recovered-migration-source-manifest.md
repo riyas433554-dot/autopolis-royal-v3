@@ -74,3 +74,25 @@ The 23 current `main` migration files classify as follows when compared by migra
 This means the applied history consists of 31 migrations: 17 exact main-file bodies, one newline-only equivalent, and 13 bodies restored in this recovery branch. Two main-only migration files are not part of the current applied chain and must not be silently added to the clean-room replay.
 
 All 13 restored files were fetched back from GitHub and compared exactly to the stored production source strings. The initial eight-file table above remains valid; this amendment supersedes the earlier “eight total” scope statement.
+
+
+## External seed prerequisites discovered during replay
+
+The first disposable replay stopped at `first_company_launch_task`, which assigns agent ID 43. At that point the recorded migration chain had created only demo agent ID 1. Read-only production row timestamps and IDs identified data inserted outside the recorded migration history:
+
+| Cohort | Created (UTC) | Agents | Profiles | Related records |
+|---|---|---:|---:|---|
+| ECC import | 2026-11-26 around 11:50 | 72 (2–73) | 72 (1–72) | 72 role templates (1–72), 72 `ecc_imported` events |
+| Scratch company workers | 2026-11-27 around 10:55 | 17 (74–90) | 17 (73–89) | 17 company membership rows |
+| Academy reserve | 2026-11-29 09:49:37.079945 | 1,516 (539–2,054) | 1,516 (538–2,053) | 1,516 bench memberships, enrolled cycles (484–1,999), reserve events (521–2,036) |
+
+The 448 additional scratch Academy candidates (agent IDs 91–538) are created by the recorded `seed_500_agent_company_fleet` migration and are not duplicated in the external fixtures.
+
+### Reconstruction quality and limitations
+
+- ECC and 17-company cohorts are exact read-only row snapshots from production; ECC source provenance columns are retained.
+- The original SQL/API command for the 1,516-agent Academy reserve cohort was not found in the repository, backup branch, retained database logs or prior conversation. A deterministic test-only generator was reconstructed from the live rows.
+- The 1,516 live rows were checked for sequential agent/profile/cycle/event IDs, exact name/code pattern, 30-slot role/department rotation, and identical profile, membership, cycle and event fields. The generator reproduces those observed values.
+- These fixtures are injected at their observed points in the disposable replay. They are not migrations and must never be run against production.
+
+This means the 31 applied migration bodies alone are not a complete database build artifact. A successful replay will demonstrate reproducibility only when these external seed prerequisites are also supplied; it will not prove that the reconstructed 1,516-agent generator is the original command.
