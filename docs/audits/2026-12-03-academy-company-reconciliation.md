@@ -52,3 +52,11 @@ For the 17 company lifecycle profiles, an update could set `assigned_building_sl
 3. Resolve whether the 117 legacy-company profiles are legacy cohort, reserve, or candidates for canonical reassignment.
 4. Test the 17-row building repair and Academy allocation on an isolated restored copy.
 5. Apply only after production-change approval and verify post-change counts.
+
+## Repository registry cross-check
+
+The current `main` branch's migration `supabase/migrations/20261126001000_company_portfolio_seed.sql` seeds 15 named company portfolios by `building_slug` (including Vyom Construction and the animation, game, video, VFX, automation, social, archive, research and client-solutions studios). It explicitly preserves existing AppCraft and WebNest demo rows. This file is not a complete authoritative registry of 37 canonical companies.
+
+Therefore the database-only split of company IDs 14–50 as the 37 canonical companies remains provisional. The migration provides a partial slug/name source, not proof that every ID 14–50 belongs to the canonical registry or that each Academy seat is allocated to the correct company. The separate draft PR #107 is not a safe source of truth for production IDs and must not be merged or used to mutate data without its own full review.
+
+Before changing Academy assignments, recover a signed-off canonical registry containing stable company key, display name, building_slug, role-template keys, target seats, and legacy/deprecated status. Match existing rows by stable key/slug and preserve existing IDs; never infer canonical membership from row order or ID range alone.
