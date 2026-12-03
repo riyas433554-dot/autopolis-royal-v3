@@ -53,26 +53,6 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   if (!isOwner(req)) return res.status(401).json({ error: 'Unauthorized' });
 
-  const llmConfig = getLlmConfig();
-  const { apiKey, model, endpoint, maxTokens } = llmConfig;
-  if (!apiKey || !model) {
-    return res.status(503).json({
-      error: 'Agent runtime is not configured. Set NVIDIA_API_KEY (Nemotron default) or AUTOPOLIS_LLM_API_KEY plus AUTOPOLIS_LLM_MODEL on the server.'
-    });
-  }
-
-  let endpointUrl;
-  try {
-    endpointUrl = new URL(endpoint);
-    const localHttp = endpointUrl.protocol === 'http:' &&
-      ['localhost', '127.0.0.1', '::1'].includes(endpointUrl.hostname);
-    if (endpointUrl.protocol !== 'https:' && !localHttp) {
-      return res.status(400).json({ error: 'LLM endpoint must use HTTPS (HTTP is allowed only for localhost)' });
-    }
-  } catch {
-    return res.status(400).json({ error: 'AUTOPOLIS_LLM_BASE_URL is not a valid URL' });
-  }
-
   const { error: recoveryError } = await supabase.rpc('recover_stale_agent_tasks', { p_now: new Date().toISOString() });
   if (recoveryError) return res.status(500).json({ error: 'Could not recover stale task leases' });
 
@@ -189,9 +169,15 @@ export default async function handler(req, res) {
       youtube_account_id: requestedYoutubeAccountId,
       reference_url: requestedReferenceUrl,
     });
-    llmConfig = getLlmConfig({ task, agentId, role: agentRow.role });
-    ({ apiKey, model, endpoint, maxTokens } = llmConfig);
+    let llmConfig;
+    try {
+      llmConfig = getLlmConfig({ task, agentId, role: agentRow.role });
+    } catch {
+      return res.status(503).json({ error: 'Selected task model is not configured' });
+    }
+    const { apiKey, model, endpoint, maxTokens } = llmConfig;
     if (!apiKey || !model) return res.status(503).json({ error: 'Selected task model is not configured' });
+    let endpointUrl;
     try {
       endpointUrl = new URL(endpoint);
       const localHttp = endpointUrl.protocol === 'http:' &&
