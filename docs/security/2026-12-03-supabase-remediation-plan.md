@@ -100,3 +100,21 @@ The other 23 migration versions in the Supabase history align with the 23 SQL fi
 - For every recovered file, preserve the original bytes and provenance (branch/commit/artifact URL and SHA-256), compare its effects with the current database schema, and only then reconcile source control. Never run an already-applied migration against production.
 - A clean-room rebuild remains blocked until all eight original SQL bodies (or an authoritative equivalent with provenance) are recovered and a disposable database can replay the full migration chain successfully.
 
+
+### Candidate-source map from draft PRs (not yet reconciled)
+
+Further PR changed-file and patch inspection found these candidate artifacts:
+
+| Applied migration name | Related draft PR artifact | Assessment |
+|---|---|---|
+| `seed_500_agent_company_fleet` | PR #38: `20261129130000_seed_500_agent_company_fleet.sql` | Same name suffix, different version; candidate only |
+| `atomic_academy_claim` | PR #38: `20261129140000_atomic_academy_claim.sql` | Same name suffix, different version; candidate only |
+| `agent_fleet_templates_and_capacity` | PR #38: `20261129000200_agent_fleet_templates_and_capacity.sql` | Same name suffix, different version; candidate only |
+| `company_artifact_bundle_read_rpc` | PR #39: `20261129170000_company_artifact_bundle.sql`; PR #40: `20261129173000_company_artifact_files_read_for_media_worker.sql` | Related artifact-bundle/read path, different names and versions; not proven equivalent |
+| `github_media_worker_queue_and_private_buckets` | PR #39: `20261129180000_github_media_worker_queue.sql` | Related queue/private storage implementation, different name/version; candidate only |
+| `fix_composite_media_task_asset_selection` | No exact or authoritative equivalent identified yet | Recovery open |
+| `durable_video_render_pgmq_queue` | PR #61: `20261201170500_durable_video_render_pgmq_queue.sql` | Same name suffix, different version; candidate only |
+| `enable_rls_all_public_tables` | PR #38: `20261129150000_public_api_lockdown.sql` | **Not equivalent**: that patch creates restrictive deny policies and revokes client grants; current production catalog reports zero policies and broad anon/authenticated table ACLs. Do not substitute it. |
+
+PR #38's three same-suffix fleet SQL patches are useful leads, but timestamp and content provenance still need confirmation against the applied migration source. PR #39/#40/#61 contain related implementation work, not exact matches for the corresponding applied migration records. No candidate has been copied into `main` or replayed. The original SQL for the composite media asset-selection fix and the RLS-enable migration remains unlocated.
+
