@@ -470,7 +470,18 @@ begin
 
   if p_dependency_id is null or p_dependency_id < 1
      or p_producer_task_id is null or p_producer_task_id < 1
-     or coalesce(p_artifact_uri, '') !~ '^https://[^[:space:]]+  select status into v_producer_status
+     or coalesce(p_artifact_uri, '') !~ '^https://[^[:space:]]+$'
+     or coalesce(p_artifact_sha256, '') !~ '^[a-fA-F0-9]{64}$'
+     or p_artifact_version is null or p_artifact_version < 1
+     or coalesce(length(trim(p_spec_version)), 0) = 0
+     or jsonb_typeof(p_qc_evidence) is distinct from 'object'
+     or p_submitted_at is null then
+    return jsonb_build_object('ok', false, 'code', 'invalid_handoff_evidence');
+  end if;
+
+  perform pg_advisory_xact_lock(20261202, 84);
+
+  select status into v_producer_status
   from public.tasks
   where id = p_producer_task_id
   for update;
