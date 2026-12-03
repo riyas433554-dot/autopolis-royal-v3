@@ -1,8 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createResourcesHandler } from '../api/resources.js';
-import { createResourceFilesHandler } from '../api/resource-files.js';
-import { executeAgentTool } from '../api/agent-tools.js';
+process.env.NEXT_PUBLIC_SUPABASE_URL ||= 'https://example.supabase.co';
+process.env.SUPABASE_SERVICE_ROLE_KEY ||= 'ci-placeholder-not-a-real-key';
+
+const { createResourcesHandler } = await import('../api/resources.js');
+const { createResourceFilesHandler } = await import('../api/resource-files.js');
+const { executeAgentTool } = await import('../api/agent-tools.js');
 
 const env = { AUTOPOLIS_LIFECYCLE_ADMIN_TOKEN: 'owner-secret' };
 const ownerHeaders = { authorization: 'Bearer owner-secret' };
