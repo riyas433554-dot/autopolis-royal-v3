@@ -43,6 +43,11 @@ export function validateResourceFile(input = {}) {
   return { ok: true, file_name: fileName, mime_type: mimeType, size_bytes: sizeBytes };
 }
 
+export function filterVisibleReferenceResources(resources, ownerCanReadAll = false) {
+  const items = Array.isArray(resources) ? resources : [];
+  return ownerCanReadAll ? items : items.filter(item => item?.reference_status === 'active');
+}
+
 export function isResourceOwner(req, env = process.env) {
   const token = env.AUTOPOLIS_LIFECYCLE_ADMIN_TOKEN || '';
   return Boolean(token && req?.headers?.authorization === 'Bearer ' + token);
