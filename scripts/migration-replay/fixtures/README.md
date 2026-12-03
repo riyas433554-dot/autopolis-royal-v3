@@ -6,13 +6,13 @@ The 31 recorded migration bodies do not, by themselves, reconstruct the producti
 
 | Cohort | Production time (UTC) | Agents | Profiles | Other rows |
 |---|---:|---:|---:|---|
-| ECC import | 2026-11-26 around 11:50 | 72 (IDs 2–73) | 72 (IDs 1–72) | 72 imported role templates (IDs 1–72), 72 `ecc_imported` lifecycle events |
+| ECC import | 2026-11-26 around 11:50 | 72 (IDs 2–73) | 72 (IDs 1–72) | 72 `ecc_imported` lifecycle events; the later fleet-template migration creates 72 ECC role templates (IDs 1–72) |
 | Company workers | 2026-11-27 around 10:55 | 17 (IDs 74–90) | 17 (IDs 73–89) | 17 `company_members` rows (IDs 1–17) |
 | Academy reserve | 2026-11-29 09:49:37.079945 | 1,516 (IDs 539–2,054) | 1,516 (IDs 538–2,053) | 1,516 bench memberships, 1,516 enrolled cycles (IDs 484–1,999), 1,516 `academy_reserve_seeded` events (IDs 521–2,036) |
 
 ## Fixture provenance
 
-- `seed-ecc-import.sql`: exact row snapshot extracted read-only from the live project. Original source provenance columns (repository, source key/path, blob SHA) are retained. It is injected after `agent_execution_runtime`, before the migration that creates the first task assigned to agent ID 43.
+- `../seed-ecc-import.mjs`: replays the original pinned ECC import flow using `data/ecc-agent-manifest.json`, the exact source commit/tarball, `buildInitialEccRoster`, and the recorded `import_ecc_agent_definitions(jsonb)` RPC. It runs after `agent_execution_runtime`, before the migration that creates the first task assigned to agent ID 43. The later `agent_fleet_templates_and_capacity` migration creates the 72 ECC role templates from the retained source provenance.
 - `seed-company-workers.sql`: exact row snapshot of the 17 pre-existing scratch company workers, lifecycle profiles and company memberships. It is injected after `social_publish_jobs`, before `external_video_render_jobs` and the 500-seat fleet migration.
 - `seed-academy-reserve-1516.sql`: reconstructed deterministic generator, **not the original seed command**. The original SQL/API command was not found in the repository, backup branch, retained database logs or prior conversation. The live rows prove a 1,516-agent cohort with sequential IDs/codes/names, 30 repeating role/department slots, one Academy profile, one bench membership, one enrolled practical-foundation cycle and one reserve-seeded event per agent. All repeated fields and ID relationships were checked across all 1,516 rows before generating this fixture.
 
