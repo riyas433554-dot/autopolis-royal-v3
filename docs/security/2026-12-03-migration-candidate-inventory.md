@@ -7,7 +7,7 @@ Status: **INVESTIGATION / NO SQL APPLIED**
 
 ## Scope
 
-Inspected changed-file inventories for PRs #38–#61, with patch review of migration files in PRs #38, #39, #40, #46, #49, #50, #55, #58, and #61. This is a bounded PR review, not an exhaustive scan of every repository ref or artifact.
+Inspected changed-file inventories for PRs #38–#107 (70 PR numbers), with patch review of migration files in PRs #38, #39, #40, #46, #49, #50, #55, #58, and #61. The #62–#107 extension is a changed-file inventory scan; it is not a patch-level review of every migration candidate or an exhaustive scan of every repository ref, artifact, or local backup.
 
 Supabase migration history records 31 applied versions. The `main` migration directory contains 23 SQL files. The eight applied migration filenames listed in the companion remediation plan are absent from `main`.
 
@@ -30,9 +30,27 @@ Supabase migration history records 31 applied versions. The `main` migration dir
 - PR #58 adds `20261201000100_split_meta_oauth_provider_allowlist.sql`; unrelated to the eight missing sources.
 - PR #38 includes `20261128000100_video_resolution_profiles.sql` and `20261129000100_fix_atomic_claim_missing_task.sql`; their versions do not match any of the eight missing records.
 
+## Extended PR inventory: #62–#107
+
+A fresh changed-file inventory scan of PRs #62–#107 found no exact path matching any of the eight applied-but-missing migration filenames. Related migration files were found, but all use different versions/names:
+
+| PR(s) | Migration path(s) found | Assessment |
+|---|---|---|
+| #62, #63 | `20261201170500_durable_video_render_pgmq_queue.sql` (also PR #61); #63 additionally contains older video/fleet/lockdown candidates | Repeated/differently versioned candidates; no exact applied source. |
+| #68 | `20261202000100_video_account_reference_binding.sql` | Separate newer migration; not one of the eight missing versions. |
+| #70 | `20261202000200_persist_video_task_routing.sql` | Separate newer migration; not one of the eight missing versions. |
+| #77 | `20261202000300_expand_media_deliverable_types.sql` | Separate newer migration; not one of the eight missing versions. |
+| #84, #87, #90–#104 | `20261126000000_autopolis_core_schema.sql`; `20261202000400_task_dependency_handoffs.sql` | Consolidated draft workstream repeated across PRs; neither path matches the eight missing versions. |
+| #89 | `20261203000100_resource_reference_storage.sql` | Separate newer migration; not one of the eight missing versions. |
+| #105–#107 | `20261203000100_academy_training_recovery.sql` (plus the shared core/task-handoff/resource-reference files) | Separate newer draft migration; not one of the eight missing versions. |
+
+PRs #64–#67, #69, #71–#76, #78–#83, #85–#86, and #88 contained no migration file in their changed-file inventories. PRs #90–#104 largely repeat the same consolidated migration paths; they do not provide evidence of the missing original SQL bodies.
+
+This extends the earlier #38–#61 inventory but does not close source recovery. The scan covered PR changed-file lists, not every branch ref, workflow artifact, Termux backup, or renamed blob. Do not interpret “not found in these PR inventories” as proof that the original SQL no longer exists anywhere.
+
 ## Important safety observations
 
-1. The candidate fleet migrations are not interchangeable. One candidate assigns by company ID ordering and moves Academy candidates into companies; another candidate defines the 37-company roster as IDs 1–37 and can deactivate existing memberships/move company workers back to Academy. The current read-only company split is only provisional (IDs 14–50) and conflicts with those ID assumptions.
+1. The candidate fleet migrations are not interchangeable. One candidate assigns by company ID ordering and moves Academy candidates into companies; another candidate defines the 37-company roster as IDs 1–37 and can deactivate existing memberships/move company workers back to Academy. A fresh live read-only audit also found 50 company rows: IDs 1–2 are explicitly demo seeds, IDs 3–17 are the 15 named portfolio seed rows, and IDs 18–50 are 33 later rows. The prior assumption that IDs 1–13 were all legacy/demo is withdrawn. The canonical 37-company mapping is unresolved; never use ID ranges as canonical proof.
 2. The media-worker queue migration path changed across PR revisions, including materially different storage caps, queue limits, egress controls, archive handling, and retention. Choosing a version based on its branch name or timestamp would be guesswork.
 3. PR #38's lockdown patch does not match the current production catalog observations. It must not be used to repair migration history.
 4. Migration version/name metadata from Supabase does not contain the SQL body. A similar function name, table, or feature in the live schema is not proof of the original SQL text.
@@ -42,7 +60,7 @@ Supabase migration history records 31 applied versions. The `main` migration dir
 No reviewed candidate is accepted as the original source of an applied migration. Do not copy one into `main`, create placeholder migrations, mark history as synchronized by guesswork, or replay any applied migration.
 
 Remaining recovery avenues:
-- inspect remaining repository PRs/refs beyond the bounded #38–#61 review;
+- inspect remaining repository refs/branches and commit trees for the exact path or renamed equivalent;
 - inspect GitHub Actions artifacts and historical workflow logs for migration bundles;
 - inspect original local/Termux backups and archived deployment bundles;
 - obtain any retained migration archive from the project owner if repository and CI evidence are exhausted.
