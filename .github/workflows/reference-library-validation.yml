@@ -49,6 +49,9 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Focused reference tests
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ci-placeholder-not-a-real-key
         run: node --test tests/reference-taxonomy.test.js tests/resource-file-policy.test.js tests/reference-api.integration.test.js
       - name: Check changed API JavaScript syntax
         run: |
