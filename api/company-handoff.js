@@ -12,6 +12,17 @@ function cleanId(value) {
   return Number.isInteger(id) && id > 0 ? id : null;
 }
 
+function jsonArray(value) {
+  if (Array.isArray(value)) return value;
+  if (typeof value !== 'string') return [];
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
 function bearerToken(req) {
   const header = req.headers?.authorization || req.headers?.Authorization || '';
   return typeof header === 'string' && header.startsWith('Bearer ') ? header.slice(7).trim() : '';
