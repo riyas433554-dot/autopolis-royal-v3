@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import supabase from './db-client.js';
-import { isResourceOwner, RESOURCE_BUCKET, validateResourceFile } from './resource-file-policy.js';
+import { isResourceOwner, RESOURCE_BUCKET, validateResourceFile, validateUploadedResourceMetadata } from './resource-file-policy.js';
 import { normalizeReferenceCategory, normalizeReferenceTags, REFERENCE_TYPES } from './reference-taxonomy.js';
 
 export default async function handler(req, res) {
@@ -36,11 +36,12 @@ export default async function handler(req, res) {
       if (listError) throw listError;
       const uploaded = (entries || []).find(item => item.name === fileName);
       if (!uploaded) return res.status(409).json({ error: 'Upload not found in private storage; retry the upload' });
-      const actualSize = Number(uploaded.metadata?.size || 0);
-      if (!actualSize || actualSize !== checked.size_bytes || actualSize > 100 * 1024 * 1024) {
+      const verifiedUpload = validateUploadedResourceMetadata(uploaded.metadata, checked);
+      if (!verifiedUpload.ok) {
         await supabase.storage.from(RESOURCE_BUCKET).remove([path]);
-        return res.status(400).json({ error: 'Uploaded file size did not match the prepared file' });
+        return res.status(400).json({ error: verifiedUpload.error });
       }
+      const actualSize = verifiedUpload.size_bytes;
       const title = String(body.title || checked.file_name).trim().slice(0, 180);
       const { data, error } = await supabase.from('resources').insert({
         title, url: '', type: 'asset', tags: normalizeReferenceTags(body.tags).join(', '),
@@ -52,7 +53,7 @@ export default async function handler(req, res) {
         subcategory: String(body.subcategory || '').trim().slice(0, 100) || null,
         version_label: String(body.version_label || '').trim().slice(0, 80) || null,
         reference_status: 'active', added_by: 'Owner', storage_path: path, file_name: checked.file_name,
-        mime_type: checked.mime_type, size_bytes: actualSize,
+        mime_type: verifiedUpload.mime_type, size_bytes: actualSize,
       }).select().single();
       if (error) {
         await supabase.storage.from(RESOURCE_BUCKET).remove([path]);
@@ -60,7 +61,7 @@ export default async function handler(req, res) {
       }
       await supabase.from('activity').insert({
         type: 'event', title: 'Owner uploaded a reference asset: ' + title,
-        building_slug: 'grand-library', detail: checked.mime_type + ' · ' + actualSize + ' bytes · private Store 1 asset',
+        building_slug: 'grand-library', detail: verifiedUpload.mime_type + ' · ' + actualSize + ' bytes · private Store 1 asset',
       });
       return res.status(201).json(data);
     }
