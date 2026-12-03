@@ -69,7 +69,7 @@ set public = false,
 -- Seed initial curated sources across the city's production and engineering domains.
 insert into public.resources
   (title, url, type, tags, added_by, category, subcategory, reference_kind, description, attribution, reference_status)
-select source.title, source.url, 'reference', source.tags, 'Owner',
+select source.title, source.url, 'reference', array[source.subcategory], 'Owner',
        source.category, source.subcategory, source.reference_kind,
        source.description, source.attribution, 'active'
 from (values
