@@ -307,3 +307,28 @@ test('successful NVIDIA 202 response keeps the asynchronous status polling path'
   assert.equal(result.choices[0].message.content, 'ok');
   assert.equal(calls.length, 2);
 });
+
+test('NVIDIA polling failure after HTTP 202 never triggers duplicate provider inference', async () => {
+  resetProviderCooldowns();
+  const calls = [];
+  const nvidia = {
+    provider: 'nvidia',
+    model: 'nemotron',
+    endpoint: 'https://integrate.api.nvidia.com/v1/chat/completions',
+    apiKey: 'nv-key',
+    fallbackProviders: [backup],
+  };
+  await assert.rejects(callChatCompletion(nvidia, [], 100, {
+    fetchImpl: async url => {
+      calls.push(String(url));
+      if (calls.length === 1) return {
+        ...response(202, { requestId: 'accepted-req' }),
+        headers: { get: name => name === 'NVCF-REQID' ? 'accepted-req' : null },
+      };
+      return response(503, { message: 'polling temporarily unavailable' });
+    },
+  }), /polling temporarily unavailable/);
+  assert.equal(calls.length, 2);
+  assert.ok(calls.every(url => url.includes('integrate.api.nvidia.com')));
+});
+
