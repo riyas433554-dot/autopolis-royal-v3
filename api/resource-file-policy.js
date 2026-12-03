@@ -14,18 +14,27 @@ const BLOCKED_MIME_TYPES = new Set([
   'application/x-mach-binary',
 ]);
 
+const BLOCKED_FILE_EXTENSIONS = new Set([
+  '.html', '.htm', '.xhtml', '.mhtml', '.svg',
+  '.js', '.mjs', '.cjs', '.vbs', '.vbe', '.wsf', '.wsh',
+  '.sh', '.bash', '.zsh', '.bat', '.cmd', '.ps1',
+  '.exe', '.dll', '.so', '.dylib', '.com', '.scr', '.pif',
+  '.hta', '.msi', '.jar', '.apk', '.app',
+]);
+
 export function safeResourceFilename(value) {
   const raw = String(value || '').split(/[\\/]/).pop().trim();
-  const safe = raw.replace(/[^a-zA-Z0-9._-]+/g, '_').replace(/^\.+/, '').slice(0, 120);
+  const safe = raw.replace(/[^a-zA-Z0-9._-]+/g, '_').replace(/^\\.+/, '').slice(0, 120);
   return safe || 'reference-file';
 }
 
 export function validateResourceFile(input = {}) {
   const fileName = safeResourceFilename(input.file_name);
+  const extension = fileName.includes('.') ? fileName.slice(fileName.lastIndexOf('.')).toLowerCase() : '';
   const mimeType = String(input.mime_type || 'application/octet-stream').toLowerCase().split(';')[0].trim();
   const sizeBytes = Number(input.size_bytes);
-  const validMime = /^[a-z0-9][a-z0-9.+-]*\/[a-z0-9][a-z0-9.+-]*$/.test(mimeType);
-  if (!validMime || BLOCKED_MIME_TYPES.has(mimeType)) {
+  const validMime = /^[a-z0-9][a-z0-9.+-]*\\/[a-z0-9][a-z0-9.+-]*$/.test(mimeType);
+  if (!validMime || BLOCKED_MIME_TYPES.has(mimeType) || BLOCKED_FILE_EXTENSIONS.has(extension)) {
     return { ok: false, error: 'This active or executable file type is blocked. Other common creative, media, archive and project files are supported.' };
   }
   if (!Number.isSafeInteger(sizeBytes) || sizeBytes <= 0 || sizeBytes > MAX_RESOURCE_FILE_BYTES) {
