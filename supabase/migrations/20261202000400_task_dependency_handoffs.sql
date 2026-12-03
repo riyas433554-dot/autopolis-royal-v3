@@ -381,7 +381,7 @@ returns jsonb
 language plpgsql
 security definer
 set search_path = pg_catalog, pg_temp
-as $
+as $requeue$
 declare
   v_task public.tasks%rowtype;
 begin
@@ -435,7 +435,7 @@ begin
 
   return to_jsonb(v_task);
 end;
-$$;
+$requeue$;
 
 revoke all on function public.requeue_task_and_invalidate_handoffs(integer, jsonb)
   from public, anon, authenticated;
