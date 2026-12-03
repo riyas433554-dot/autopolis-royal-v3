@@ -38,7 +38,7 @@ for file in "${migration_files[@]}"; do
   case "$(basename "$file")" in
     20261126000500_agent_execution_runtime.sql)
       echo "Applying recovered external ECC import snapshot"
-      psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/migration-replay/fixtures/seed-ecc-import.sql
+      node scripts/migration-replay/seed-ecc-import.mjs
       ;;
     20261127105442_social_publish_jobs.sql)
       echo "Applying recovered 17-company-worker snapshot"
