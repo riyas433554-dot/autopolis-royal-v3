@@ -5,6 +5,7 @@ import { Briefcase, Inbox, LibraryBig, Trophy, Rocket, PiggyBank, Star, Eye, Hea
 import { api, timeAgo, type Building, type Agent } from '../lib/api';
 import { mergeBuildings } from '../lib/cityConfig';
 import { useAuth } from '../contexts/AuthContext';
+import supabase from '../lib/supabase';
 import { Spinner, ErrorBox, Empty, PageHead, Avatar, Badge, SetupRequired, isSetupError } from '../components/ui';
 
 interface Company { id: number; name: string; building_slug: string; industry: string; balance_coins: number; daily_token_budget: number; tokens_used_today: number; color: string; }
@@ -14,10 +15,23 @@ interface Review { id: number; output_id: number; reviewer_name: string; stars: 
 interface Award { id: number; title: string; recipient: string; category: string; prize_coins: number; output_id: number; created_at?: string; }
 interface Txn { id: number; company_id: number; type: string; amount: number; note: string; created_at?: string; }
 interface InboxItem { id: number; source: string; title: string; detail: string; company_id: number | null; building_slug: string; agent_name: string; status: string; created_at?: string; }
-interface Resource { id: number; title: string; url: string; type: string; tags: string; added_by: string; created_at?: string; }
+interface Resource { id: number; title: string; url: string; type: string; tags: string; category?: string; subcategory?: string | null; description?: string | null; attribution?: string | null; license?: string | null; reference_kind?: string; version_label?: string | null; reference_status?: string; added_by: string; created_at?: string; storage_path?: string | null; file_name?: string | null; mime_type?: string | null; size_bytes?: number | null; file_url?: string | null; }
 
 const fmt = (n: number) => n.toLocaleString('en-GB');
 const TYPE_ICON: Record<string, string> = { report: '📄', design: '🎨', video: '🎬', code: '💻', article: '✍️', research: '🔬', product: '📦', game: '🎮', documentary: '🎥', anime: '🌸' };
+const REFERENCE_CATEGORY_OPTIONS = [
+  ['film-cinema', 'Film & Cinema'], ['game-development', 'Game Development'],
+  ['ai-ml', 'AI & Machine Learning'], ['assistant-agents', 'Assistants & Agents'],
+  ['vfx-cgi', 'VFX & CGI'], ['3d-blender', '3D & Blender'],
+  ['audio-sfx-voice', 'Audio, SFX & Voice'], ['learning-research', 'Learning & Research'],
+  ['software-engineering', 'Software Engineering'], ['systems-devops', 'Systems & DevOps'],
+  ['design-ui-ux', 'Design & UI/UX'], ['animation', 'Animation & Motion'],
+  ['writing-story', 'Writing & Story'], ['business-company', 'Business & Company'],
+  ['security', 'Security & Privacy'], ['data-analytics', 'Data & Analytics'],
+  ['general', 'General Reference'],
+] as const;
+const REFERENCE_KIND_OPTIONS = ['website', 'documentation', 'tutorial', 'course', 'research-paper', 'benchmark', 'dataset', 'model', 'prompt', 'workflow', 'template', 'source-code', 'project-file', 'image', 'video', 'audio', '3d-asset', 'texture', 'font', 'plugin', 'api', 'other'];
+const EMPTY_REFERENCE_FORM = { title: '', url: '', type: 'reference', category: 'general', subcategory: '', reference_kind: 'website', description: '', attribution: '', license: '', version_label: '', tags: '' };
 const remaining = (c: Company) => Math.max(0, c.daily_token_budget - c.tokens_used_today);
 const avgStars = (reviews: Review[], outputId: number) => { const r = reviews.filter(x => x.output_id === outputId); return r.length ? r.reduce((s, x) => s + x.stars, 0) / r.length : 0; };
 const Stars = ({ value, size = 13 }: { value: number; size?: number }) => (<span className="flex items-center gap-0.5">{[1, 2, 3, 4, 5].map(i => <Star key={i} size={size} className={i <= Math.round(value) ? 'text-amber-400' : 'text-slate-600'} fill={i <= Math.round(value) ? 'currentColor' : 'none'} />)}</span>);
@@ -119,17 +133,69 @@ export function LibraryPage() {
   const [liked, setLiked] = useState<number[]>(() => JSON.parse(localStorage.getItem('ar-out-liked') || '[]'));
   const [openId, setOpenId] = useState<number | null>(null); const [stars, setStars] = useState(5); const [comment, setComment] = useState('');
   const [filter, setFilter] = useState('All');
-  const [resources, setResources] = useState<Resource[]>([]); const [resForm, setResForm] = useState({ title: '', url: '', type: 'reference', tags: '' }); const [resQ, setResQ] = useState('');
-  const load = async () => { setLoading(true); setErr(''); try { const [o, r, c, m, b, res] = await Promise.all([api('/api/outputs'), api('/api/reviews'), api('/api/companies'), api('/api/members'), api('/api/buildings'), api('/api/resources')]); setOutputs(o); setReviews(r); setCompanies(c); setMembers(m); setBuildings(mergeBuildings(b) as Building[]); setResources(res); } catch (e: any) { setErr(e.message); } finally { setLoading(false); } };
+  const [resources, setResources] = useState<Resource[]>([]); const [resForm, setResForm] = useState(EMPTY_REFERENCE_FORM); const [resQ, setResQ] = useState(''); const [resCategory, setResCategory] = useState('all'); const [resourceFile, setResourceFile] = useState<File | null>(null); const [fileBusy, setFileBusy] = useState(false);
+  const load = async () => { setLoading(true); setErr(''); try { const [o, r, c, m, b, res] = await Promise.all([api('/api/outputs'), api('/api/reviews'), api('/api/companies'), api('/api/members'), api('/api/buildings'), api('/api/resources', { headers: ownerToken.trim() ? { Authorization: 'Bearer ' + ownerToken.trim() } : {} })]); setOutputs(o); setReviews(r); setCompanies(c); setMembers(m); setBuildings(mergeBuildings(b) as Building[]); setResources(res); } catch (e: any) { setErr(e.message); } finally { setLoading(false); } };
   useEffect(() => { load(); }, []);
   useEffect(() => { localStorage.setItem('ar-out-liked', JSON.stringify(liked)); }, [liked]);
   const cName = (id: number) => companies.find(c => c.id === id)?.name || 'Company #' + id;
   const bName = (s: string) => buildings.find(b => b.slug === s)?.name || s;
   const selCompany = companies.find(c => c.id === Number(form.company_id));
   const activeAgents = selCompany ? members.filter(m => m.company_id === selCompany.id && m.is_active) : [];
-  const addResource = async (e: React.FormEvent) => { e.preventDefault(); if (!resForm.title.trim()) { setNote('Resource title is required.'); return; } try { await api('/api/resources', { method: 'POST', body: JSON.stringify({ ...resForm, added_by: myName }) }); setNote('Resource shelved in Store 1 (Owner Resources). Agents & companies can search it before starting work.'); setResForm({ title: '', url: '', type: 'reference', tags: '' }); load(); } catch (e2: any) { setNote('⚠ ' + e2.message); } };
-  const delResource = async (r: Resource) => { try { await api('/api/resources', { method: 'DELETE', body: JSON.stringify({ id: r.id }) }); load(); } catch (e2: any) { setNote('⚠ ' + e2.message); } };
-  const shownRes = resources.filter(r => (r.title + r.type + r.tags).toLowerCase().includes(resQ.toLowerCase()));
+  const addResource = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!ownerToken.trim()) { setNote('Owner lifecycle token required to add or remove Store 1 references.'); return; }
+    if (!resForm.title.trim()) { setNote('Resource title is required.'); return; }
+    try {
+      await api('/api/resources', { method: 'POST', headers: { Authorization: 'Bearer ' + ownerToken.trim() }, body: JSON.stringify(resForm) });
+      setNote('Reference link saved in Store 1. Agents can search it before production.');
+      setResForm(EMPTY_REFERENCE_FORM);
+      await load();
+    } catch (e2: any) { setNote('⚠ ' + e2.message); }
+  };
+  const delResource = async (r: Resource) => {
+    if (!ownerToken.trim()) { setNote('Owner lifecycle token required to delete Store 1 resources.'); return; }
+    try {
+      await api('/api/resources', { method: 'DELETE', headers: { Authorization: 'Bearer ' + ownerToken.trim() }, body: JSON.stringify({ id: r.id }) });
+      await load();
+    } catch (e2: any) { setNote('⚠ ' + e2.message); }
+  };
+  const uploadResourceFile = async () => {
+    if (!ownerToken.trim()) { setNote('Owner lifecycle token required to upload reference files.'); return; }
+    if (!resourceFile) { setNote('Choose a file from your device first.'); return; }
+    setFileBusy(true);
+    try {
+      const metadata = {
+        title: resForm.title.trim() || resourceFile.name,
+        file_name: resourceFile.name,
+        mime_type: resourceFile.type || 'application/octet-stream',
+        size_bytes: resourceFile.size,
+        tags: resForm.tags,
+        category: resForm.category, subcategory: resForm.subcategory,
+        reference_kind: resForm.reference_kind, description: resForm.description,
+        attribution: resForm.attribution, license: resForm.license, version_label: resForm.version_label,
+      };
+      const headers = { Authorization: 'Bearer ' + ownerToken.trim() };
+      const prepared = await api<{ path: string; token: string }>('/api/resource-files', {
+        method: 'POST', headers, body: JSON.stringify({ action: 'prepare', ...metadata }),
+      });
+      const { error: uploadError } = await supabase.storage
+        .from('autopolis-reference-assets')
+        .uploadToSignedUrl(prepared.path, prepared.token, resourceFile, {
+          contentType: metadata.mime_type,
+          upsert: false,
+        });
+      if (uploadError) throw uploadError;
+      await api('/api/resource-files', {
+        method: 'POST', headers, body: JSON.stringify({ action: 'complete', path: prepared.path, ...metadata }),
+      });
+      setNote('File uploaded to the private reference gallery and indexed in Store 1.');
+      setResourceFile(null);
+      setResForm(EMPTY_REFERENCE_FORM);
+      await load();
+    } catch (e2: any) { setNote('⚠ ' + (e2.message || 'Reference file upload failed')); }
+    finally { setFileBusy(false); }
+  };
+  const shownRes = resources.filter(r => (resCategory === 'all' || r.category === resCategory) && (r.title + r.type + r.category + r.subcategory + r.description + r.tags + r.reference_kind + r.attribution).toLowerCase().includes(resQ.toLowerCase()));
   const deliver = async (e: React.FormEvent) => { e.preventDefault(); if (!form.title.trim() || !form.company_id) { setNote('Title and company are required.'); return; } try { await api('/api/outputs', { method: 'POST', body: JSON.stringify({ ...form, company_id: Number(form.company_id), building_slug: selCompany?.building_slug }) }); setNote('Output delivered to the Resource Library (Grand Library). Tokens deducted from today’s budget. Now get it reviewed ★'); setForm({ title: '', type: 'report', company_id: '', agent_name: '', tokens_used: 2500 }); load(); } catch (e2: any) { setNote('⚠ ' + e2.message); } };
   const loadOutputContent = async (o: Output) => {
     setContentBusy(prev => ({ ...prev, [o.id]: true }));
@@ -194,17 +260,36 @@ export function LibraryPage() {
       <PageHead title="Output Resource Library" sub="Housed in the Grand Library. Companies deliver finished work here (spending tokens), citizens review it with stars, views & likes — then top work flows to the Award Center and Publishing Center." badge="live" />
       <FlowBar step={2} />
       {note && <p className="mb-3 rounded-xl border border-amber-500/25 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-100">{note}</p>}
+      <div className="mb-4 rounded-2xl border border-white/10 bg-white/[0.02] p-3"><label className="block text-xs font-bold text-slate-300">Owner token · manage reference files and links, and view private company drafts<input type="password" value={ownerToken} onChange={e => { setOwnerToken(e.target.value); if (!e.target.value) { setContentById({}); setContentErrors({}); setArtifactFilesById({}); } }} autoComplete="off" placeholder="Paste owner lifecycle token (not stored)" onBlur={() => { if (ownerToken.trim()) load(); }} className="mt-2 w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 font-mono text-sm text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none" /></label><p className="mt-1.5 text-[10px] text-slate-500">This token is used only for owner-authorized Store 1 uploads/deletes and private draft access. It is not stored in the browser.</p></div>
       <div className="mb-5 rounded-3xl border border-orange-500/25 bg-orange-500/[0.04] p-4">
-        <p className="flex flex-wrap items-center gap-2 text-sm font-bold text-white">🔗 STORE 1 — Owner Resources <span className="text-xs font-normal text-slate-500">references, assets & links you add for agents/companies to use (Grand Library + Data Vault)</span></p>
-        <form onSubmit={addResource} className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
-          <input value={resForm.title} onChange={e => setResForm({ ...resForm, title: e.target.value })} placeholder="Title * (e.g. Brand colour palette)" className="rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none lg:col-span-2" />
-          <input value={resForm.url} onChange={e => setResForm({ ...resForm, url: e.target.value })} placeholder="Link / URL (optional)" className="rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none" />
+        <p className="flex flex-wrap items-center gap-2 text-sm font-bold text-white">🌐 STORE 1 — CENTRAL REFERENCE BUILDING <span className="text-xs font-normal text-slate-500">all domains · owner-managed · searchable by authorized company agents</span></p>
+        <form onSubmit={addResource} className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          <input value={resForm.title} onChange={e => setResForm({ ...resForm, title: e.target.value })} placeholder="Reference title *" className="rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none lg:col-span-2" />
+          <input value={resForm.url} onChange={e => setResForm({ ...resForm, url: e.target.value })} placeholder="Website / source URL (optional)" className="rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none lg:col-span-2" />
+          <select value={resForm.category} onChange={e => setResForm({ ...resForm, category: e.target.value })} className="rounded-xl border border-white/10 bg-[#151228] px-3 py-2.5 text-sm text-white">{REFERENCE_CATEGORY_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+          <input value={resForm.subcategory} onChange={e => setResForm({ ...resForm, subcategory: e.target.value })} placeholder="Subcategory / software (Godot, Blender…)" className="rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none" />
+          <select value={resForm.reference_kind} onChange={e => setResForm({ ...resForm, reference_kind: e.target.value })} className="rounded-xl border border-white/10 bg-[#151228] px-3 py-2.5 text-sm text-white">{REFERENCE_KIND_OPTIONS.map(kind => <option key={kind} value={kind}>{kind}</option>)}</select>
           <select value={resForm.type} onChange={e => setResForm({ ...resForm, type: e.target.value })} className="rounded-xl border border-white/10 bg-[#151228] px-3 py-2.5 text-sm text-white">{['reference', 'asset', 'link', 'guide', 'dataset'].map(t => <option key={t}>{t}</option>)}</select>
-          <input value={resForm.tags} onChange={e => setResForm({ ...resForm, tags: e.target.value })} placeholder="Tags (comma separated)" className="rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none" />
-          <button className="rounded-xl bg-orange-400 py-2.5 text-xs font-black text-slate-950 lg:col-span-5">ADD TO STORE 1</button>
+          <textarea value={resForm.description} onChange={e => setResForm({ ...resForm, description: e.target.value })} placeholder="What is this reference useful for? Add workflow, tools and key lessons…" rows={2} className="rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none lg:col-span-4" />
+          <input value={resForm.tags} onChange={e => setResForm({ ...resForm, tags: e.target.value })} placeholder="Search tags (comma separated)" className="rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none" />
+          <input value={resForm.attribution} onChange={e => setResForm({ ...resForm, attribution: e.target.value })} placeholder="Creator / attribution" className="rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none" />
+          <input value={resForm.license} onChange={e => setResForm({ ...resForm, license: e.target.value })} placeholder="License / usage rights" className="rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none" />
+          <input value={resForm.version_label} onChange={e => setResForm({ ...resForm, version_label: e.target.value })} placeholder="Version / date (optional)" className="rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none" />
+          <button className="rounded-xl bg-orange-400 py-2.5 text-xs font-black text-slate-950 lg:col-span-4">ADD REFERENCE TO STORE 1</button>
         </form>
-        <input value={resQ} onChange={e => setResQ(e.target.value)} placeholder="🔎 Search owner resources by title, type or tag…" className="mt-3 w-full rounded-full border border-white/10 bg-white/5 px-4 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none" />
-        {shownRes.length === 0 ? <p className="mt-2 text-xs text-slate-500">No resources match. Add the first reference above.</p> : <div className="mt-3 grid gap-2 sm:grid-cols-2">{shownRes.map(r => (<div key={r.id} className="flex items-start gap-2.5 rounded-2xl bg-black/25 p-3"><span className="text-lg">{r.type === 'asset' ? '🧩' : r.type === 'link' ? '🔗' : r.type === 'guide' ? '📖' : r.type === 'dataset' ? '🗃️' : '📌'}</span><div className="min-w-0 flex-1">{r.url ? <a href={r.url} target="_blank" rel="noreferrer" className="text-[13px] font-bold text-amber-200 underline">{r.title} ↗</a> : <p className="text-[13px] font-bold text-white">{r.title}</p>}<p className="text-[10px] text-slate-500">{r.type} · by {r.added_by} · {timeAgo(r.created_at)}{r.tags ? ' · #' + r.tags.split(',').map(s => s.trim()).join(' #') : ''}</p></div><button onClick={() => delResource(r)} className="shrink-0 rounded-full bg-white/5 p-1.5 text-slate-400 hover:text-red-300" aria-label={'Delete ' + r.title}><Trash2 size={12} /></button></div>))}</div>}
+        <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_auto]">
+          <label className="flex min-w-0 items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-xs text-slate-300">
+            <span className="shrink-0">Gallery / file</span>
+            <input type="file" onChange={e => setResourceFile(e.target.files?.[0] || null)} className="min-w-0 w-full text-xs text-slate-300 file:mr-2 file:rounded-lg file:border-0 file:bg-white/10 file:px-2 file:py-1.5 file:text-xs file:font-bold file:text-white" />
+          </label>
+          <button type="button" onClick={uploadResourceFile} disabled={fileBusy || !resourceFile} className="rounded-xl bg-amber-400 px-4 py-2.5 text-xs font-black text-slate-950 disabled:opacity-40">{fileBusy ? 'UPLOADING…' : 'UPLOAD FILE'}</button>
+        </div>
+        <p className="mt-1 text-[10px] text-slate-500">Private bucket · media, documents, datasets, source/project files and 3D assets · max 100 MB per file. Active/executable content is blocked.</p>
+        <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_260px]">
+          <input value={resQ} onChange={e => setResQ(e.target.value)} placeholder="🔎 Search title, software, description, source, type or tag…" className="w-full rounded-full border border-white/10 bg-white/5 px-4 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none" />
+          <select value={resCategory} onChange={e => setResCategory(e.target.value)} className="rounded-full border border-white/10 bg-[#151228] px-4 py-2.5 text-sm text-white"><option value="all">All reference domains</option>{REFERENCE_CATEGORY_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+        </div>
+        {shownRes.length === 0 ? <p className="mt-2 text-xs text-slate-500">No resources match. Add a website link or upload a file above.</p> : <div className="mt-3 grid gap-2 sm:grid-cols-2">{shownRes.map(r => (<div key={r.id} className="overflow-hidden rounded-2xl bg-black/25 p-3">{r.file_url && r.mime_type?.startsWith('image/') && <a href={r.file_url} target="_blank" rel="noreferrer"><img src={r.file_url} alt={r.title} loading="lazy" className="mb-2 max-h-48 w-full rounded-xl object-contain bg-black/30" /></a>}{r.file_url && r.mime_type?.startsWith('video/') && <video src={r.file_url} controls preload="metadata" className="mb-2 max-h-52 w-full rounded-xl bg-black" />}{r.file_url && r.mime_type?.startsWith('audio/') && <audio src={r.file_url} controls preload="metadata" className="mb-2 w-full" />}{r.file_url && !r.mime_type?.startsWith('image/') && !r.mime_type?.startsWith('video/') && !r.mime_type?.startsWith('audio/') && <a href={r.file_url} target="_blank" rel="noreferrer" className="mb-2 inline-flex text-xs font-bold text-amber-200 underline">Open / download file ↗</a>}<div className="flex items-start gap-2.5"><span className="text-lg">{r.storage_path ? '📁' : r.type === 'link' ? '🔗' : r.type === 'guide' ? '📖' : r.type === 'dataset' ? '🗃️' : '📌'}</span><div className="min-w-0 flex-1">{r.url ? <a href={r.url} target="_blank" rel="noreferrer" className="break-all text-[13px] font-bold text-amber-200 underline">{r.title} ↗</a> : <p className="text-[13px] font-bold text-white">{r.title}</p>}<p className="text-[10px] text-slate-500">{REFERENCE_CATEGORY_OPTIONS.find(([value]) => value === r.category)?.[1] || 'General'} · {r.subcategory || r.reference_kind || r.type} · by {r.added_by} · {timeAgo(r.created_at)}{r.size_bytes ? ' · ' + (r.size_bytes / 1048576).toFixed(1) + ' MB' : ''}{r.tags ? ' · #' + r.tags.split(',').map(s => s.trim()).join(' #') : ''}{r.license ? ' · ' + r.license : ''}</p>{r.description && <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-slate-400">{r.description}</p>}</div><button onClick={() => delResource(r)} className="shrink-0 rounded-full bg-white/5 p-1.5 text-slate-400 hover:text-red-300" aria-label={'Delete ' + r.title}><Trash2 size={12} /></button></div></div>))}</div>}
       </div>
       <p className="mb-2 text-xs font-black tracking-widest text-slate-300">📦 STORE 2 — COMPANY OUTPUTS (deliver → review → awards → publish)</p>
       <form onSubmit={deliver} className="mb-5 rounded-3xl border border-amber-500/20 bg-white/[0.03] p-4">
@@ -219,7 +304,6 @@ export function LibraryPage() {
         <button className="mt-3 rounded-full bg-gradient-to-r from-amber-500 to-yellow-400 px-5 py-2.5 text-xs font-black text-slate-950">DELIVER TO LIBRARY</button>
         <span className="ml-2 text-[11px] text-slate-500">Agents “visit” the Grand Library to deliver — visits are simulated & logged in Operations activity.</span>
       </form>
-      <div className="mb-4 rounded-2xl border border-white/10 bg-white/[0.02] p-3"><label className="block text-xs font-bold text-slate-300">Owner token · view and approve private company drafts<input type="password" value={ownerToken} onChange={e => { setOwnerToken(e.target.value); if (!e.target.value) { setContentById({}); setContentErrors({}); setArtifactFilesById({}); } }} autoComplete="off" placeholder="Paste owner lifecycle token (not stored)" className="mt-2 w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 font-mono text-sm text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none" /></label><p className="mt-1.5 text-[10px] text-slate-500">Draft deliverable content is stored privately. It becomes public only after owner submits it to the Library.</p></div>
       <div className="mb-3 flex gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">{['All', 'in_library', 'reviewed', 'published'].map(f => <button key={f} onClick={() => setFilter(f)} className={`shrink-0 rounded-full px-3.5 py-2 text-[11px] font-bold ${filter === f ? 'bg-amber-400 text-slate-950' : 'bg-white/5 text-slate-200'}`}>{f === 'in_library' ? 'On shelf' : f}</button>)}</div>
       {loading ? <Spinner label="Opening the Resource Library…" /> : err ? (isSetupError(err) ? <SetupRequired onRetry={load} /> : <ErrorBox message={err} onRetry={load} />) : shown.length === 0 ? <Empty>No outputs on this shelf yet. Deliver the first one above.</Empty> : (
         <div className="grid gap-3.5 md:grid-cols-2">{shown.map((o, i) => { const avg = avgStars(reviews, o.id); const rc = reviews.filter(r => r.output_id === o.id).length; return (
