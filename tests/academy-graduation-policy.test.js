@@ -56,3 +56,50 @@ test('independent evaluator uses a distinct HTTPS provider and disables fallback
   assert.equal(new URL(result.endpoint).hostname, 'evaluate.example');
   assert.deepEqual(result.fallbackProviders, []);
 });
+
+test('independent evaluator requires a different API key from the submission model', () => {
+  const submission = { apiKey: 'shared-key', model: 'submission-model', endpoint: 'https://submit.example/v1/chat/completions' };
+  assert.throws(() => buildIndependentEvaluatorConfig(submission, {
+    AUTOPOLIS_LLM_EVALUATOR_API_KEY: 'shared-key',
+    AUTOPOLIS_LLM_EVALUATOR_BASE_URL: 'https://evaluate.example/v1/chat/completions',
+    AUTOPOLIS_LLM_EVALUATOR_MODEL: 'judge-model',
+    AUTOPOLIS_LLM_ALLOWED_HOSTS: 'evaluate.example',
+  }), /separate API key/);
+});
+
+test('independent evaluator endpoint must be on the provider host allowlist', () => {
+  const submission = { apiKey: 'submission-key', model: 'submission-model', endpoint: 'https://submit.example/v1/chat/completions' };
+  assert.throws(() => buildIndependentEvaluatorConfig(submission, {
+    AUTOPOLIS_LLM_EVALUATOR_API_KEY: 'evaluator-key',
+    AUTOPOLIS_LLM_EVALUATOR_BASE_URL: 'https://evaluate.example/v1/chat/completions',
+    AUTOPILOT_LLM_EVALUATOR_MODEL: 'judge-model',
+  }), /not in AUTOPOLIS_LLM_ALLOWED_HOSTS/);
+});
+
+test('independent evaluator rejects quota-limited access and DeepSeek models', () => {
+  const submission = { apiKey: 'submission-key', model: 'submission-model', endpoint: 'https://submit.example/v1/chat/completions' };
+  const base = {
+    AUTOPOLIS_LLM_EVALUATOR_API_KEY: 'evaluator-key',
+    AUTOPOLIS_LLM_EVALUATOR_BASE_URL: 'https://evaluate.example/v1/chat/completions',
+    AUTOPOLIS_LLM_ALLOWED_HOSTS: 'evaluate.example',
+  };
+  assert.throws(() => buildIndependentEvaluatorConfig(submission, {
+    ...base,
+    AUTOPOLIS_LLM_EVALUATOR_MODEL: 'judge-model',
+    AUTOPOLIS_LLM_EVALUATOR_ACCESS: 'free-tier',
+  }), /quota-limited/);
+  assert.throws(() => buildIndependentEvaluatorConfig(submission, {
+    ...base,
+    AUTOPOLIS_LLM_EVALUATOR_MODEL: 'DeepSeek-R1',
+  }), /DeepSeek is disabled/);
+});
+
+test('independent evaluator model comparison is case-insensitive', () => {
+  const submission = { apiKey: 'submission-key', model: 'Qwen-Coder', endpoint: 'https://submit.example/v1/chat/completions' };
+  assert.throws(() => buildIndependentEvaluatorConfig(submission, {
+    AUTOPOLIS_LLM_EVALUATOR_API_KEY: 'evaluator-key',
+    AUTOPOLIS_LLM_EVALUATOR_BASE_URL: 'https://evaluate.example/v1/chat/completions',
+    AUTOPOLIS_LLM_ALLOWED_HOSTS: 'evaluate.example',
+    AUTOPOLIS_LLM_EVALUATOR_MODEL: 'qwen-coder',
+  }), /must differ/);
+});
