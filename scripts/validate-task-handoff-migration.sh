@@ -81,7 +81,10 @@ SQL
 
 # Every SECURITY DEFINER function added or replaced by this migration pins a trusted search_path.
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At <<'SQL' | grep -qx 't'
-SELECT bool_and(p.prosecdef AND p.proconfig @> ARRAY['search_path=pg_catalog, pg_temp'])
+SELECT bool_and(p.prosecdef
+  AND coalesce(array_to_string(p.proconfig, ','), '') LIKE '%search_path=pg_catalog%'
+  AND coalesce(array_to_string(p.proconfig, ','), '') LIKE '%pg_temp%'
+  AND coalesce(array_to_string(p.proconfig, ','), '') NOT LIKE '%public%')
 FROM pg_proc p
 WHERE p.oid IN (
   'public.claim_agent_task(integer,integer,text,text,timestamptz,bigint,text,text,text,uuid)'::regprocedure,
