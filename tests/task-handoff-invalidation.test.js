@@ -11,10 +11,11 @@ function fakeSupabase(rows) {
       const query = {
         select() { return query; },
         eq(key, value) { filters.push([key, value]); return query; },
+        in(key, values) { filters.push([key, values]); return query; },
         update(value) { patch = value; return query; },
         then(resolve, reject) {
           try {
-            const matches = rows.filter(row => filters.every(([key, value]) => row[key] === value));
+            const matches = rows.filter(row => filters.every(([key, value]) => Array.isArray(value) ? value.includes(row[key]) : row[key] === value));
             if (patch) {
               for (const row of matches) Object.assign(row, patch);
               resolve({ data: matches, error: null });
@@ -51,4 +52,14 @@ test('requeue invalidation marks the producer handoff and downstream accepted wo
   ];
   await invalidateDownstreamHandoffs(fakeSupabase(rows), 1, 'producer requeued');
   assert.deepEqual(rows.map(row => row.handoff_status), ['stale', 'stale']);
+});
+
+test('does not overwrite a concurrently rejected handoff while invalidating stale accepted/submitted edges', async () => {
+  const rows = [
+    { id: 1, task_id: 2, depends_on_task_id: 1, handoff_status: 'accepted' },
+    { id: 2, task_id: 3, depends_on_task_id: 1, handoff_status: 'rejected' },
+    { id: 3, task_id: 4, depends_on_task_id: 1, handoff_status: 'submitted' },
+  ];
+  await invalidateDownstreamHandoffs(fakeSupabase(rows), 1, 'artifact changed');
+  assert.deepEqual(rows.map(row => row.handoff_status), ['stale', 'rejected', 'stale']);
 });
