@@ -1,0 +1,25 @@
+name: Provider endpoint fix validation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'api/provider-router.js'
+      - 'api/llm-runtime.js'
+      - 'tests/provider-router.test.js'
+      - '.github/workflows/provider-endpoint-fix-validation.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  provider-regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node --test tests/provider-router.test.js
