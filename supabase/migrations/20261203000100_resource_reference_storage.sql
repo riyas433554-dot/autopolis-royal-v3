@@ -16,6 +16,36 @@ alter table public.resources
   add column if not exists mime_type text,
   add column if not exists size_bytes bigint;
 
+alter table public.resources
+  add column if not exists category text not null default 'general',
+  add column if not exists subcategory text,
+  add column if not exists description text,
+  add column if not exists attribution text,
+  add column if not exists license text,
+  add column if not exists reference_kind text not null default 'other',
+  add column if not exists version_label text,
+  add column if not exists reference_status text not null default 'active';
+
+alter table public.resources
+  drop constraint if exists resources_category_check,
+  add constraint resources_category_check check (category in (
+    'film-cinema', 'game-development', 'ai-ml', 'assistant-agents',
+    'vfx-cgi', '3d-blender', 'audio-sfx-voice', 'learning-research',
+    'software-engineering', 'systems-devops', 'design-ui-ux',
+    'animation', 'writing-story', 'business-company', 'security',
+    'data-analytics', 'general'
+  ));
+
+alter table public.resources
+  drop constraint if exists resources_reference_status_check,
+  add constraint resources_reference_status_check check (reference_status in ('active', 'needs-review', 'archived'));
+
+create index if not exists resources_category_status_idx
+  on public.resources (category, reference_status, id desc);
+create index if not exists resources_reference_tags_search_idx
+  on public.resources using gin (to_tsvector('simple', coalesce(title, '') || ' ' || coalesce(subcategory, '') || ' ' || coalesce(description, '') || ' ' || coalesce(tags, '')));
+
+
 create unique index if not exists resources_storage_path_unique
   on public.resources (storage_path)
   where storage_path is not null;
@@ -45,3 +75,10 @@ from (values
   ('ShotDeck — searchable cinematic stills and clips', 'https://shotdeck.com/', 'film, movie, cinematic shot, camera, lens, composition, lighting, color palette, clip')
 ) as source(title, url, tags)
 where not exists (select 1 from public.resources existing where lower(existing.title) = lower(source.title));
+
+update public.resources set category = 'film-cinema', reference_kind = 'website', reference_status = 'active'
+where title in (
+  'Film Vibes — film, commercial and music-video shot references',
+  'Flim.ai (Film.AI) — searchable film stills and visual moodboards',
+  'ShotDeck — searchable cinematic stills and clips'
+);
