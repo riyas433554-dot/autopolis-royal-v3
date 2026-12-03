@@ -1,0 +1,19 @@
+name: Academy evaluator fix validation
+on:
+  push:
+    branches: [fix/academy-independent-evaluator]
+  pull_request:
+    branches: [draft/academy-graduation-gates]
+    paths:
+      - 'api/academy-graduation-policy.js'
+      - 'api/lifecycle.js'
+      - 'tests/academy-graduation-policy.test.js'
+jobs:
+  academy-regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tests/academy-graduation-policy.test.js
