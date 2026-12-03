@@ -48,7 +48,12 @@ export default async function handler(req, res) {
         reference_status: 'active', added_by: 'Owner',
       }).select().single();
       if (error) throw error;
-      await supabase.from('activity').insert({ type: 'event', title: 'Owner added a resource: ' + data.title, building_slug: 'grand-library', detail: \`\${data.type} · \${data.tags || 'no tags'} · Store 1 of the Resource Library\` });
+      await supabase.from('activity').insert({
+        type: 'event',
+        title: 'Owner added a resource: ' + data.title,
+        building_slug: 'grand-library',
+        detail: data.type + ' · ' + (data.tags || 'no tags') + ' · Store 1 of the Resource Library',
+      });
       return res.status(201).json(data);
     }
     if (req.method === 'DELETE') {
