@@ -42,3 +42,35 @@ This recovers the exact applied SQL bodies, but does not yet prove a clean-room 
 4. compare the disposable result to the live catalog without changing production.
 
 Do not merge or apply this branch to production until the replay and catalog comparison pass. Keep it draft.
+
+
+## Amendment — expanded source reconciliation (2026-12-03)
+
+A full name-and-body comparison of all 23 migration files on `main` against the 31 applied rows in `supabase_migrations.schema_migrations` found five additional applied bodies that needed preservation, bringing the recovery set to **13 exact applied bodies**.
+
+### Additional recovered files
+
+| Version | Migration name | File | Characters | UTF-8 bytes | SHA-256 | Exact round-trip |
+|---|---|---|---:|---:|---|---|
+| 20261125183901 | autopolis_initial_schema_seed | `supabase/migrations/20261125183901_autopolis_initial_schema_seed.sql` | 18,405 | 19,367 | `332e9142909555842014db25f38533b94567bf51b5fc8d8cd8cf27e0bef004e5` | PASS |
+| 20261127105442 | social_publish_jobs | `supabase/migrations/20261127105442_social_publish_jobs.sql` | 1,264 | 1,264 | `3bc3f17da4becc23c38e8db49982bf3c59e17632e34dcba5f144087e209e256d` | PASS |
+| 20261202054641 | video_account_reference_binding | `supabase/migrations/20261202054641_video_account_reference_binding.sql` | 282 | 282 | `47785f3cefff2727e1f85c9a4707b05095daa330b2be3f6eb1a1c6d1775185f3` | PASS |
+| 20261202055251 | persist_video_task_routing | `supabase/migrations/20261202055251_persist_video_task_routing.sql` | 316 | 316 | `b7a0e3e818922a64c2fe970dbdc5d7d5e0025e8e2e518be862406efc71884253` | PASS |
+| 20261202063944 | expand_media_deliverable_types | `supabase/migrations/20261202063944_expand_media_deliverable_types.sql` | 455 | 455 | `2abf48124c9520f78ec76c2f0f82d8395a2c4b21cc74e0e74cd4fac02ea68603` | PASS |
+
+### Main-branch source comparison
+
+The 23 current `main` migration files classify as follows when compared by migration name and stored applied body:
+- **17** applied migration bodies match their `main` files exactly.
+- `external_video_render_jobs` matches except for one final newline in the `main` file.
+- Three same-named `main` files are materially different from their applied bodies; the exact applied bodies are restored separately above:
+  - `video_account_reference_binding`: `main` file version `20261202000100`, applied version `20261202054641`.
+  - `persist_video_task_routing`: `main` file version `20261202000200`, applied version `20261202055251`.
+  - `expand_media_deliverable_types`: `main` file version `20261202000300`, applied version `20261202063944`.
+- `social_publish_jobs` is applied but absent by that name from `main`; `youtube_publish_jobs` is a separate main-only migration name and is not present in the applied history.
+- `fix_stale_agent_run_status` is also present on `main` but has no matching applied migration row.
+- `autopolis_initial_schema_seed` is stored as an applied migration body; `supabase/schema.sql` differs only by one final newline. The exact applied body is now restored as a versioned migration file.
+
+This means the applied history consists of 31 migrations: 17 exact main-file bodies, one newline-only equivalent, and 13 bodies restored in this recovery branch. Two main-only migration files are not part of the current applied chain and must not be silently added to the clean-room replay.
+
+All 13 restored files were fetched back from GitHub and compared exactly to the stored production source strings. The initial eight-file table above remains valid; this amendment supersedes the earlier “eight total” scope statement.
