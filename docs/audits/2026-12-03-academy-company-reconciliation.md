@@ -102,3 +102,16 @@ A fresh read-only join across `agent_lifecycle_profiles`, `agents`, `companies`,
 The affected profile IDs are 73–89 and agent IDs are 74–90. The set includes company IDs 1–17 (including the two explicitly demo-named AppCraft/WebNest records and the 15 portfolio-seed companies). This repair is independent of choosing the canonical 37-company roster: it would fill a missing location field from two already-matching linked values, not change company assignment, lifecycle, role, or membership.
 
 No update was executed. It still requires a backup/restore test, before/after snapshot, and explicit approval before any production write.
+
+
+## ECC building roster vs company roster — critical distinction
+
+Main-branch source `api/ecc-roster.js` defines `ECC_CITY_STAFF_COUNT = 37` and a fixed 37-slug *building* roster. It is not a 37-company registry: one of those slugs is `agent-academy`, which has no company row.
+
+A fresh read-only comparison against production shows:
+- `buildings`: 51 total; exactly 37 match the source ECC building roster; 14 are additional buildings.
+- `companies`: 50 total; 36 rows map to the original 37 ECC buildings, while 14 map to the 14 additional buildings.
+- The 36 original-building company rows include the two demo-named AppCraft/WebNest rows. Therefore the split is 34 non-demo companies on original ECC buildings + 14 non-demo companies on additional buildings = 48 non-demo company rows.
+- The PR #39 candidate's numeric IDs 1–37 include 37 company rows, but only 29 map to the original ECC building roster; 8 map to additional buildings, and 2 are demo-named.
+
+This rules out treating the 37-slug ECC building roster as the approved 37-company registry, and also rules out treating candidate IDs 1–37 as equivalent to that building roster. The two registries answer different questions (city building coverage vs company fleet target). No company rows were reassigned or changed.
