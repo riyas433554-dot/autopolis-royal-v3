@@ -8,8 +8,33 @@ BEGIN
   SELECT count(*) INTO actual FROM public.companies;
   IF actual <> 50 THEN RAISE EXCEPTION 'companies: expected 50, got %', actual; END IF;
 
+
   SELECT count(*) INTO actual FROM public.agent_role_templates;
   IF actual <> 538 THEN RAISE EXCEPTION 'role templates: expected 538, got %', actual; END IF;
+  SELECT count(*) INTO actual FROM public.agent_role_templates WHERE source_agent_key IS NOT NULL;
+  IF actual <> 72 THEN RAISE EXCEPTION 'ECC role templates: expected 72, got %', actual; END IF;
+
+  SELECT count(*) INTO actual FROM public.agent_lifecycle_profiles
+  WHERE origin = 'ecc';
+  IF actual <> 72 THEN RAISE EXCEPTION 'ECC lifecycle profiles: expected 72, got %', actual; END IF;
+  SELECT count(*) INTO actual FROM public.agent_lifecycle_profiles
+  WHERE origin = 'scratch' AND lifecycle_status = 'company';
+  IF actual <> 17 THEN RAISE EXCEPTION 'scratch company profiles: expected 17, got %', actual; END IF;
+  SELECT count(*) INTO actual FROM public.agent_lifecycle_profiles
+  WHERE origin = 'scratch' AND lifecycle_status = 'academy';
+  IF actual <> 1964 THEN RAISE EXCEPTION 'scratch Academy profiles: expected 1964, got %', actual; END IF;
+
+  SELECT count(*) INTO actual FROM public.agent_lifecycle_events WHERE event_type = 'ecc_imported';
+  IF actual <> 72 THEN RAISE EXCEPTION 'ECC import events: expected 72, got %', actual; END IF;
+  SELECT count(*) INTO actual FROM public.agent_lifecycle_events WHERE event_type = 'academy_enrolled';
+  IF actual <> 448 THEN RAISE EXCEPTION 'migration-created Academy enrollment events: expected 448, got %', actual; END IF;
+  SELECT count(*) INTO actual FROM public.agent_lifecycle_events WHERE event_type = 'academy_reserve_seeded';
+  IF actual <> 1516 THEN RAISE EXCEPTION 'external reserve seed events: expected 1516, got %', actual; END IF;
+  SELECT count(*) INTO actual FROM public.agent_lifecycle_events;
+  IF actual <> 2036 THEN RAISE EXCEPTION 'lifecycle events: expected 2036, got %', actual; END IF;
+
+  SELECT count(*) INTO actual FROM public.company_members;
+  IF actual <> 17 THEN RAISE EXCEPTION 'company_members: expected 17, got %', actual; END IF;
 
   SELECT count(*) INTO actual FROM public.agents;
   IF actual <> 2054 THEN RAISE EXCEPTION 'agents: expected 2054, got %', actual; END IF;
