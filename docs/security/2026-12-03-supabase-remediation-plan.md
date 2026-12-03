@@ -72,3 +72,30 @@ Before applying, validate that the connected database role can alter default pri
 - Isolated restore/test database not available in current project (no Supabase dev branches found in prior audit).
 - App access-path audit and per-table policy design not complete.
 - Auth leaked-password setting requires dashboard-level verification/change.
+
+## Full migration inventory reconciliation — 2026-12-03 follow-up
+
+A fresh read-only `list_migrations` call returned **31 applied migration records**. The repository `main` migration directory contains **23 SQL files**. The following eight applied migration versions have no matching file on `main` (GitHub Contents API returned 404 for each exact path):
+
+| Applied version | Recorded migration name | Expected source path |
+|---|---|---|
+| `20261129072558` | `seed_500_agent_company_fleet` | `supabase/migrations/20261129072558_seed_500_agent_company_fleet.sql` |
+| `20261129072831` | `atomic_academy_claim` | `supabase/migrations/20261129072831_atomic_academy_claim.sql` |
+| `20261129072955` | `agent_fleet_templates_and_capacity` | `supabase/migrations/20261129072955_agent_fleet_templates_and_capacity.sql` |
+| `20261130113531` | `company_artifact_bundle_read_rpc` | `supabase/migrations/20261130113531_company_artifact_bundle_read_rpc.sql` |
+| `20261130113548` | `github_media_worker_queue_and_private_buckets` | `supabase/migrations/20261130113548_github_media_worker_queue_and_private_buckets.sql` |
+| `20261130114146` | `fix_composite_media_task_asset_selection` | `supabase/migrations/20261130114146_fix_composite_media_task_asset_selection.sql` |
+| `20261201174039` | `durable_video_render_pgmq_queue` | `supabase/migrations/20261201174039_durable_video_render_pgmq_queue.sql` |
+| `20261202133736` | `enable_rls_all_public_tables` | `supabase/migrations/20261202133736_enable_rls_all_public_tables.sql` |
+
+The other 23 migration versions in the Supabase history align with the 23 SQL files counted on `main`. This is a source-control reconstruction gap, not proof of database corruption or a breach. Supabase migration history exposes version/name metadata here, not the original SQL body.
+
+### Recovery status and strict rule
+
+- Exact-path lookups for the eight files on `main` returned 404.
+- Initial candidate branch lookups did not recover exact file contents. A branch name existing is not proof that it contains the migration.
+- Recovery is **still open**. Do not write replacement SQL from migration names, infer behavior from live schema, create placeholder migrations, or replay any of these versions.
+- Next recovery sources, in order: inspect all relevant PR changed-file lists and commit patches; inspect historical branches/backup refs for the exact path or a renamed equivalent; inspect CI artifacts or original local migration bundles; ask the project owner for any retained migration archive if repository evidence is exhausted.
+- For every recovered file, preserve the original bytes and provenance (branch/commit/artifact URL and SHA-256), compare its effects with the current database schema, and only then reconcile source control. Never run an already-applied migration against production.
+- A clean-room rebuild remains blocked until all eight original SQL bodies (or an authoritative equivalent with provenance) are recovered and a disposable database can replay the full migration chain successfully.
+
