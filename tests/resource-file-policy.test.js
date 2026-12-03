@@ -15,6 +15,16 @@ test('rejects active HTML and unsupported executable content', () => {
   assert.equal(validateResourceFile({ file_name: 'x.exe', mime_type: 'application/x-msdownload', size_bytes: 10 }).ok, false);
 });
 
+test('rejects active-content filename extensions even when MIME type is disguised', () => {
+  for (const file_name of ['page.html', 'page.htm', 'page.xhtml', 'vector.svg', 'script.js', 'script.mjs', 'script.cjs', 'shell.sh', 'run.bat', 'run.cmd', 'run.ps1', 'program.exe', 'library.dll', 'archive.jar']) {
+    assert.equal(
+      validateResourceFile({ file_name, mime_type: 'application/octet-stream', size_bytes: 128 }).ok,
+      false,
+      file_name + ' must not pass by claiming a harmless MIME type',
+    );
+  }
+});
+
 test('rejects empty, invalid and oversized files', () => {
   assert.equal(validateResourceFile({ file_name: 'x.png', mime_type: 'image/png', size_bytes: 0 }).ok, false);
   assert.equal(validateResourceFile({ file_name: 'x.png', mime_type: 'image/png', size_bytes: MAX_RESOURCE_FILE_BYTES + 1 }).ok, false);
