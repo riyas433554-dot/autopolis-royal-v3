@@ -130,3 +130,26 @@ test('NVIDIA hosted inference marked free-tier is excluded until a non-limited e
   assert.equal(registry.some(item => item.provider === 'nvidia'), false);
   assert.equal(registry[0].provider, 'qwen');
 });
+
+
+test('custom OpenAI-compatible endpoint cannot silently redirect NVIDIA requests', () => {
+  const registry = buildProviderRegistry({
+    NVIDIA_API_KEY: 'nv-key',
+    AUTOPOLIS_LLM_API_KEY: 'custom-key',
+    AUTOPOLIS_LLM_MODEL: 'custom-model',
+    AUTOPOLIS_LLM_BASE_URL: 'https://custom-provider.example/v1/chat/completions',
+  });
+  const nvidia = registry.find(item => item.provider === 'nvidia');
+  const custom = registry.find(item => item.provider === 'custom');
+  assert.equal(nvidia.endpoint, 'https://integrate.api.nvidia.com/v1/chat/completions');
+  assert.equal(custom.endpoint, 'https://custom-provider.example/v1/chat/completions');
+});
+
+test('NVIDIA endpoint can be overridden only with its provider-specific setting', () => {
+  const registry = buildProviderRegistry({
+    NVIDIA_API_KEY: 'nv-key',
+    AUTOPOLIS_NVIDIA_BASE_URL: 'https://nvidia-proxy.example/v1/chat/completions',
+    AUTOPOLIS_LLM_BASE_URL: 'https://custom-provider.example/v1/chat/completions',
+  });
+  assert.equal(registry[0].endpoint, 'https://nvidia-proxy.example/v1/chat/completions');
+});
