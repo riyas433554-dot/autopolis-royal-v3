@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - draft/company-pipeline-dependencies
+      - audit/integration-pr84-pr85
     paths:
       - "supabase/migrations/20261202000400_task_dependency_handoffs.sql"
       - "scripts/validate-task-handoff-migration.sh"
