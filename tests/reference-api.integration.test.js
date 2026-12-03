@@ -251,3 +251,18 @@ test('agent resource read rejects invalid IDs and archived resources', async () 
     /not found or not active/,
   );
 });
+
+test('file complete rejects a filename that does not match the signed upload path', async () => {
+  const path = 'references/12345678-1234-1234-1234-123456789abc-original.png';
+  let storageTouched = false;
+  const client = { storage: { from: () => {
+    storageTouched = true;
+    return { list: async () => ({ data: [], error: null }) };
+  } } };
+  const res = response();
+  await createResourceFilesHandler({ client, env })(request('POST', {
+    action: 'complete', path, file_name: 'different.png', mime_type: 'image/png', size_bytes: 12,
+  }, ownerHeaders), res);
+  assert.equal(res.statusCode, 400);
+  assert.equal(storageTouched, false);
+});
