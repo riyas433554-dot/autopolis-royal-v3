@@ -80,20 +80,6 @@ AND to_regprocedure('public.claim_agent_task(integer,integer,text,text,timestamp
 SQL
 
 # Every SECURITY DEFINER function added or replaced by this migration pins a trusted search_path.
-# Debug exact PostgreSQL function security settings before asserting them.
-psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At <<'SQL'
-SELECT p.proname || ':' || p.prosecdef::text || ':' || coalesce(array_to_string(p.proconfig, ','), 'NULL')
-FROM pg_proc p
-WHERE p.oid IN (
-  'public.claim_agent_task(integer,integer,text,text,timestamptz,bigint,text,text,text,uuid)'::regprocedure,
-  'public.recover_stale_agent_tasks(timestamptz)'::regprocedure,
-  'public.requeue_task_and_invalidate_handoffs(integer,jsonb)'::regprocedure,
-  'public.submit_task_handoff(bigint,integer,text,text,text,integer,text,jsonb,timestamptz)'::regprocedure,
-  'public.accept_task_handoff(bigint,integer,timestamptz,text)'::regprocedure
-)
-ORDER BY p.proname;
-SQL
-
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At <<'SQL' | grep -qx 't'
 SELECT bool_and(p.prosecdef
   AND coalesce(array_to_string(p.proconfig, ','), '') LIKE '%search_path=pg_catalog%'
