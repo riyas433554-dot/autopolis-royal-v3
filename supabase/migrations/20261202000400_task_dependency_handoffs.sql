@@ -79,7 +79,7 @@ create or replace function public.link_task_dependency(
 )
 returns jsonb
 language plpgsql
-set search_path = pg_catalog, public
+set search_path = pg_catalog, pg_temp
 as $$
 declare
   v_downstream_status text;
@@ -186,7 +186,7 @@ create or replace function public.claim_agent_task(
 returns jsonb
 language plpgsql
 security definer
-set search_path = pg_catalog, public
+set search_path = pg_catalog, pg_temp
 as $$
 declare
   v_task public.tasks%rowtype;
@@ -316,7 +316,7 @@ create or replace function public.recover_stale_agent_tasks(p_now timestamptz)
 returns integer
 language plpgsql
 security definer
-set search_path = pg_catalog, public
+set search_path = pg_catalog, pg_temp
 as $$
 declare
   v_task record;
