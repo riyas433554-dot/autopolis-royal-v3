@@ -34,6 +34,7 @@ jobs:
         run: |
           pip install -r render-worker/requirements-dev.txt
           PYTHONPATH=render-worker pytest -q render-worker/tests
+      # Keep the full-repository debt visible; only changed-file lint is a merge gate.
       - name: Full repository lint (known legacy baseline debt)
         run: npm run lint
         continue-on-error: true
