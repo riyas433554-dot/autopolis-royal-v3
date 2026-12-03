@@ -79,3 +79,31 @@ A caller able to reach an unguarded API route may be able to read or mutate data
 - Do not hotfix all routes with a global auth gate until frontend session-token propagation is mapped; that could lock out the UI and worker callbacks.
 - Do not deploy or rotate service credentials as part of this PR.
 - Fix this in a dedicated tested PR after backup/restore verification and route inventory. Production deployment requires explicit approval.
+
+## Follow-up verification — route dispatch and worker boundaries
+
+Reviewed the exact `server.js` handlerFiles list at the same main commit. The server has a fixed allowlist of handler names and dispatches each as `/api/<handler>` (plus the two explicit OAuth callback paths); it does not dynamically import arbitrary path input. The allowlist still exposes all listed handlers without a shared authentication middleware. The list includes 32 handlers, including `bootstrap` and `video-render-queue`, which were not in the earlier unauthenticated-route summary.
+
+Additional route findings:
+
+- `/api/bootstrap` is an unauthenticated GET. It uses the service-role client to iterate over a fixed table list and returns table existence plus exact row counts, including operational tables such as `connected_accounts`, `agent_runs` and lifecycle tables. It does not return row contents or credentials in the inspected implementation. Treat this as unnecessary metadata disclosure: either require owner auth or replace it with a minimal public readiness response that exposes no per-table counts.
+- `/api/video-render-queue` delegates to `api/video-render-queue-core.js`. The core handler requires `VIDEO_RENDERER_TOKEN` for POST actions (`claim`, `heartbeat`, `ack`) and uses constant-time token comparison. This is a service-to-service protected route, not an unauthenticated route.
+- `/api/oauth/meta/callback` and `/api/oauth/youtube/callback` are intentionally public callback endpoints. They require a state and code, hash the state, and consume it through the one-time `consume_oauth_state` RPC before storing provider tokens. Keep these public only with the existing one-time state/expiry/replay checks covered by automated tests.
+- `/api/agent-run` requires `AUTOPOLIS_LIFECYCLE_ADMIN_TOKEN` before task execution. `/api/eccimport` and `/api/execution-report` use the same owner/admin token boundary. `/api/lifecycle` also has an owner gate; its GET is not a public data read.
+- The frontend helper in `src/lib/api.ts` is only a generic JSON fetch wrapper. It does not attach `session.access_token`, and no refresh/retry behavior is implemented there. The auth context currently exposes the session to React, but that alone does not authenticate backend calls.
+
+## Updated remediation sequencing
+
+1. First define the trust model: public visitor, authenticated user, company member, owner/admin, and renderer/service identities. The existing data model has no demonstrated per-user ownership key on several core entities, so do not assume that a valid Supabase user automatically grants access to every company/task/agent.
+2. Implement and test session-token propagation in the shared frontend API client before enforcing `requireUser` on user-facing routes. Preserve public read-only views only through an explicit method-and-resource allowlist.
+3. Keep owner/admin and renderer tokens as separate service identities. Do not accept a renderer token as a user token or vice versa.
+4. Remove or minimize the `/api/bootstrap` per-table counts. Keep OAuth callbacks as narrowly scoped, one-time state-validated exceptions.
+5. Add route matrix tests for every method in the server allowlist: missing token, invalid token, valid user, wrong company, valid owner, valid renderer, and public read-only where explicitly allowed. Verify OPTIONS behavior and CORS separately.
+6. Only after the identity and ownership mapping exists should code changes begin on a dedicated branch. Do not introduce a global auth gate before frontend compatibility tests.
+
+## CI evidence for this audit PR
+
+For PR #108 head `0516d96365fc954c0cbe1e191b15d06419044a1b`:
+- Autopolis CI run `47121552038` failed in the Lint step. Unit tests and Render worker tests passed; production build was skipped because lint failed. The log reports 111 existing lint findings (105 errors, 6 warnings), including `no-explicit-any`, `@ts-ignore` ban-ts-comment, and `no-empty` findings. Since this PR changes documentation only, these failures are not caused by its three Markdown files; this is a repository baseline issue, not a green CI result.
+- Autopolis Build Verify run `47121552076` passed all listed steps, including npm tests, durable queue/media acceptance lint, VoiceStudio pytest, server JavaScript syntax, and `npm run build`.
+- These results do not verify production authorization behavior and do not make this PR merge-ready.
