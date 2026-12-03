@@ -171,3 +171,10 @@ Reviewed the exact handlers on `main` commit `727ac917d4e73b0c29bee830553ddc4d13
 - A normal user can only read/write records belonging to their verified identity and authorized company membership.
 - Public output/review endpoints cannot mint company balances, award prizes, change owner drafts, or alter global operational state.
 - Counter updates are rate-limited/idempotent or derived server-side; award prizes and simulated payments use server-validated policies and immutable ledger entries.
+
+## CI follow-up — documentation head `f26549883c59a122f78211ab480696321ea752d1`
+
+- Autopolis Build Verify run `47156823289`: npm tests, durable queue/media acceptance lint, VoiceStudio config pytest, server JavaScript syntax, and production build steps all completed successfully. The workflow was still finalizing post-job cleanup when inspected; the overall run had not yet reported a terminal conclusion.
+- Autopolis CI run `47156823376`: unit tests and Render worker tests completed successfully; repository Lint was still in progress and production build had not started. No green overall CI conclusion is claimed.
+- These checks validate the documentation branch's existing code baseline only. They do not test live authorization behavior, do not prove the production database is secure, and do not authorize deployment.
+
