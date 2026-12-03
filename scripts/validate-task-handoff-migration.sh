@@ -192,9 +192,9 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
 INSERT INTO public.tasks(id, status, title, agent_name)
 VALUES
   (60, 'done', 'Requeue producer', 'old-agent'),
-  (61, 'done', 'Downstream one', 'consumer-one'),
-  (62, 'done', 'Downstream two', 'consumer-two'),
-  (63, 'done', 'Rejected downstream', 'consumer-three');
+  (61, 'queued', 'Downstream one', 'consumer-one'),
+  (62, 'queued', 'Downstream two', 'consumer-two'),
+  (63, 'queued', 'Rejected downstream', 'consumer-three');
 SELECT public.link_task_dependency(61,60,'["artifact valid"]'::jsonb);
 SELECT public.link_task_dependency(62,61,'["artifact valid"]'::jsonb);
 SELECT public.link_task_dependency(63,60,'["artifact valid"]'::jsonb);
