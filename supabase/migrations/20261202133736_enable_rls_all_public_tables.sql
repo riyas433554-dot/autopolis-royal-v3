@@ -1,0 +1,1 @@
+DO $$ DECLARE t record; BEGIN FOR t IN SELECT n.nspname, c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE c.relkind='r' AND n.nspname='public' AND NOT c.relrowsecurity LOOP EXECUTE format('ALTER TABLE %I.%I ENABLE ROW LEVEL SECURITY', t.nspname, t.relname); END LOOP; END $$;
