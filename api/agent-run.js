@@ -9,7 +9,7 @@ import { executeAgentTool } from './agent-tools.js';
 import { dispatchVideoRender } from './video-renderer.js';
 import { resolveVideoTaskInputs } from './video-task-routing.js';
 import { requiresPreviewReview } from './media-acceptance.js';
-import { selectTasksForWorker, filterTasksByWorkerSlot } from '../team-dispatch.js';
+import { selectTasksForWorker, filterTasksByWorkerSlot, isMaintenanceWorker } from '../team-dispatch.js';
 
 const ECC_REPO = 'affaan-m/ECC';
 const MAX_OUTPUT_CHARS = 50000;
@@ -75,16 +75,20 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: 'AUTOPOLIS_LLM_BASE_URL is not a valid URL' });
   }
 
-  const now = new Date().toISOString();
-  const { error: recoveryError } = await supabase.rpc('recover_stale_agent_tasks', { p_now: now });
-  if (recoveryError) return res.status(500).json({ error: 'Could not recover stale task leases' });
-  const { error: teamMonitorError } = await supabase.rpc('monitor_agent_team_failures', { p_now: now });
-  if (teamMonitorError) return res.status(500).json({ error: 'Could not monitor team task failures' });
+  const requestedWorkerId = req.body?.worker_id === undefined ? 0 : Number(req.body.worker_id);
+  const workerId = Number.isSafeInteger(requestedWorkerId) && requestedWorkerId >= 0 && requestedWorkerId < 60
+    ? requestedWorkerId
+    : -1;
+  if (isMaintenanceWorker(workerId)) {
+    const now = new Date().toISOString();
+    const { error: recoveryError } = await supabase.rpc('recover_stale_agent_tasks', { p_now: now });
+    if (recoveryError) return res.status(500).json({ error: 'Could not recover stale task leases' });
+    const { error: teamMonitorError } = await supabase.rpc('monitor_agent_team_failures', { p_now: now });
+    if (teamMonitorError) return res.status(500).json({ error: 'Could not monitor team task failures' });
+  }
 
   let taskId = positiveInteger(req.body?.task_id);
   let agentId = positiveInteger(req.body?.agent_id);
-  const requestedWorkerId = Number(req.body?.worker_id ?? 0);
-  const workerId = Number.isSafeInteger(requestedWorkerId) && requestedWorkerId >= 0 ? requestedWorkerId : 0;
   const requestedYoutubeAccountId = typeof req.body?.youtube_account_id === 'string' ? req.body.youtube_account_id.trim() : '';
   const requestedReferenceUrl = typeof req.body?.reference_url === 'string' ? req.body.reference_url.trim() : '';
   if (req.body?.action === 'run_next') {
