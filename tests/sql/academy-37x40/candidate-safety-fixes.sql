@@ -30,13 +30,13 @@ SELECT a.agent_id,a.profile_id,'academy_reserve_archived','academy','inactive',
        a.training_level,tc.score,tc.mistakes,NULL,tc.id,
        jsonb_build_object(
          'reason','surplus reserve identity excluded from 2000-person workforce target',
-         'previous_cycle_status',a.old_cycle_status,
+         'previous_cycle_status','enrolled',
          'cycle_status_after','withdrawn',
          'preserve_submission_and_evaluation',true
        ),
        now()
 FROM (
-  SELECT ag.id agent_id,p.id profile_id,p.training_level,tc.id cycle_id,tc.status old_cycle_status
+  SELECT ag.id agent_id,p.id profile_id,p.training_level,tc.id cycle_id
   FROM public.agents ag
   JOIN public.agent_lifecycle_profiles p ON p.agent_id=ag.id
   JOIN public.agent_training_cycles tc ON tc.agent_id=ag.id
