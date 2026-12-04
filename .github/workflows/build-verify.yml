@@ -17,6 +17,8 @@ jobs:
       - run: npm test
       - name: Lint task runner concurrency changes
         run: npx eslint task-runner.js server.js test/task-runner.test.js
+      - name: Lint agent finalization changes
+        run: npx eslint agent-finalizer.js api/agent-run.js test/agent-finalizer.test.js
       - name: Lint team orchestration changes
         run: npx eslint task-runner.js team-dispatch.js server.js api/agent-run.js api/agent-tools.js api/teams.js test/task-runner.test.js test/team-dispatch.test.js
       - name: Lint durable queue and media preview acceptance
