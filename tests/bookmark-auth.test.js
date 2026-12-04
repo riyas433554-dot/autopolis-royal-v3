@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { resolveBookmarkOwner } from '../api/bookmark-auth.js';
 
 test('keeps requests without an Authorization header in the guest bookmark scope', async () => {
-  const result = await resolveBookmarkOwner({ headers: {} }, {});
+  const result = await resolveBookmarkOwner({ headers: {}, query: { user_email: 'attacker@example.com' }, body: { user_email: 'attacker@example.com' } }, {});
   assert.deepEqual(result, { ok: true, owner: 'guest', status: 200 });
 });
 
