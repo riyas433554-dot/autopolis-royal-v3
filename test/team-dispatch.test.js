@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { selectTasksForWorker } from '../team-dispatch.js';
+import { selectTasksForWorker, filterTasksByWorkerSlot } from '../team-dispatch.js';
 
 test('worker receives only tasks assigned to its stable slot', () => {
   const tasks = [
@@ -61,4 +61,27 @@ test('duplicate lane tasks preserve queue order without leaking to other workers
 test('non-array task input safely returns an empty lane', () => {
   assert.deepEqual(selectTasksForWorker(null, 0), []);
   assert.deepEqual(selectTasksForWorker({}, 0), []);
+});
+
+
+test('queue query is filtered to one worker lane before applying its limit', () => {
+  const calls = [];
+  const query = {
+    eq(column, value) { calls.push(['eq', column, value]); return this; },
+    or(expression) { calls.push(['or', expression]); return this; },
+  };
+  assert.equal(filterTasksByWorkerSlot(query, 0), query);
+  assert.deepEqual(calls, [['or', 'worker_slot.is.null,worker_slot.eq.0']]);
+  calls.length = 0;
+  filterTasksByWorkerSlot(query, 37);
+  assert.deepEqual(calls, [['eq', 'worker_slot', 37]]);
+});
+
+test('invalid worker IDs produce an empty impossible lane filter', () => {
+  for (const workerId of [-1, 60, 100, 1.5, Number.NaN]) {
+    const calls = [];
+    const query = { eq(column, value) { calls.push([column, value]); return this; } };
+    filterTasksByWorkerSlot(query, workerId);
+    assert.deepEqual(calls, [['worker_slot', -1]]);
+  }
 });
