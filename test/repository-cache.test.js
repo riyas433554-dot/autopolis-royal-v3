@@ -18,6 +18,7 @@ test('formats cached repository tree rows as exact file paths', () => {
   });
 
   assert.equal(result.source, 'supabase-cache');
+  assert.equal(result.snapshot_complete, false);
   assert.equal(result.has_more, true);
   assert.deepEqual(result.entries, [
     { name: 'MainActivity.kt', path: 'app/src/MainActivity.kt', type: 'file', size: 120 },
