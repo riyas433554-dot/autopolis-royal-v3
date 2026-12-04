@@ -212,3 +212,18 @@ Migration-bearing PRs in this range:
 - Other PRs in this range had no changed files under `supabase/migrations/`.
 
 This closes the prior PR-inventory gap: changed-file inventories #38–#107 have now been checked in bounded ranges. It does **not** close historical source recovery: PR changed-file lists cannot prove that no deleted file or GitHub Actions artifact/local archive contains an exact original source. The eight exact migration bodies remain unrecovered; no differently versioned candidate has been promoted as an equivalent.
+
+
+## Superseding correction — exact source recovery and replay status
+
+This section supersedes earlier statements in this document that the eight applied migration bodies remain unrecovered. Those 8 initial gaps plus 5 additional byte-drifted/absent applied bodies have now been restored on draft PR #111 from the production migration-history SQL statements, with SHA-256 provenance and exact 13/13 GitHub round-trip verification.
+
+The remaining issue is no longer locating those 13 SQL bodies. It is validating the **full disposable replay including external seed prerequisites**:
+- The first corrected replay successfully applied all 31 recorded migration bodies and passed every assertion up to the task-count assertion.
+- It failed because the assertion expected 49 tasks, but the applied chain plus its three recovered external seed cohorts produced the 18 migration-seeded tasks. The other 31 live tasks (IDs 21–52, with sequence gaps) are later operational records created after the migration seed baseline; they are not migration prerequisites.
+- The assertion was corrected to verify the 18 migration-seeded task rows only. It does not claim to reconstruct all mutable operational task history.
+- CI rerun **47268302032** is in progress on commit `5a96a7fb6f6786daa82097411c6d4def8bd8faa0`. Its result is not yet known.
+
+The 183-branch recursive tree and 136-artifact inventory is now historical corroboration only; production migration-history extraction provided the authoritative source for the 13 recovered bodies. The migration source-recovery task is substantially resolved, while clean-room replay remains open until the corrected CI run passes every assertion.
+
+No production changes were made.
