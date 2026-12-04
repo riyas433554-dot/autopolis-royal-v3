@@ -70,11 +70,25 @@ jobs:
           test -s "$HOME/.local/share/godot/export_templates/4.4.1.stable/android_debug.apk"
           godot --version
 
-      - name: Import project and run headless gameplay smoke test
+      - name: Generate and verify Blender GLB + preview
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 \
+            https://download.blender.org/release/Blender4.0/blender-4.0.2-linux-x64.tar.xz \
+            --output /tmp/blender.tar.xz
+          tar -xf /tmp/blender.tar.xz -C /tmp
+          AUTOPOLIS_ASSET_OUTPUT="$GITHUB_WORKSPACE/game-starter/assets/generated" \
+            /tmp/blender-4.0.2-linux-x64/blender --background --factory-startup \
+            --python game-starter/tools/generate_prop.py
+          python game-starter/tools/verify_asset.py game-starter/assets/generated
+
+      - name: Import project and run headless gameplay + GLB integration tests
         run: |
           cd game-starter
           godot --headless --editor --path . --quit
           godot --headless --path . --script tests/smoke.gd
+          godot --headless --path . --script tests/asset_import_smoke.gd
 
       - name: Export Android debug APK
         run: |
@@ -87,6 +101,10 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: autopolis-godot-android-debug-apk
-          path: game-starter/build/AutopolisStarter-debug.apk
+          path: |
+            game-starter/build/AutopolisStarter-debug.apk
+            game-starter/assets/generated/collectible.glb
+            game-starter/assets/generated/collectible_preview.png
+            game-starter/assets/generated/manifest.json
           if-no-files-found: error
           retention-days: 14
