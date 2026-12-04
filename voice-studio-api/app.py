@@ -65,6 +65,22 @@ def health():
     return {"ok": True, "service": "autopolis-voice-studio", "engine": "Piper ONNX CPU", "model": MODEL_ID}
 
 
+@app.get("/health/ready")
+def readiness():
+    try:
+        _get_model()
+    except Exception as exc:
+        print("Voice Studio readiness failed:", str(exc)[:300])
+        raise HTTPException(status_code=503, detail="Piper model is not ready") from exc
+    return {
+        "ok": True,
+        "ready": True,
+        "service": "autopolis-voice-studio",
+        "engine": "Piper ONNX CPU",
+        "model": MODEL_ID,
+    }
+
+
 @app.post("/v1/audio/speech")
 def speech(body: SpeechRequest, authorization: str | None = Header(default=None)):
     expected = os.getenv("VOICE_STUDIO_API_KEY", "").strip()
