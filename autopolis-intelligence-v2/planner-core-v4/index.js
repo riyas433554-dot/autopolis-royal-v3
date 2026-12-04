@@ -1,6 +1,6 @@
 'use strict';
 
-const crypto = require('node:crypto');
+import crypto from 'node:crypto';
 
 const DEFAULT_MAX_DEPTH = 0;
 const DEFAULT_MAX_STEPS = 64;
@@ -93,4 +93,4 @@ function decompose(input, options) {
   };
 }
 
-module.exports = { decompose };
+export { decompose };
