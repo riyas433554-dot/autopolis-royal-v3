@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import supabase from './db-client.js';
+import { buildFinalizationMessages } from '../agent-finalizer.js';
 import { buildCompanyOutput } from './company-output.js';
 import { getLlmConfig, callChatCompletion, responseText } from './llm-runtime.js';
 import { executeAgentTool } from './agent-tools.js';
@@ -341,7 +342,16 @@ export default async function handler(req, res) {
       output = responseText(responsePayload);
       if (output) break;
     }
-    if (!output) throw new Error('Agent did not produce a final deliverable after tool execution');
+    if (!output) {
+      const finalPayload = await callChatCompletion(
+        llmConfig,
+        buildFinalizationMessages(messages, task),
+        maxTokens,
+        { reasoningEffort: 'high', tools: [], toolChoice: 'none', parallelToolCalls: false }
+      );
+      output = responseText(finalPayload);
+    }
+    if (!output) throw new Error('Agent did not produce a final deliverable after finalization attempt');
     let result = output.slice(0, MAX_OUTPUT_CHARS);
     if (previewEvidence) result += '\n\nAUTOPOLIS_PREVIEW:' + previewEvidence.kind + '|' + previewEvidence.url;
     let outputRecord = null;
