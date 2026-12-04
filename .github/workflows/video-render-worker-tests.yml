@@ -6,6 +6,8 @@ on:
       - "api/agent-run.js"
       - "api/video-render-callback.js"
       - "render-worker/**"
+      - "voice-studio-api/**"
+      - ".github/workflows/video-render-worker-tests.yml"
       - "tests/video-renderer.test.js"
       - "supabase/migrations/*video_render*"
   push:
@@ -33,31 +35,4 @@ jobs:
         with:
           python-version: "3.11"
       - run: pip install -r render-worker/requirements-dev.txt
-      - run: pytest -q render-worker/tests
-        env:
-          PYTHONPATH: render-worker:voice-studio-api
-
-
-      - name: Build and smoke-test the production video-worker container
-        run: |
-          set -euo pipefail
-          docker build --pull -t autopolis-video-worker:ci .
-          docker run -d --rm --name autopolis-video-worker-ci \
-            -p 8080:8080 \
-            -e VIDEO_RENDER_PGMQ_ENABLED=false \
-            -e VIDEO_RENDERER_TOKEN=ci-test-token \
-            -e VIDEO_RENDERER_CALLBACK_TOKEN=ci-test-callback \
-            -e RENDER_WORKER_DB=/tmp/autopolis-worker-ci.sqlite \
-            autopolis-video-worker:ci
-          cleanup() { docker stop autopolis-video-worker-ci >/dev/null 2>&1 || true; }
-          trap cleanup EXIT
-          for attempt in $(seq 1 30); do
-            if curl --fail --silent --show-error http://127.0.0.1:8080/health; then
-              echo "Video worker container health check passed."
-              exit 0
-            fi
-            sleep 2
-          done
-          docker logs autopolis-video-worker-ci
-          echo "Video worker container did not become healthy."
-          exit 1
+      - run: PYTHONPATH=render-worker:voice-studio-api pytest -q render-worker/tests

@@ -11,6 +11,8 @@ from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
+from voice_studio_api.sfx_endpoint import router as sfx_router
+
 MODEL_ID = os.getenv("PIPER_VOICE_MODEL", "en_US-lessac-low")
 MODEL_PATH = os.getenv("PIPER_VOICE_PATH", "/data/voices/en_US-lessac-low.onnx")
 VOICE_IDS = {
@@ -56,7 +58,8 @@ def synthesize(text: str, voice: str = "Bella") -> bytes:
     return audio
 
 
-app = FastAPI(title="Autopolis Voice Studio API", version="1.1.0")
+app = FastAPI(title="Autopolis Voice Studio API", version="1.2.0")
+app.include_router(sfx_router, prefix="/v1/audio")
 
 
 @app.get("/")
