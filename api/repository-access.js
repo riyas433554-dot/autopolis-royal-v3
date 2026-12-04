@@ -7,6 +7,10 @@ function repositoryForTeam(teamId) {
   return teamId === ANDROID_TEAM_ID ? ANDROID_REPOSITORY : REPOSITORY;
 }
 
+export function getTeamRepository(teamId) {
+  return repositoryForTeam(teamId);
+}
+
 function apiBaseForTeam(teamId) {
   return 'https://api.github.com/repos/' + repositoryForTeam(teamId);
 }

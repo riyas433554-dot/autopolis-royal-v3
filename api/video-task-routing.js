@@ -7,9 +7,11 @@ export function resolveVideoTaskInputs(task, request = {}) {
   const referenceUrl = String(request?.reference_url || task?.reference_url || '').trim();
   const taskText = String(task?.title || '') + '\n' + String(task?.description || '');
   const referenceRequired = isVideo && REFERENCE_REQUIRED.test(taskText);
+  const privateRenderOnly = isVideo && !youtubeAccountId && /\bprivate render\b/i.test(taskText);
   return {
     youtube_account_id: youtubeAccountId,
     reference_url: referenceUrl,
-    ready: !isVideo || Boolean(youtubeAccountId && (!referenceRequired || referenceUrl)),
+    private_render_only: privateRenderOnly,
+    ready: !isVideo || privateRenderOnly || Boolean(youtubeAccountId && (!referenceRequired || referenceUrl)),
   };
 }
