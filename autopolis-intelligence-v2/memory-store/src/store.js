@@ -115,7 +115,8 @@ export class MemoryStore {
     if (!Object.keys(updates).length || Object.keys(updates).some(key => !allowed.has(key))) {
       throw new ValidationError('updates must contain at least one supported field');
     }
-    const key = idempotencyKey(tenantId, userId, memoryId + '|' + (options.idempotencyKey === undefined ? '' : requireIdempotencyKey(options.idempotencyKey)));
+    const suppliedKey = options.idempotencyKey === undefined ? null : requireIdempotencyKey(options.idempotencyKey);
+    const key = suppliedKey ? idempotencyKey(tenantId, userId, memoryId + '|update|' + suppliedKey) : null;
     const requestFingerprint = fingerprint({ operation: OPERATION.UPDATE, memoryId, updates });
     const cached = cachedResult(this.adapter, key, requestFingerprint);
     if (cached) return cached;
@@ -142,7 +143,8 @@ export class MemoryStore {
     requireString(newContent, 'newContent');
     validateOptions(options);
     const confidence = options.confidence === undefined ? 1 : requireConfidence(options.confidence);
-    const key = idempotencyKey(tenantId, userId, memoryId + '|supersede|' + (options.idempotencyKey === undefined ? '' : requireIdempotencyKey(options.idempotencyKey)));
+    const suppliedKey = options.idempotencyKey === undefined ? null : requireIdempotencyKey(options.idempotencyKey);
+    const key = suppliedKey ? idempotencyKey(tenantId, userId, memoryId + '|supersede|' + suppliedKey) : null;
     const requestFingerprint = fingerprint({ operation: OPERATION.SUPERSEDE, memoryId, newContent, confidence });
     const cached = cachedResult(this.adapter, key, requestFingerprint);
     if (cached) return cached;
@@ -179,7 +181,8 @@ export class MemoryStore {
     requireString(newContent, 'newContent');
     validateOptions(options);
     const confidence = options.confidence === undefined ? 1 : requireConfidence(options.confidence);
-    const key = idempotencyKey(tenantId, userId, memoryId + '|contradict|' + (options.idempotencyKey === undefined ? '' : requireIdempotencyKey(options.idempotencyKey)));
+    const suppliedKey = options.idempotencyKey === undefined ? null : requireIdempotencyKey(options.idempotencyKey);
+    const key = suppliedKey ? idempotencyKey(tenantId, userId, memoryId + '|contradict|' + suppliedKey) : null;
     const requestFingerprint = fingerprint({ operation: OPERATION.CONTRADICT, memoryId, newContent, confidence });
     const cached = cachedResult(this.adapter, key, requestFingerprint);
     if (cached) return cached;
@@ -214,7 +217,8 @@ export class MemoryStore {
     validateScope(tenantId, userId);
     requireString(memoryId, 'memoryId');
     validateOptions(options);
-    const key = idempotencyKey(tenantId, userId, memoryId + '|forget|' + (options.idempotencyKey === undefined ? '' : requireIdempotencyKey(options.idempotencyKey)));
+    const suppliedKey = options.idempotencyKey === undefined ? null : requireIdempotencyKey(options.idempotencyKey);
+    const key = suppliedKey ? idempotencyKey(tenantId, userId, memoryId + '|forget|' + suppliedKey) : null;
     const requestFingerprint = fingerprint({ operation: OPERATION.FORGET, memoryId });
     const cached = cachedResult(this.adapter, key, requestFingerprint);
     if (cached) return cached;
