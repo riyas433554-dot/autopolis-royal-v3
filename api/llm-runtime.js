@@ -1,7 +1,26 @@
+let activeLlmRequests = 0;
+const llmRequestWaiters = [];
+
+async function withLlmRequestSlot(operation, maxConcurrency) {
+  if (activeLlmRequests >= maxConcurrency) {
+    await new Promise(resolve => llmRequestWaiters.push(resolve));
+  } else {
+    activeLlmRequests += 1;
+  }
+  try {
+    return await operation();
+  } finally {
+    const next = llmRequestWaiters.shift();
+    if (next) next();
+    else activeLlmRequests -= 1;
+  }
+}
+
 export function getLlmConfig() {
   const customKey = process.env.AUTOPOLIS_LLM_API_KEY;
   const nvidiaKey = process.env.NVIDIA_API_KEY;
   const provider = customKey ? 'custom' : nvidiaKey ? 'nvidia' : '';
+  const requestedConcurrency = Number(process.env.AUTOPOLIS_LLM_MAX_CONCURRENCY || 2);
   return {
     provider,
     apiKey: customKey || nvidiaKey || '',
@@ -13,6 +32,9 @@ export function getLlmConfig() {
       const value = Number(process.env.AUTOPOLIS_LLM_MAX_TOKENS || 8000);
       return Number.isInteger(value) && value >= 1024 && value <= 16000 ? value : 8000;
     })(),
+    maxConcurrency: Number.isInteger(requestedConcurrency) && requestedConcurrency >= 1 && requestedConcurrency <= 5
+      ? requestedConcurrency
+      : 2,
   };
 }
 
@@ -29,6 +51,36 @@ async function readJson(response) {
 
 function providerError(payload, status) {
   return String(payload?.error?.message || payload?.message || payload?.detail || 'LLM provider returned HTTP ' + status).slice(0, 500);
+}
+
+function retryDelayMs(response, retryIndex, baseDelayMs) {
+  const retryAfter = response.headers?.get?.('retry-after');
+  if (retryAfter) {
+    const seconds = Number(retryAfter);
+    const dateDelay = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(retryAfter) - Date.now();
+    if (Number.isFinite(dateDelay) && dateDelay >= 0) return Math.min(30000, dateDelay);
+  }
+  return Math.min(30000, baseDelayMs * (2 ** retryIndex));
+}
+
+async function fetchWithRateLimitRetry(url, init, options = {}) {
+  const fetchImpl = options.fetchImpl || fetch;
+  const sleepImpl = options.sleepImpl || (ms => new Promise(resolve => setTimeout(resolve, ms)));
+  const retries = Number.isInteger(options.rateLimitRetries) && options.rateLimitRetries >= 0
+    ? Math.min(5, options.rateLimitRetries)
+    : 3;
+  const baseDelayMs = Number.isFinite(options.retryDelayMs) && options.retryDelayMs >= 0
+    ? Math.min(10000, options.retryDelayMs)
+    : 1000;
+
+  for (let attempt = 0; ; attempt += 1) {
+    const response = await fetchImpl(url, {
+      ...init,
+      signal: AbortSignal.timeout(90000),
+    });
+    if (response.status !== 429 || attempt >= retries) return response;
+    await sleepImpl(retryDelayMs(response, attempt, baseDelayMs));
+  }
 }
 
 export async function callChatCompletion(config, messages, maxTokens, options = {}) {
@@ -50,12 +102,16 @@ export async function callChatCompletion(config, messages, maxTokens, options = 
   if (options.parallelToolCalls !== undefined) body.parallel_tool_calls = options.parallelToolCalls;
   if (options.responseFormat) body.response_format = options.responseFormat;
 
-  let response = await fetch(endpoint, {
-    method: 'POST',
-    headers: { Authorization: 'Bearer ' + config.apiKey, 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(90000),
-  });
+  let response = await withLlmRequestSlot(
+    () => fetchWithRateLimitRetry(endpoint, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + config.apiKey, 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(body),
+    }, options),
+    Number.isInteger(config.maxConcurrency) && config.maxConcurrency >= 1 && config.maxConcurrency <= 5
+      ? config.maxConcurrency
+      : 2,
+  );
   let payload = await readJson(response);
   if (response.status === 202 && isNvidia) {
     const requestId = response.headers.get('NVCF-REQID') || payload?.requestId || payload?.request_id;
@@ -77,6 +133,12 @@ export async function callChatCompletion(config, messages, maxTokens, options = 
     }
     if (!fulfilled) throw new Error('NVIDIA inference is still pending after 60 seconds; retry the task');
   }
-  if (!response.ok) throw new Error(providerError(payload, response.status));
+  if (!response.ok) {
+    const detail = providerError(payload, response.status);
+    if (response.status === 429) {
+      throw new Error('LLM provider rate limit persisted after retries: ' + detail);
+    }
+    throw new Error(detail);
+  }
   return payload;
 }
