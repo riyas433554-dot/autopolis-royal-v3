@@ -7,9 +7,11 @@ import threading
 import wave
 from typing import Literal
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
+
+from voice_studio_api.sfx_endpoint import router as sfx_router
 
 MODEL_ID = os.getenv("PIPER_VOICE_MODEL", "en_US-lessac-low")
 MODEL_PATH = os.getenv("PIPER_VOICE_PATH", "/data/voices/en_US-lessac-low.onnx")
@@ -57,6 +59,13 @@ def synthesize(text: str, voice: str = "Bella") -> bytes:
 
 
 app = FastAPI(title="Autopolis Voice Studio API", version="1.1.0")
+
+
+def require_api_key(authorization: str | None = Header(default=None)):
+    require_api_key(authorization)
+
+
+app.include_router(sfx_router, prefix="/v1/audio", dependencies=[Depends(require_api_key)])
 
 
 @app.get("/")
