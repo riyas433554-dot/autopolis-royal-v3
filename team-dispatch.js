@@ -23,3 +23,9 @@ export function filterTasksByWorkerSlot(query, workerId) {
   }
   return query.eq('worker_slot', id);
 }
+
+
+export function isMaintenanceWorker(workerId) {
+  const id = Number(workerId);
+  return Number.isSafeInteger(id) && id === 0;
+}
