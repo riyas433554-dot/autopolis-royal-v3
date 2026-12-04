@@ -15,6 +15,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - name: Lint Planner Core v4
+        run: npx eslint autopolis-intelligence-v2/planner-core-v4/index.js autopolis-intelligence-v2/planner-core-v4/index.test.js
       - name: Lint task runner concurrency changes
         run: npx eslint task-runner.js server.js test/task-runner.test.js
       - name: Lint memory store v2 changes
