@@ -4,13 +4,15 @@ const llmRequestWaiters = [];
 async function withLlmRequestSlot(operation, maxConcurrency) {
   if (activeLlmRequests >= maxConcurrency) {
     await new Promise(resolve => llmRequestWaiters.push(resolve));
+  } else {
+    activeLlmRequests += 1;
   }
-  activeLlmRequests += 1;
   try {
     return await operation();
   } finally {
-    activeLlmRequests -= 1;
-    llmRequestWaiters.shift()?.();
+    const next = llmRequestWaiters.shift();
+    if (next) next();
+    else activeLlmRequests -= 1;
   }
 }
 
