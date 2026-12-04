@@ -161,6 +161,7 @@ const taskRunnerToken = process.env.AUTOPOLIS_LIFECYCLE_ADMIN_TOKEN || '';
 const taskRunner = taskRunnerToken ? createTaskRunner({
   baseUrl: 'http://127.0.0.1:' + PORT,
   token: taskRunnerToken,
+  concurrency: process.env.AUTOPOLIS_TASK_RUNNER_CONCURRENCY || 60,
 }) : null;
 
 server.listen(PORT, '0.0.0.0', () => {
