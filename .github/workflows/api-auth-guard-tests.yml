@@ -1,0 +1,25 @@
+name: API auth guard tests
+
+on:
+  push:
+    branches:
+      - "feat/server-supabase-auth-guard-20261204"
+  pull_request:
+    branches: [main]
+    paths:
+      - "api/auth-guard.js"
+      - "tests/api-auth-guard.test.js"
+      - ".github/workflows/api-auth-guard-tests.yml"
+
+jobs:
+  auth-guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Run focused API auth guard tests
+        run: node --test tests/api-auth-guard.test.js
