@@ -139,3 +139,27 @@ Tests must assert both response and absence of unauthorized database writes. Rou
 - No user/company memberships were inferred or backfilled.
 - No API route behavior, Render setting, secret, deployment, or publishing configuration was changed.
 - This document is a proposal, not a production-ready security sign-off.
+
+
+## 9. Recommended default for Autopolis Royal V3
+
+Based on the stated product objective (one owner operating one city containing 37 internal companies), the safest low-complexity default is a **single-city-owner control plane**, not a multi-tenant SaaS ownership model:
+
+- One immutable Supabase Auth UUID is the primary human owner identity.
+- Optional city staff roles may be added later with narrow scopes such as auditor, operator, or company workflow manager.
+- The 37 companies remain internal business units in the city registry; they are not automatically separate customer tenants.
+- Company access for human staff should be an optional scoped assignment only if the product actually introduces staff who must be restricted to selected companies.
+- Agents remain assigned through the existing agent roster and company/building mappings. Do not confuse agent assignment with human login membership.
+- Owner lifecycle credentials remain a separate machine/service credential for existing automation endpoints. Long term, prefer a managed service identity or narrowly scoped server-side authorization, but do not silently replace the current credential.
+- Guest/public social and discovery flows remain explicitly allowlisted; guest identity must not be represented by a shared fake email.
+
+This default avoids inventing 37 human company owners and avoids an unnecessary multi-tenant migration. Before implementation, confirm only whether additional human operators need restricted company scopes. Until that requirement exists, do not create a mandatory `company_user_memberships` table.
+
+### Suggested minimal identity shape (proposal only)
+
+1. `city_user_roles(user_id uuid references auth.users(id), role, status, created_at, created_by)` — one or a few trusted city-level users.
+2. Optional `city_company_scopes(user_id uuid, company_id integer references companies(id), permission, status)` — create only when a real staff-scope requirement exists.
+3. Optional `profile_auth_links(profile_id integer references profiles(id), auth_user_id uuid unique references auth.users(id))` — only after distinguishing real login profiles from fictional/social personas.
+4. Conversation participants should link verified auth UUIDs only for conversations that are genuinely private human conversations; city persona/guest conversations need a separate explicit model.
+
+No schema or data changes are authorized by this proposal.
