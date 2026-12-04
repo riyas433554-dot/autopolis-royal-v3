@@ -90,6 +90,24 @@ Literal `/api/*` references were found in these UI sources:
 
 Files without literal endpoint references may still call shared helpers or receive props; this table records literal source matches, not runtime network tracing. The Google OAuth helper and API wrapper require separate call-chain review.
 
+## Auth/session and OAuth call-chain trace
+
+The central browser API wrapper and auth context were inspected directly:
+
+- `src/contexts/AuthContext.tsx` calls `supabase.auth.getSession()` and subscribes to `onAuthStateChange`. It stores `user` and `session` in React context.
+- `src/lib/api.ts` currently calls `fetch(path, { ...opts, headers: { 'Content-Type': 'application/json', ...(opts?.headers || {}) } })`. It does **not** read the Supabase session and does **not** attach `Authorization: Bearer <access_token>` automatically.
+- `src/lib/supabase.ts` creates the browser client with the public anon key. That is expected, but it does not confer identity on separate server-side requests unless the session token is explicitly forwarded.
+- `api/db-client.js` creates the server client using `SUPABASE_SERVICE_ROLE_KEY`. Queries through that client bypass end-user RLS identity. The standalone auth helper on draft PR #113 is not integrated into route handlers on main.
+- Consequence: simply inserting `requireUser(req)` into routes would reject ordinary browser API calls until the wrapper/callers are deliberately updated. Conversely, adding token forwarding alone does not solve object ownership or role checks.
+
+OAuth has two distinct flows and must not be conflated:
+- `connected.js` requires the owner lifecycle token to start provider linking or disconnect an account. It creates a random 32-byte state, stores only its SHA-256 hash through `create_oauth_state`, and sends the raw state to Meta/Google.
+- `oauth.js` callback requires GET, hashes the returned state, and calls `consume_oauth_state`; callback processing is rejected if state is expired or already consumed. This is a useful single-use CSRF control and must be preserved in any auth refactor.
+- `src/lib/googleAuth.ts` is a separate Google sign-in flow: it creates a browser popup URL and calls `supabase.auth.setSession()` on the returned access/refresh tokens. Its base64-encoded state includes origin/app name/Supabase URL/anon key; it is not the connected-account OAuth state flow.
+- Provider-account linking writes encrypted tokens through the `store_oauth_tokens` RPC and server-side `connected_accounts` records. The callback must remain bound to the initiating owner/account context; the current static inspection did not establish an end-user/company binding for those rows.
+
+**Critical blocker:** current browser API requests do not automatically carry the Supabase access token. The next auth implementation must explicitly add token propagation (with guest behavior retained) and tests before route auth is enforced. Do not silently turn every API call into an authenticated-only call.
+
 ## Cross-cutting security facts to preserve
 
 1. The API routes import a shared server Supabase client. A service-role server client does not automatically inherit the browser user's RLS identity. Route-level authorization and object-level ownership checks remain necessary.
@@ -130,7 +148,7 @@ These are required scenarios, not claims that the current application has these 
 ## Next safe sequence
 
 1. Review this inventory and settle the identity/tenant model from product facts, not inferred numeric IDs.
-2. Trace `src/lib/api.ts`, AuthContext and OAuth flow end-to-end; record exact request headers and guest/owner behavior.
+2. Implement and test deliberate session-token propagation in `src/lib/api.ts`, preserving explicit owner/renderer headers and guest mode; preserve the single-use connected-account OAuth state flow.
 3. Design additive identity mapping and ownership constraints on paper, including migration/backfill/rollback.
 4. Build disposable PostgreSQL tests for policy outcomes and cross-tenant denial.
 5. Integrate auth helper into routes in isolated PRs with per-route tests.
