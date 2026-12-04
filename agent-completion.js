@@ -16,17 +16,51 @@ function allowedRepositorySourcePath(teamId, path) {
   return /^(?:api\/|autopolis-intelligence-v2\/|test\/|supabase\/|render-worker\/|server\.js$|task-runner\.js$|team-dispatch\.js$|agent-run\.js$|agent-tools\.js$|agent-finalizer\.js$|agent-completion\.js$)/.test(path);
 }
 
+function isTestArtifactPath(task, path) {
+  if (typeof path !== 'string') return false;
+  if (task?.team_id === ANDROID_TEAM_ID) return /^app\/src\/(?:test|androidTest)\//.test(path);
+  return /^test\//.test(path);
+}
+
+function containsTestCode(content) {
+  return typeof content === 'string'
+    && /(?:\btest\s*\(|\bdescribe\s*\(|\bit\s*\(|@Test\b|\bfun\s+test[A-Z_])/i.test(content);
+}
+
 function hasPatchArtifact(file) {
-  return typeof file?.path === 'string'
-    && /^patches\/(?:android|memory|intelligence|vyom-factory|integration)\//.test(file.path)
-    && PATCH_EXTENSION.test(file.path)
-    && Number(file.size_bytes) >= 200;
+  if (typeof file?.path !== 'string'
+    || !/^patches\/(?:android|memory|intelligence|vyom-factory|integration)\//.test(file.path)
+    || !PATCH_EXTENSION.test(file.path)
+    || Number(file.size_bytes) < 200
+    || typeof file.content !== 'string') return false;
+  const lines = file.content.split(/\r?\n/);
+  const hasUnifiedDiff = lines.some(line => line.startsWith('--- a/'))
+    && lines.some(line => line.startsWith('+++ b/'));
+  const changedTestFile = lines.some(line =>
+    (line.startsWith('--- a/') || line.startsWith('diff --git '))
+      && /(?:^|\/)(?:test|tests|androidTest)\//.test(line)
+  );
+  const addedTestCode = lines.some(line =>
+    line.startsWith('+') && containsTestCode(line.slice(1))
+  );
+  return hasUnifiedDiff && changedTestFile && addedTestCode;
 }
 
 function hasRepositorySourceArtifact(task, file) {
   return allowedRepositorySourcePath(task?.team_id, file?.path)
+    && !isTestArtifactPath(task, file.path)
     && CODE_EXTENSION.test(file.path)
-    && Number(file.size_bytes) >= 100;
+    && Number(file.size_bytes) >= 100
+    && typeof file.content === 'string'
+    && file.content.length >= 100;
+}
+
+function hasTestFileArtifact(task, file) {
+  return allowedRepositorySourcePath(task?.team_id, file?.path)
+    && isTestArtifactPath(task, file.path)
+    && CODE_EXTENSION.test(file.path)
+    && Number(file.size_bytes) >= 80
+    && containsTestCode(file.content);
 }
 
 function hasVerifiedCommitEvidence(output) {
@@ -52,6 +86,8 @@ export function hasCodeDeliverableEvidence({ task, output, fileManifest } = {}) 
   if (task?.deliverable_type !== 'code') return true;
   const text = typeof output === 'string' ? output : '';
   const files = Array.isArray(fileManifest) ? fileManifest : [];
-  return files.some(file => hasPatchArtifact(file) || hasRepositorySourceArtifact(task, file))
-    || hasVerifiedCommitEvidence(text);
+  const hasSource = files.some(file => hasRepositorySourceArtifact(task, file));
+  const hasTest = files.some(file => hasTestFileArtifact(task, file));
+  const hasPatch = files.some(hasPatchArtifact);
+  return (hasSource && hasTest) || hasPatch || hasVerifiedCommitEvidence(text);
 }
