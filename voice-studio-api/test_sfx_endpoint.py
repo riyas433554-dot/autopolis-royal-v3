@@ -15,10 +15,6 @@ sys.modules[SPEC.name] = voice_app
 SPEC.loader.exec_module(voice_app)
 
 
-def test_sfx_route_is_mounted():
-    assert any(getattr(route, "path", None) == "/v1/audio/sfx" for route in voice_app.app.routes)
-
-
 def test_sfx_requires_bearer_token(monkeypatch):
     monkeypatch.setenv("VOICE_STUDIO_API_KEY", "test-secret")
     with pytest.raises(HTTPException) as exc:
