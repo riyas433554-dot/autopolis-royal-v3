@@ -19,3 +19,7 @@ godot --headless --path . --script tests/smoke.gd
 \`\`\`
 
 Android export requires Java 17, Android SDK platform/build-tools 35, and Godot 4.4.1 Android export templates. The CI workflow installs these and uploads the debug APK as an artifact. Debug APKs are unsigned and are not Play Store releases.
+
+## 3D asset preview
+
+The companion Blender pipeline generates an animated collectible GLB, a PNG preview and a license/provenance manifest. See ASSET_PIPELINE.md for the reproducible workflow.
