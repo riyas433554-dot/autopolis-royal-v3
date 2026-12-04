@@ -180,12 +180,16 @@ def test_zero_gpu_provider_calls_public_space_and_makes_portrait_clips(monkeypat
     calls = []
     clip = tmp_path / "remote-clip.mp4"
     clip.write_bytes(b"test-video")
+    class FakeJob:
+        def result(self, timeout=None):
+            calls.append({"timeout": timeout})
+            return (str(clip), 123)
     class FakeClient:
         def __init__(self, space, token=None, verbose=False):
             calls.append({"space": space, "token": token})
-        def predict(self, image, prompt, ratio, duration, api_name):
+        def submit(self, image, prompt, ratio, duration, api_name):
             calls.append({"image": image, "prompt": prompt, "ratio": ratio, "duration": duration, "api_name": api_name})
-            return (str(clip), 123)
+            return FakeJob()
     def fake_run(args, **kwargs):
         if args[-1].endswith(".mp4"):
             open(args[-1], "wb").write(b"fake-output")
