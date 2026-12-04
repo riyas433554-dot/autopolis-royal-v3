@@ -1,0 +1,13 @@
+{
+  "name": "@autopolis/specialist-scorer",
+  "version": "2.0.0",
+  "type": "module",
+  "description": "Fail-closed specialist scoring and routing engine",
+  "main": "index.js",
+  "scripts": {
+    "test": "node test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
