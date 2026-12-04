@@ -20,7 +20,7 @@ jobs:
           services=(
             "Autopolis API|https://autopolis-royal-v3.onrender.com/api/health"
             "Video worker|https://autopolis-video-worker.onrender.com/health"
-            "Voice Studio|https://autopolis-voice-studio.onrender.com/health"
+            "Voice Studio|https://autopolis-voice-studio.onrender.com/health/ready"
           )
           for service in "${services[@]}"; do
             name="${service%%|*}"
