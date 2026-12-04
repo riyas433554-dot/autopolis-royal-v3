@@ -11,19 +11,33 @@ permissions:
 jobs:
   ping:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 5
     steps:
-      - name: Wake and verify Autopolis API
+      - name: Wake and verify Autopolis services
         shell: bash
         run: |
-          url="https://autopolis-royal-v3.onrender.com/api/health"
-          for attempt in 1 2 3 4; do
-            if curl --fail --silent --show-error --max-time 25 "$url" -o /dev/null; then
-              echo "Autopolis API health endpoint returned HTTP 200."
-              exit 0
+          set -euo pipefail
+          services=(
+            "Autopolis API|https://autopolis-royal-v3.onrender.com/api/health"
+            "Video worker|https://autopolis-video-worker.onrender.com/health"
+            "Voice Studio|https://autopolis-voice-studio.onrender.com/health"
+          )
+          for service in "\${services[@]}"; do
+            name="\${service%%|*}"
+            url="\${service#*|}"
+            echo "Checking \${name}..."
+            healthy=false
+            for attempt in 1 2 3 4; do
+              if curl --fail --silent --show-error --max-time 25 "$url"; then
+                echo "\${name} returned HTTP 200."
+                healthy=true
+                break
+              fi
+              echo "\${name} health attempt \${attempt} failed; retrying after 10 seconds."
+              sleep 10
+            done
+            if [ "$healthy" != true ]; then
+              echo "::error::\${name} did not become healthy after four attempts."
+              exit 1
             fi
-            echo "Health check attempt $attempt failed; retrying after 10 seconds."
-            sleep 10
           done
-          echo "::error::Autopolis API did not become healthy after four attempts."
-          exit 1
