@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import supabase from './db-client.js';
 import { buildFinalizationMessages } from '../agent-finalizer.js';
-import { isExplicitlyIncomplete } from '../agent-completion.js';
+import { hasCodeDeliverableEvidence, isExplicitlyIncomplete } from '../agent-completion.js';
 import { buildCompanyOutput } from './company-output.js';
 import { getLlmConfig, callChatCompletion, responseText } from './llm-runtime.js';
 import { executeAgentTool } from './agent-tools.js';
@@ -386,6 +386,12 @@ export default async function handler(req, res) {
       output = responseText(finalPayload);
     }
     if (!output) throw new Error('Agent did not produce a final deliverable after finalization attempt');
+    let fileManifest = [];
+    if (profile.lifecycle_status === 'company') {
+      const { data: manifest, error: manifestError } = await supabase.rpc('list_company_artifact_files_for_task', { p_task_id: taskId });
+      if (manifestError) throw manifestError;
+      fileManifest = Array.isArray(manifest) ? manifest : [];
+    }
     if (isExplicitlyIncomplete(output)) {
       const partialWrite = await supabase.from('tasks').update({
         result: output.slice(0, MAX_OUTPUT_CHARS),
@@ -393,17 +399,20 @@ export default async function handler(req, res) {
       if (partialWrite.error) throw partialWrite.error;
       throw new Error('Agent explicitly reported an incomplete deliverable; team failure detector will reassign it');
     }
+    if (profile.lifecycle_status === 'company' && !hasCodeDeliverableEvidence({ task, output, fileManifest })) {
+      const partialWrite = await supabase.from('tasks').update({
+        result: output.slice(0, MAX_OUTPUT_CHARS),
+      }).eq('id', taskId).eq('status', 'running').eq('claimed_agent_id', agentId).eq('lease_token', leaseToken);
+      if (partialWrite.error) throw partialWrite.error;
+      throw new Error('Company code task produced no repository source patch, code artifact, or verified commit; team failure detector will reassign it');
+    }
     let result = output.slice(0, MAX_OUTPUT_CHARS);
     if (previewEvidence) result += '\n\nAUTOPOLIS_PREVIEW:' + previewEvidence.kind + '|' + previewEvidence.url;
     let outputRecord = null;
-    if (profile.lifecycle_status === 'company') {
-      const { data: fileManifest, error: manifestError } = await supabase.rpc('list_company_artifact_files_for_task', { p_task_id: taskId });
-      if (manifestError) throw manifestError;
-      if (Array.isArray(fileManifest) && fileManifest.length) {
-        result += '\n\nPrivate source files created (' + fileManifest.length + '):\n' +
-          fileManifest.map(file => '- ' + file.path + ' · ' + file.size_bytes + ' bytes').join('\n') +
-          '\n\nFiles remain private until the owner approves this draft.';
-      }
+    if (fileManifest.length) {
+      result += '\n\nPrivate source files created (' + fileManifest.length + '):\n' +
+        fileManifest.map(file => '- ' + file.path + ' · ' + file.size_bytes + ' bytes').join('\n') +
+        '\n\nFiles remain private until the owner approves this draft.';
     }
     const companyOutput = buildCompanyOutput({ task, agent: agentRow, profile, result });
     if (companyOutput) {
