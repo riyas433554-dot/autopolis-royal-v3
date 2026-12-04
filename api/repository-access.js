@@ -100,31 +100,35 @@ export async function listRepositoryFiles(value = '', {
   fetchImpl = fetch,
   ref = REF,
   teamId,
-  maxEntries = 100,
+  maxEntries = 200,
+  token,
 } = {}) {
   const path = value === '' ? '' : normalizeRepositoryPath(value);
-  if (!Number.isInteger(maxEntries) || maxEntries < 1 || maxEntries > 200) {
-    throw new Error('max_entries must be an integer between 1 and 200');
+  if (!Number.isInteger(maxEntries) || maxEntries < 1 || maxEntries > 500) {
+    throw new Error('max_entries must be an integer between 1 and 500');
   }
   const safeRef = validateRepositoryRef(ref, teamId);
   const repository = repositoryForTeam(teamId);
-  const encodedPath = path ? '/' + path.split('/').map(encodeURIComponent).join('/') : '';
-  const url = 'https://api.github.com/repos/' + repository + '/contents' + encodedPath + '?ref=' + encodeURIComponent(safeRef);
+  const url = 'https://api.github.com/repos/' + repository + '/git/trees/' +
+    encodeURIComponent(safeRef) + '?recursive=1';
+  const headers = token ? githubHeaders(token) : {
+    Accept: 'application/vnd.github+json',
+    'X-GitHub-Api-Version': '2022-11-28',
+  };
   const response = await fetchImpl(url, {
-    headers: {
-      Accept: 'application/vnd.github+json',
-      'X-GitHub-Api-Version': '2022-11-28',
-    },
-    signal: AbortSignal.timeout(15000),
+    headers,
+    signal: AbortSignal.timeout(20000),
   });
   const payload = await response.json().catch(() => null);
-  if (response.status === 404) throw new Error('Repository directory not found on ' + safeRef + ': ' + (path || '/'));
-  if (!response.ok) throw new Error('Repository directory listing failed with HTTP ' + response.status);
-  if (!Array.isArray(payload)) throw new Error('Repository path is not a directory: ' + (path || '/'));
+  if (response.status === 404) throw new Error('Repository tree not found on ' + safeRef);
+  if (!response.ok) throw new Error('Repository tree listing failed with HTTP ' + response.status);
+  if (!Array.isArray(payload?.tree)) throw new Error('GitHub returned an invalid repository tree');
 
   const hiddenSegments = new Set(['.git', '.github', '.gradle', '.idea', '.vscode', 'node_modules', 'build']);
-  const entries = payload.filter(entry => {
-    if (!entry || !['file', 'dir'].includes(entry.type) || typeof entry.path !== 'string') return false;
+  const prefix = path ? path + '/' : '';
+  const entries = payload.tree.filter(entry => {
+    if (!entry || !['blob', 'tree'].includes(entry.type) || typeof entry.path !== 'string') return false;
+    if (path && !entry.path.startsWith(prefix)) return false;
     const segments = entry.path.split('/');
     if (segments.some(segment =>
       hiddenSegments.has(segment) ||
@@ -134,9 +138,9 @@ export async function listRepositoryFiles(value = '', {
     )) return false;
     return true;
   }).slice(0, maxEntries).map(entry => ({
-    name: entry.name,
+    name: entry.path.split('/').pop(),
     path: entry.path,
-    type: entry.type,
+    type: entry.type === 'tree' ? 'dir' : 'file',
     ...(Number.isFinite(entry.size) ? { size: entry.size } : {}),
   }));
 
@@ -145,7 +149,11 @@ export async function listRepositoryFiles(value = '', {
     ref: safeRef,
     path,
     entries,
-    has_more: payload.length > maxEntries,
+    has_more: payload.tree.filter(entry =>
+      entry && ['blob', 'tree'].includes(entry.type) &&
+      (!path || entry.path.startsWith(prefix))
+    ).length > maxEntries,
+    truncated: Boolean(payload.truncated),
     returned: entries.length,
   };
 }
