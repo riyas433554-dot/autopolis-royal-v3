@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   normalizeRepositoryPath,
   readRepositoryFile,
+  listRepositoryFiles,
   isAllowedRepositoryWritePath,
   ensureTeamRepositoryBranch,
   writeTeamRepositoryFile,
@@ -40,6 +41,38 @@ test('allows source and test changes but blocks workflow, package and deployment
   assert.equal(isAllowedRepositoryWritePath('.github/workflows/ci.yml'), false);
   assert.equal(isAllowedRepositoryWritePath('package.json'), false);
   assert.equal(isAllowedRepositoryWritePath('render.yaml'), false);
+});
+
+test('lists safe root entries from the Android team repository for source discovery', async () => {
+  let requestedUrl = '';
+  const result = await listRepositoryFiles('', {
+    teamId: ANDROID_TEAM_ID,
+    fetchImpl: async (url, init = {}) => {
+      requestedUrl = String(url);
+      assert.equal(init.headers.Accept, 'application/vnd.github+json');
+      return jsonResponse(200, [
+        { name: 'app', path: 'app', type: 'dir' },
+        { name: 'gradle', path: 'gradle', type: 'dir' },
+        { name: '.github', path: '.github', type: 'dir' },
+        { name: 'local.properties', path: 'local.properties', type: 'file' },
+        { name: 'settings.gradle.kts', path: 'settings.gradle.kts', type: 'file' },
+        { name: 'README.md', path: 'README.md', type: 'file' },
+      ]);
+    },
+  });
+  assert.equal(requestedUrl, 'https://api.github.com/repos/riyas433554-dot/vyom-android/contents?ref=main');
+  assert.deepEqual(result.entries.map(entry => entry.path), ['app', 'gradle', 'settings.gradle.kts', 'README.md']);
+  assert.equal(result.repository, 'riyas433554-dot/vyom-android');
+});
+
+test('allows safe Android source and Gradle files but blocks local secrets and signing material', () => {
+  assert.equal(isAllowedRepositoryWritePath('app/src/main/kotlin/com/vyom/MainActivity.kt', ANDROID_TEAM_ID), true);
+  assert.equal(isAllowedRepositoryWritePath('app/build.gradle.kts', ANDROID_TEAM_ID), true);
+  assert.equal(isAllowedRepositoryWritePath('gradle/libs.versions.toml', ANDROID_TEAM_ID), true);
+  assert.equal(isAllowedRepositoryWritePath('settings.gradle.kts', ANDROID_TEAM_ID), true);
+  assert.equal(isAllowedRepositoryWritePath('local.properties', ANDROID_TEAM_ID), false);
+  assert.equal(isAllowedRepositoryWritePath('app/release-signing.jks', ANDROID_TEAM_ID), false);
+  assert.equal(isAllowedRepositoryWritePath('.github/workflows/build.yml', ANDROID_TEAM_ID), false);
 });
 
 test('routes the Android Control team to its standalone Vyom Android repository', async () => {
