@@ -1,0 +1,108 @@
+name: Godot Android Starter
+
+on:
+  pull_request:
+    paths:
+      - "game-starter/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android-debug-apk:
+    if: hashFiles('game-starter/project.godot') != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android command-line tools and SDK packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="$HOME/android-sdk"
+          mkdir -p "$SDK_ROOT/cmdline-tools"
+          curl --fail --location --retry 3 \
+            https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip \
+            --output /tmp/android-cmdline-tools.zip
+          unzip -q /tmp/android-cmdline-tools.zip -d "$SDK_ROOT/cmdline-tools"
+          mv "$SDK_ROOT/cmdline-tools/cmdline-tools" "$SDK_ROOT/cmdline-tools/latest"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+          echo "$SDK_ROOT/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          export PATH="$SDK_ROOT/cmdline-tools/latest/bin:$SDK_ROOT/platform-tools:$PATH"
+          set +o pipefail
+          yes | sdkmanager --sdk_root="$SDK_ROOT" --licenses
+          set -o pipefail
+          sdkmanager --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;23.2.8568313" "cmake;3.22.1"
+
+      - name: Install Godot 4.4.1 and Android export templates
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 \
+            https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip \
+            --output /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          sudo install -m 0755 /tmp/godot/Godot_v4.4.1-stable_linux.x86_64 /usr/local/bin/godot
+          curl --fail --location --retry 3 \
+            https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_export_templates.tpz \
+            --output /tmp/godot-templates.tpz
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.4.1.stable"
+          mkdir -p /tmp/godot-templates
+          unzip -q /tmp/godot-templates.tpz -d /tmp/godot-templates
+          find /tmp/godot-templates -type f -name 'android_debug.apk' -exec cp {} "$HOME/.local/share/godot/export_templates/4.4.1.stable/" \;
+          find /tmp/godot-templates -type f -name 'android_release.apk' -exec cp {} "$HOME/.local/share/godot/export_templates/4.4.1.stable/" \;
+          find /tmp/godot-templates -type f -name 'android_source.zip' -exec cp {} "$HOME/.local/share/godot/export_templates/4.4.1.stable/" \;
+          test -s "$HOME/.local/share/godot/export_templates/4.4.1.stable/android_source.zip"
+          test -s "$HOME/.local/share/godot/export_templates/4.4.1.stable/android_debug.apk"
+          godot --version
+
+      - name: Generate and verify Blender GLB + preview
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libgl1 libxrender1 libxfixes3 libxi6 libxkbcommon0 libxxf86vm1 libx11-6 libxext6 libsm6
+          curl --fail --location --retry 3 \
+            https://download.blender.org/release/Blender4.0/blender-4.0.2-linux-x64.tar.xz \
+            --output /tmp/blender.tar.xz
+          tar -xf /tmp/blender.tar.xz -C /tmp
+          ALSOFT_DRIVERS=null SDL_AUDIODRIVER=dummy \
+            AUTOPOLIS_ASSET_OUTPUT="$GITHUB_WORKSPACE/game-starter/assets/generated" \
+            /tmp/blender-4.0.2-linux-x64/blender --background --factory-startup \
+            --python game-starter/tools/generate_prop.py
+          python game-starter/tools/verify_asset.py game-starter/assets/generated
+
+      - name: Import project and run headless gameplay + GLB integration tests
+        run: |
+          cd game-starter
+          godot --headless --editor --path . --quit
+          godot --headless --path . --script tests/smoke.gd
+          godot --headless --path . --script tests/asset_import_smoke.gd
+
+      - name: Export Android debug APK
+        run: |
+          mkdir -p game-starter/build
+          cd game-starter
+          godot --headless --path . --export-debug "Android" build/AutopolisStarter-debug.apk
+          test -s build/AutopolisStarter-debug.apk
+          ls -lh build/AutopolisStarter-debug.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: autopolis-godot-android-debug-apk
+          path: |
+            game-starter/build/AutopolisStarter-debug.apk
+            game-starter/assets/generated/collectible.glb
+            game-starter/assets/generated/collectible_preview.png
+            game-starter/assets/generated/manifest.json
+          if-no-files-found: error
+          retention-days: 14
