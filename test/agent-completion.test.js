@@ -18,3 +18,14 @@ test('normal limitations do not automatically make a deliverable incomplete', ()
   assert.equal(isExplicitlyIncomplete('No repository changes are claimed; this is a verified design report.'), false);
   assert.equal(isExplicitlyIncomplete(''), false);
 });
+
+
+test('non-COMPLETE completion status values are incomplete', () => {
+  assert.equal(isExplicitlyIncomplete('Completion status: Deliverable created, tests not executed.'), true);
+  assert.equal(isExplicitlyIncomplete('Completion status: COMPLETE'), false);
+});
+
+test('markdown bold status labels are parsed safely', () => {
+  assert.equal(isExplicitlyIncomplete('**Status:** Incomplete'), true);
+  assert.equal(isExplicitlyIncomplete('**Completion status:** COMPLETE'), false);
+});
