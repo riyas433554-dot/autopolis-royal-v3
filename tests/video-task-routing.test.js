@@ -11,6 +11,7 @@ test('background runner resolves channel and reference persisted on a queued tas
   assert.deepEqual(resolved, {
     youtube_account_id: 'UC-selected',
     reference_url: 'https://cdn.example/reference.mp4',
+    private_render_only: false,
     ready: true,
   });
 });
