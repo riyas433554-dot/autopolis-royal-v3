@@ -38,3 +38,7 @@ jobs:
       - name: Check server JavaScript syntax
         run: for file in api/*.js server.js; do node --check "$file"; done
       - run: npm run build
+
+
+      - name: Build Voice Studio container
+        run: docker build -t autopolis-voice-studio:ci voice-studio-api
