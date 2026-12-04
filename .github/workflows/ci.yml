@@ -31,7 +31,7 @@ jobs:
       - name: Render worker tests
         run: |
           pip install -r render-worker/requirements-dev.txt
-          PYTHONPATH=render-worker pytest -q render-worker/tests
+          PYTHONPATH=render-worker:voice-studio-api pytest -q render-worker/tests
       - name: Lint
         run: npm run lint
       - name: Production build
