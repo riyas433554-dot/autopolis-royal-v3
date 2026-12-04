@@ -67,3 +67,6 @@ jobs:
 
       - name: GREEN — verify 37x40 allocation, preserved records, and activation gates
         run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f tests/sql/academy-37x40/candidate-assertions.sql
+
+      - name: Report non-blocking lifecycle and roster diagnostics
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f tests/sql/academy-37x40/candidate-diagnostics.sql
