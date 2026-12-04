@@ -65,11 +65,11 @@ jobs:
       - name: Apply exact unrun PR #39 candidate migration to disposable database only
         run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f tests/fixtures/academy-37x40/20261129160000_academy_37_company_40_fleet.sql
 
-      - name: GREEN — verify 37x40 allocation, preserved records, and activation gates
-        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f tests/sql/academy-37x40/candidate-assertions.sql
-
       - name: Report non-blocking lifecycle and roster diagnostics
         run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f tests/sql/academy-37x40/candidate-diagnostics.sql
 
       - name: Apply proposed test-only archive and role-template corrections
         run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f tests/sql/academy-37x40/candidate-safety-fixes.sql
+
+      - name: GREEN — verify 37x40 allocation, preserved records, and activation gates
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f tests/sql/academy-37x40/candidate-assertions.sql
