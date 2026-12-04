@@ -388,7 +388,7 @@ export default async function handler(req, res) {
     if (!output) throw new Error('Agent did not produce a final deliverable after finalization attempt');
     let fileManifest = [];
     if (profile.lifecycle_status === 'company') {
-      const { data: manifest, error: manifestError } = await supabase.rpc('list_company_artifact_files_for_task', { p_task_id: taskId });
+      const { data: manifest, error: manifestError } = await supabase.rpc('get_company_artifact_files_for_task', { p_task_id: taskId });
       if (manifestError) throw manifestError;
       fileManifest = Array.isArray(manifest) ? manifest : [];
     }
