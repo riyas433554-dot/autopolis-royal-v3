@@ -9,7 +9,9 @@ No external audio libraries, paid APIs, copyrighted samples, or model calls
 are used. All synthesis is deterministic stdlib math/wave.
 """
 
-from fastapi import APIRouter, HTTPException, Query
+import os
+
+from fastapi import APIRouter, Header, HTTPException, Query
 from fastapi.responses import Response
 
 from voice_studio_api.sfx_generator import (
@@ -64,7 +66,13 @@ def generate_sfx_endpoint(
         le=1.0,
         description="Output gain (0.0 to 1.0)",
     ),
+    authorization: str | None = Header(default=None),
 ):
+    expected = os.getenv("VOICE_STUDIO_API_KEY", "").strip()
+    if not expected:
+        raise HTTPException(status_code=503, detail="Voice Studio API key is not configured")
+    if authorization != "Bearer " + expected:
+        raise HTTPException(status_code=401, detail="Voice Studio bearer token required")
     try:
         wav_bytes = generate_sfx(
             sfx_type=sfx_type,
