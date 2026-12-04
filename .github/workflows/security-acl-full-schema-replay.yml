@@ -76,7 +76,7 @@ jobs:
               CROSS JOIN (VALUES ('TRUNCATE'),('TRIGGER'),('REFERENCES'),('MAINTAIN')) p(privilege)
               WHERE ns.nspname='public' AND c.relkind IN ('r','p')
                 AND has_table_privilege(r.role_name,format('%I.%I','public',c.relname),p.privilege);
-              IF n = 0 THEN RAISE EXCEPTION 'expected pre-remediation restricted grants'; END IF;
+              IF n > 0 THEN RAISE EXCEPTION 'restricted grants remain before remediation'; END IF;
             END
             \$\$;"; then
             echo "RED assertion unexpectedly passed before remediation."
