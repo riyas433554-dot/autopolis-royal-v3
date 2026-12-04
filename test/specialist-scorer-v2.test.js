@@ -133,7 +133,7 @@ test('missing lastAssignment gives neutral recency', () => {
 
 test('capability score reflects skill coverage', () => {
   const result = computeScore(
-    { ...baseSpecialist, skills: ['bgp'] },
+    { ...baseSpecialist, skills: ['routing', 'bgp'] },
     { ...baseTask, requiredSkills: ['routing', 'bgp', 'ospf'] }
   );
   assert.equal(result.breakdown.capability, 2 / 3);
