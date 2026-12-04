@@ -15,6 +15,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - name: Lint task runner concurrency changes
+        run: npx eslint task-runner.js server.js test/task-runner.test.js
       - name: Lint durable queue and media preview acceptance
         run: npx eslint api/video-render-queue-core.js api/video-render-queue.js api/media-acceptance.js api/preview-url-verifier.js api/tasks.js api/agent-tools.js api/agent-run.js api/video-render-callback.js api/video-render-storage.js api/youtube-publish.js api/company-output.js api/game-preview.js src/components/AgentTaskRunner.tsx
       - uses: actions/setup-python@v5
