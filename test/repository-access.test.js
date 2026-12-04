@@ -72,7 +72,7 @@ test('reads only the caller team branch when a non-main ref is requested', async
   });
   assert.equal(result.ref, BRANCH);
   assert.equal(requestedUrl, 'https://raw.githubusercontent.com/riyas433554-dot/autopolis-royal-v3/' + BRANCH + '/api/agent-run.js');
-  await assert.rejects(readRepositoryFile('server.js', { ref: 'work/other-branch', teamId: TEAM_ID, fetchImpl: async () => { throw new Error('must not fetch'); } }), /only read main or their own team/);
+  await assert.rejects(readRepositoryFile('server.js', { ref: 'work/other-branch', teamId: TEAM_ID, fetchImpl: async () => { throw new Error('must not fetch'); } }), /only main or their own team repair branch/);
 });
 
 test('truncates oversized source chunks and reports the next readable line', async () => {
