@@ -52,31 +52,65 @@ test('company code tasks require an actual repository source file or patch artif
   }), false);
 });
 
-test('Android source artifacts in the actual repository paths satisfy the code gate', () => {
+test('Android code tasks require real source and test artifacts', () => {
   const task = { deliverable_type: 'code', team_id: '14f3c3a4-2862-4985-a43b-f0c9be8ac8c9' };
   assert.equal(hasCodeDeliverableEvidence({
     task,
-    output: 'Added the Android source patch and regression tests.',
-    fileManifest: [{ path: 'app/src/main/java/com/hermes/assistant/MainActivity.kt', size_bytes: 1200 }],
-  }), true);
+    output: 'Added source.',
+    fileManifest: [{ path: 'app/src/main/java/com/hermes/assistant/MainActivity.kt', size_bytes: 1200, content: 'class MainActivity { fun send() {} }' }],
+  }), false);
   assert.equal(hasCodeDeliverableEvidence({
     task,
-    output: 'Created a complete unified diff.',
-    fileManifest: [{ path: 'patches/android/task-133.patch', size_bytes: 1500 }],
+    output: 'Added source and tests.',
+    fileManifest: [
+      { path: 'app/src/main/java/com/hermes/assistant/MainActivity.kt', size_bytes: 1200, content: 'class MainActivity { fun send() {} }' },
+      { path: 'app/src/test/java/com/hermes/assistant/MessageQueueTest.kt', size_bytes: 700, content: '@Test fun rapidSendsAreQueued() { assertEquals(3, queue.size) }' },
+    ],
   }), true);
 });
 
-test('Autopolis source artifacts in the actual repository paths satisfy the code gate', () => {
-  const task = { deliverable_type: 'code', team_id: 'f22f48dd-2085-4260-9b0e-cdedc11ef20b' };
+test('Android unified patches must contain a real test-file change', () => {
+  const task = { deliverable_type: 'code', team_id: '14f3c3a4-2862-4985-a43b-f0c9be8ac8c9' };
   assert.equal(hasCodeDeliverableEvidence({
     task,
-    output: 'Added source and regression tests.',
-    fileManifest: [{ path: 'api/task-runner.js', size_bytes: 900 }],
+    output: 'Patch created.',
+    fileManifest: [{ path: 'patches/android/task-133.patch', size_bytes: 1500, content: '--- a/app/src/main/MainActivity.kt\n+++ b/app/src/main/MainActivity.kt\n+class MainActivity' }],
+  }), false);
+  assert.equal(hasCodeDeliverableEvidence({
+    task,
+    output: 'Patch includes a regression test.',
+    fileManifest: [{ path: 'patches/android/task-133.patch', size_bytes: 1500, content: '--- a/app/src/test/java/QueueTest.kt\n+++ b/app/src/test/java/QueueTest.kt\n+@Test fun rapidSendsAreQueued() { assertTrue(true) }' }],
   }), true);
+});
+
+test('Autopolis code tasks require real source and test artifacts', () => {
+  const task = { deliverable_type: 'code', team_id: 'f22f48dd-2085-4265-9b0e-cdedc11ef20b' };
   assert.equal(hasCodeDeliverableEvidence({
     task,
-    output: 'Created a complete patch.',
-    fileManifest: [{ path: 'patches/vyom-factory/task-144.diff', size_bytes: 1200 }],
+    output: 'Added source.',
+    fileManifest: [{ path: 'api/task-runner.js', size_bytes: 900, content: 'export function run() {}' }],
+  }), false);
+  assert.equal(hasCodeDeliverableEvidence({
+    task,
+    output: 'Added source and tests.',
+    fileManifest: [
+      { path: 'api/task-runner.js', size_bytes: 900, content: 'export function run() {}' },
+      { path: 'test/task-runner.test.js', size_bytes: 500, content: "test('retries', () => { assert.ok(true); });" },
+    ],
+  }), true);
+});
+
+test('Autopolis unified patches must contain a real test-file change', () => {
+  const task = { deliverable_type: 'code', team_id: 'f22f48dd-2085-4265-9b0e-cdedc11ef20b' };
+  assert.equal(hasCodeDeliverableEvidence({
+    task,
+    output: 'Patch created.',
+    fileManifest: [{ path: 'patches/vyom-factory/task-144.diff', size_bytes: 1200, content: '--- a/task-runner.js\n+++ b/task-runner.js\n+return true;' }],
+  }), false);
+  assert.equal(hasCodeDeliverableEvidence({
+    task,
+    output: 'Patch includes a regression test.',
+    fileManifest: [{ path: 'patches/vyom-factory/task-144.diff', size_bytes: 1200, content: "--- a/test/task-runner.test.js\n+++ b/test/task-runner.test.js\n+test('retry', () => assert.ok(true));" }],
   }), true);
 });
 
