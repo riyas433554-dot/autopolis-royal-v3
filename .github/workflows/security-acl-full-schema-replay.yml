@@ -1,0 +1,92 @@
+name: Security ACL full-schema replay
+
+on:
+  push:
+    branches:
+      - "test/security-acl-full-schema-replay-standalone-20261204"
+  pull_request:
+    branches: [main]
+    paths:
+      - "tests/sql/security-acl/**"
+      - ".github/workflows/security-acl-full-schema-replay.yml"
+  workflow_dispatch:
+
+jobs:
+  acl-replay:
+    name: PostgreSQL 17 full-schema ACL hardening
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: supabase/postgres:17.12.0.006
+        env:
+          POSTGRES_USER: supabase_admin
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U supabase_admin -d postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgresql://supabase_admin:postgres@127.0.0.1:5432/postgres?sslmode=disable
+      PGPASSWORD: postgres
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+
+      - name: Wait for PostgreSQL
+        run: |
+          for attempt in $(seq 1 30); do
+            if pg_isready -h 127.0.0.1 -p 5432 -U supabase_admin -d postgres; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "PostgreSQL did not become ready" >&2
+          exit 1
+
+      - name: Bootstrap and replay exact production schema
+        run: |
+          psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/migration-replay/bootstrap.sql
+          bash scripts/migration-replay/apply-applied-chain.sh
+          psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/migration-replay/assertions.sql
+
+      - name: Capture actual 32-table ACL, sequence and RLS baseline
+        run: |
+          psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f tests/sql/security-acl/baseline-snapshot.sql
+          psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f tests/sql/security-acl/baseline-assertions.sql
+
+      - name: RED — prove existing tables still expose restricted grants before remediation
+        shell: bash
+        run: |
+          if psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -c "
+            DO \$\$
+            DECLARE n integer;
+            BEGIN
+              SELECT count(*) INTO n
+              FROM pg_class c JOIN pg_namespace ns ON ns.oid=c.relnamespace
+              CROSS JOIN (VALUES ('anon'),('authenticated')) r(role_name)
+              CROSS JOIN (VALUES ('TRUNCATE'),('TRIGGER'),('REFERENCES'),('MAINTAIN')) p(privilege)
+              WHERE ns.nspname='public' AND c.relkind IN ('r','p')
+                AND has_table_privilege(r.role_name,format('%I.%I','public',c.relname),p.privilege);
+              IF n > 0 THEN RAISE EXCEPTION 'restricted grants remain before remediation'; END IF;
+            END
+            \$\$;"; then
+            echo "RED assertion unexpectedly passed before remediation."
+            exit 1
+          else
+            echo "RED confirmed: restricted grants exist on the reconstructed baseline."
+          fi
+
+      - name: GREEN — apply narrow table and default-ACL revokes
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f tests/sql/security-acl/remediation.sql
+
+      - name: Verify real-schema privileges, future defaults, RLS and sequences
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f tests/sql/security-acl/after-assertions.sql

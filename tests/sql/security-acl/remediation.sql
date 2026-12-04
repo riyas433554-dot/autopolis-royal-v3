@@ -1,0 +1,21 @@
+\set ON_ERROR_STOP on
+
+REVOKE TRUNCATE, TRIGGER, REFERENCES, MAINTAIN
+ON ALL TABLES IN SCHEMA public
+FROM anon, authenticated;
+
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+  REVOKE TRUNCATE, TRIGGER, REFERENCES, MAINTAIN ON TABLES
+  FROM anon, authenticated;
+
+ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public
+  REVOKE TRUNCATE, TRIGGER, REFERENCES, MAINTAIN ON TABLES
+  FROM anon, authenticated;
+
+SET ROLE postgres;
+CREATE TABLE public.stage1_acl_postgres_after (id bigint PRIMARY KEY);
+RESET ROLE;
+
+SET ROLE supabase_admin;
+CREATE TABLE public.stage1_acl_supabase_admin_after (id bigint PRIMARY KEY);
+RESET ROLE;
