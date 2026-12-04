@@ -22,22 +22,22 @@ jobs:
             "Video worker|https://autopolis-video-worker.onrender.com/health"
             "Voice Studio|https://autopolis-voice-studio.onrender.com/health"
           )
-          for service in "\${services[@]}"; do
-            name="\${service%%|*}"
-            url="\${service#*|}"
-            echo "Checking \${name}..."
+          for service in "${services[@]}"; do
+            name="${service%%|*}"
+            url="${service#*|}"
+            echo "Checking ${name}..."
             healthy=false
             for attempt in 1 2 3 4; do
               if curl --fail --silent --show-error --max-time 25 "$url"; then
-                echo "\${name} returned HTTP 200."
+                echo "${name} returned HTTP 200."
                 healthy=true
                 break
               fi
-              echo "\${name} health attempt \${attempt} failed; retrying after 10 seconds."
+              echo "${name} health attempt ${attempt} failed; retrying after 10 seconds."
               sleep 10
             done
             if [ "$healthy" != true ]; then
-              echo "::error::\${name} did not become healthy after four attempts."
+              echo "::error::${name} did not become healthy after four attempts."
               exit 1
             fi
           done
