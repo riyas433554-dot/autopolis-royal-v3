@@ -1,0 +1,11 @@
+{
+  "name": "@autopolis/memory-store",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Provider-neutral memory API prototype with tenant/user isolation.",
+  "type": "module",
+  "main": "src/index.js",
+  "exports": { ".": "./src/index.js" },
+  "scripts": { "test": "node --test ../../test/memory-store-v2.test.js" },
+  "engines": { "node": ">=20" }
+}

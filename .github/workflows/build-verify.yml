@@ -17,6 +17,8 @@ jobs:
       - run: npm test
       - name: Lint task runner concurrency changes
         run: npx eslint task-runner.js server.js test/task-runner.test.js
+      - name: Lint memory store v2 changes
+        run: npx eslint autopolis-intelligence-v2/memory-store/src/errors.js autopolis-intelligence-v2/memory-store/src/types.js autopolis-intelligence-v2/memory-store/src/store.js autopolis-intelligence-v2/memory-store/src/index.js test/memory-store-v2.test.js
       - name: Lint agent finalization changes
         run: npx eslint agent-finalizer.js agent-completion.js api/agent-run.js test/agent-finalizer.test.js test/agent-completion.test.js
       - name: Lint team orchestration changes
