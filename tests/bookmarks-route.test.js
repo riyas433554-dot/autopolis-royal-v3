@@ -14,8 +14,9 @@ function responseRecorder() {
   };
 }
 
-function supabaseFake({ user, authError, existing = [] } = {}) {
+function supabaseFake({ user, authError, existing = [], existingError = null, deleteError = null } = {}) {
   const calls = [];
+  let operation = 'select';
   const client = {
     auth: {
       async getUser(token) {
@@ -29,12 +30,17 @@ function supabaseFake({ user, authError, existing = [] } = {}) {
       const query = {
         select(columns) { calls.push({ method: 'select', columns }); return query; },
         eq(column, value) { calls.push({ method: 'eq', column, value }); return query; },
-        delete() { calls.push({ method: 'delete' }); return query; },
+        delete() { operation = 'delete'; calls.push({ method: 'delete' }); return query; },
         insert(row) {
           calls.push({ method: 'insert', row });
           return { select() { return { async single() { return { data: { id: 55, ...row }, error: null }; } }; } };
         },
-        then(resolve, reject) { return Promise.resolve({ data: existing, error: null }).then(resolve, reject); },
+        then(resolve, reject) {
+          const result = operation === 'delete'
+            ? { data: null, error: deleteError }
+            : { data: existing, error: existingError };
+          return Promise.resolve(result).then(resolve, reject);
+        },
       };
       return query;
     },
@@ -80,6 +86,34 @@ test('authenticated POST ignores caller-supplied email and stores the verified u
 
   assert.equal(res.statusCode, 201);
   assert.deepEqual(fake.calls.find(call => call.method === 'insert')?.row, { post_id: 9, user_email: 'owner@example.com' });
+});
+
+test('bookmark lookup errors fail closed without attempting an insert', async () => {
+  const fake = supabaseFake({ existingError: { message: 'bookmark lookup failed' } });
+  const handler = createBookmarksHandler({ supabaseClient: fake.client });
+  const res = responseRecorder();
+
+  await handler({ method: 'POST', headers: {}, body: { post_id: 12 } }, res);
+
+  assert.equal(res.statusCode, 500);
+  assert.equal(res.body.error, 'bookmark lookup failed');
+  assert.equal(fake.calls.some(call => call.method === 'insert' || call.method === 'delete'), false);
+});
+
+test('bookmark delete errors are returned instead of reporting an unsaved result', async () => {
+  const fake = supabaseFake({
+    existing: [{ id: 91, post_id: 12, user_email: 'guest' }],
+    deleteError: { message: 'bookmark delete failed' },
+  });
+  const handler = createBookmarksHandler({ supabaseClient: fake.client });
+  const res = responseRecorder();
+
+  await handler({ method: 'POST', headers: {}, body: { post_id: 12 } }, res);
+
+  assert.equal(res.statusCode, 500);
+  assert.equal(res.body.error, 'bookmark delete failed');
+  assert.equal(fake.calls.some(call => call.method === 'delete'), true);
+  assert.equal(fake.calls.some(call => call.method === 'insert'), false);
 });
 
 test('authenticated GET filters only by the verified user email, not query input', async () => {
