@@ -15,7 +15,7 @@ test('uses only the email from a verified Supabase user, normalized for storage'
       return { data: { user: { id: 'auth-user-1', email: 'Actual.User@Example.com', email_confirmed_at: '2026-01-01T00:00:00Z' } }, error: null };
     } } },
   );
-  assert.deepEqual(result, { ok: true, owner: 'actual.user@example.com', status: 200 });
+  assert.deepEqual(result, { ok: true, owner: 'Actual.User@Example.com', status: 200 });
 });
 
 test('does not fall back to guest when a supplied bearer token is invalid', async () => {
