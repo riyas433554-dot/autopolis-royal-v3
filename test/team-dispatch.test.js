@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { selectTasksForWorker, filterTasksByWorkerSlot } from '../team-dispatch.js';
+import { selectTasksForWorker, filterTasksByWorkerSlot, isMaintenanceWorker } from '../team-dispatch.js';
 
 test('worker receives only tasks assigned to its stable slot', () => {
   const tasks = [
@@ -83,5 +83,16 @@ test('invalid worker IDs produce an empty impossible lane filter', () => {
     const query = { eq(column, value) { calls.push([column, value]); return this; } };
     filterTasksByWorkerSlot(query, workerId);
     assert.deepEqual(calls, [['worker_slot', -1]]);
+  }
+});
+
+
+test('only worker zero performs global stale-lease and team-failure maintenance', () => {
+  assert.equal(isMaintenanceWorker(0), true);
+  for (let workerId = 1; workerId < 60; workerId += 1) {
+    assert.equal(isMaintenanceWorker(workerId), false);
+  }
+  for (const workerId of [-1, 60, 100, 'invalid']) {
+    assert.equal(isMaintenanceWorker(workerId), false);
   }
 });
