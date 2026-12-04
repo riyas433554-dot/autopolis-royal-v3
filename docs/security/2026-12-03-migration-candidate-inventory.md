@@ -234,3 +234,15 @@ No production changes were made.
 The second replay reached the fleet-config assertion after all preceding row-count and catalog checks passed. It found that the applied `agent_fleet_templates_and_capacity` migration seeds `100 / 15 / 8`, while production's current row is `650 / 15 / 8` with `updated_at = 2026-11-29 07:29:57.840725+00`. The original update command is not present in the applied migration history.
 
 A new **test-only state snapshot** `scripts/migration-replay/fixtures/seed-live-fleet-config.sql` was added to PR #111. It asserts the migration-created default is exactly 100/15/8, then changes only the disposable replay row to the observed production values and timestamp. The replay runner applies this snapshot immediately after the fleet-config migration. This is not represented as a recovered migration or original command.
+
+
+### Corrected clean-room replay result — PASS
+
+The updated PR #111 replay now passes end-to-end in disposable Supabase PostgreSQL 17.12:
+- Push replay run **47268516106** — success.
+- PR replay run **47268509097** — success.
+- All 31 applied migration bodies replay in version order and all catalog/seed assertions pass.
+- The task-count assertion checks the 18 tasks seeded by the applied migration chain, not 49 current operational tasks.
+- A test-only fleet-config snapshot reproduces the observed live row 650/15/8 after the migration's 100/15/8 default. The original config-update command remains unrecovered; the snapshot is explicit and guarded.
+
+This closes the **migration-source + clean-room replay** verification milestone. It does not close the API authorization, production RLS policy, stable company/user identity, or Academy qualification workstreams. No production changes were made.
