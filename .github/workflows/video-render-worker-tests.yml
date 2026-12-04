@@ -35,4 +35,4 @@ jobs:
       - run: pip install -r render-worker/requirements-dev.txt
       - run: pytest -q render-worker/tests
         env:
-          PYTHONPATH: render-worker
+          PYTHONPATH: render-worker:voice-studio-api
