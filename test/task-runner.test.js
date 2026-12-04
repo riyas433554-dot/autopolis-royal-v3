@@ -83,3 +83,28 @@ test('runner allows configured parallel claims but respects its concurrency cap'
   }
   await Promise.all([first, second]);
 });
+
+test('runner supports up to 60 concurrent workers', async () => {
+  const resolvers = [];
+  let calls = 0;
+  const runner = createTaskRunner({
+    baseUrl: 'http://localhost:3201',
+    token: 'token',
+    concurrency: 60,
+    fetchImpl: () => {
+      calls += 1;
+      return new Promise(resolve => { resolvers.push(resolve); });
+    },
+    logger: { info() {}, warn() {}, error() {} },
+  });
+
+  const pending = Array.from({ length: 60 }, () => runner.tick());
+  const overflow = await runner.tick();
+  assert.equal(calls, 60);
+  assert.equal(overflow.status, 'busy');
+
+  for (const resolve of resolvers) {
+    resolve({ ok: true, status: 200, json: async () => ({ ok: true, no_work: true }) });
+  }
+  await Promise.all(pending);
+});
