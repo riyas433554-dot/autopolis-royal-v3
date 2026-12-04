@@ -85,3 +85,32 @@ test('depth truncation is reported', () => {
   const result = decompose('A > B > C', { maxDepth: 1 });
   assert.equal(result.truncated, true);
 });
+
+
+test('canonically equivalent Unicode input normalizes to the same ID', () => {
+  const nfc = decompose('Café');
+  const nfd = decompose('Cafe\u0301');
+  assert.equal(nfc.steps[0].id, nfd.steps[0].id);
+  assert.equal(nfd.steps[0].description, 'Café');
+});
+
+test('escaped hierarchy separator remains literal text', () => {
+  const result = decompose('Price \\> $100 > Apply discount', { maxDepth: 2 });
+  assert.deepEqual(result.steps.map(step => step.description), ['Price > $100', 'Apply discount']);
+});
+
+test('empty hierarchy segments are rejected instead of silently collapsed', () => {
+  for (const input of ['> A', 'A >', 'A >> B']) {
+    assert.throws(() => decompose(input, { recursive: true, maxDepth: 2 }), TypeError);
+  }
+});
+
+test('input length is bounded before parsing', () => {
+  assert.throws(() => decompose('x'.repeat(100001)), RangeError);
+});
+
+test('maxDepth zero with recursive true keeps only root and reports truncation', () => {
+  const result = decompose('A > B', { maxDepth: 0, recursive: true });
+  assert.deepEqual(result.steps.map(step => step.description), ['A']);
+  assert.equal(result.truncated, true);
+});
