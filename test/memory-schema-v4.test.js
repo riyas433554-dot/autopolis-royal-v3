@@ -15,7 +15,7 @@ test('company and agent foreign keys use the live integer key types and remain o
   assert.match(up, /company_id\s+integer\s+null\s+references public\.companies\s*\(id\)/i);
   assert.match(up, /agent_id\s+integer\s+null\s+references public\.agents\s*\(id\)/i);
   assert.match(up, /company_id integer\s+null\s+references public\.companies\s*\(id\)\s+on delete set null/i);
-  assert.match(up, /agent_id integer\s+null\s+references public\.agents\s*\(id\)\s+on delete set null/i);
+  assert.match(up, /agent_id\s+integer\s+null\s+references public\.agents\s*\(id\)\s+on delete set null/i);
 });
 
 test('up migration never contains destructive rollback statements', () => {
