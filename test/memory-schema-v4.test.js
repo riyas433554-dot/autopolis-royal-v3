@@ -14,7 +14,7 @@ test('up migration creates all memory lifecycle tables', () => {
 test('company and agent foreign keys use the live integer key types and remain optional', () => {
   assert.match(up, /company_id\s+integer\s+null\s+references public\.companies\s*\(id\)/i);
   assert.match(up, /agent_id\s+integer\s+null\s+references public\.agents\s*\(id\)/i);
-  assert.match(up, /company_id\\s+integer\\s+null\\s+references public\\.companies\\s*\\(id\\)\\s+on delete set null/i);
+  assert.match(up, /company_id\s+integer\s+null\s+references public\.companies\s*\(id\)\s+on delete set null/i);
   assert.match(up, /agent_id\s+integer\s+null\s+references public\.agents\s*\(id\)\s+on delete set null/i);
 });
 
