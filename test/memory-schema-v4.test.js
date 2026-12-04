@@ -7,33 +7,33 @@ const rollback = readFileSync(new URL('../openspec/migrations/v4_memory_schema/r
 
 test('up migration creates all memory lifecycle tables', () => {
   for (const table of ['memory_sources', 'agent_memories', 'memory_audit_events', 'memory_embedding_metadata', 'memory_idempotency']) {
-    assert.match(up, new RegExp('create table public\\\\.' + table, 'i'));
+    assert.match(up, new RegExp('create table public\\.' + table, 'i'));
   }
 });
 
 test('company and agent foreign keys use the live integer key types and remain optional', () => {
-  assert.match(up, /company_id integer\\s+references public\\.companies\\s*\\(id\\)/i);
-  assert.match(up, /agent_id integer\\s+references public\\.agents\\s*\\(id\\)/i);
-  assert.match(up, /company_id integer\\s+references public\\.companies\\s*\\(id\\)\\s+on delete set null/i);
-  assert.match(up, /agent_id integer\\s+references public\\.agents\\s*\\(id\\)\\s+on delete set null/i);
+  assert.match(up, /company_id integer\s+references public\.companies\s*\(id\)/i);
+  assert.match(up, /agent_id integer\s+references public\.agents\s*\(id\)/i);
+  assert.match(up, /company_id integer\s+references public\.companies\s*\(id\)\s+on delete set null/i);
+  assert.match(up, /agent_id integer\s+references public\.agents\s*\(id\)\s+on delete set null/i);
 });
 
 test('up migration never contains destructive rollback statements', () => {
-  assert.doesNotMatch(up, /drop\\s+table/i);
-  assert.doesNotMatch(up, /drop\\s+schema/i);
+  assert.doesNotMatch(up, /drop\s+table/i);
+  assert.doesNotMatch(up, /drop\s+schema/i);
 });
 
 test('all memory tables enable RLS and client access remains closed by default', () => {
   for (const table of ['memory_sources', 'agent_memories', 'memory_audit_events', 'memory_embedding_metadata', 'memory_idempotency']) {
-    assert.match(up, new RegExp('alter table public\\\\.' + table + '\\\\s+enable row level security', 'i'));
+    assert.match(up, new RegExp('alter table public\\.' + table + '\\s+enable row level security', 'i'));
   }
   assert.doesNotMatch(up, /create policy/i);
-  assert.match(up, /revoke all[\\s\\S]*?from public, anon, authenticated/i);
-  assert.match(up, /grant all[\\s\\S]*?to service_role/i);
+  assert.match(up, /revoke all[\s\S]*?from public, anon, authenticated/i);
+  assert.match(up, /grant all[\s\S]*?to service_role/i);
 });
 
 test('rollback script drops memory tables in reverse dependency order', () => {
-  assert.match(rollback, /drop table[\\s\\S]*?memory_idempotency/i);
-  assert.match(rollback, /drop table[\\s\\S]*?agent_memories/i);
-  assert.match(rollback, /drop table[\\s\\S]*?memory_sources/i);
+  assert.match(rollback, /drop table[\s\S]*?memory_idempotency/i);
+  assert.match(rollback, /drop table[\s\S]*?agent_memories/i);
+  assert.match(rollback, /drop table[\s\S]*?memory_sources/i);
 });
