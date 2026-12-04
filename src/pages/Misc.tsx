@@ -38,7 +38,7 @@ export function AnalyticsPage() {
   return (
     <div className="mx-auto max-w-7xl px-4 py-6">
       <PageHead title="City Analytics" sub="Computed live from Supabase records. External reach, impressions and follower-change metrics are unavailable (no provider connected) and are never fabricated." badge="live" />
-      {loading ? <Spinner /> : err ? <ErrorBox message={err} onRetry={load} /> : (
+      {loading ? <Spinner /> : err ? <ErrorBox message={err} onRetry={() => load(ownerToken)} /> : (
         <>
           <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4 sm:gap-3">{[{ l: 'SOCIAL POSTS', v: published.length }, { l: 'TOTAL LIKES', v: published.reduce((s, p) => s + p.likes, 0) }, { l: 'TOTAL SHARES', v: published.reduce((s, p) => s + p.shares, 0) }, { l: 'TASK COMPLETION', v: tasks.length ? Math.round(tasks.filter(t => t.status === 'completed').length / tasks.length * 100) + '%' : '—' }].map(c => <div key={c.l} className="rounded-3xl border border-white/10 bg-white/[0.03] p-4 text-center"><p className="font-display text-3xl font-bold text-white">{c.v}</p><p className="text-[10px] font-black tracking-widest text-slate-400">{c.l}</p></div>)}</div>
           <div className="mt-4 grid gap-4 md:grid-cols-2">
@@ -173,6 +173,7 @@ export function ConnectedPage() {
       {oauthNote && <p className="mb-3 rounded-xl border border-amber-500/25 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-100">{oauthNote}</p>}
       {loading ? <Spinner label="Checking provider setup…" /> : err ? <ErrorBox message={err} onRetry={load} /> : (
         <div className="space-y-3">
+          {!data && <p className="rounded-2xl border border-white/10 bg-white/[0.03] p-3 text-xs text-slate-400">Enter the owner lifecycle token above, then load account details to view provider readiness and connected channels.</p>}
           {(data?.providers || []).map((p: any) => { const m = meta[p.id] || { icon: '🔌', color: '#c9a227', cta: 'Connect' }; const accs = p.accounts || []; const current = accs.find((a: any) => a.id === active[p.id]) || accs[0]; return (
             <div key={p.id} className="rounded-3xl border border-white/10 bg-white/[0.03] p-4">
               <div className="flex items-center gap-3"><span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-lg" style={{ background: m.color + '33' }}>{m.icon}</span>
