@@ -6,6 +6,8 @@ on:
       - "api/agent-run.js"
       - "api/video-render-callback.js"
       - "render-worker/**"
+      - "voice-studio-api/**"
+      - ".github/workflows/video-render-worker-tests.yml"
       - "tests/video-renderer.test.js"
       - "supabase/migrations/*video_render*"
   push:
