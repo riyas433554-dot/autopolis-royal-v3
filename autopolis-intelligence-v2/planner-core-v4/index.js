@@ -8,6 +8,7 @@ const MIN_MAX_DEPTH = 0;
 const MAX_MAX_DEPTH = 16;
 const MIN_MAX_STEPS = 1;
 const MAX_MAX_STEPS = 1024;
+const MAX_INPUT_CHARS = 100_000;
 
 function sha256Id(parentId, description, depth) {
   const canonical = JSON.stringify([parentId, description, depth]);
@@ -41,12 +42,42 @@ function normalizeOptions(options) {
   };
 }
 
+function splitHierarchy(line) {
+  const parts = [];
+  let current = '';
+  for (let index = 0; index < line.length; index += 1) {
+    const char = line[index];
+    if (char === '\\') {
+      const next = line[index + 1];
+      if (next === '>' || next === '\\') {
+        current += next;
+        index += 1;
+      } else {
+        current += char;
+      }
+    } else if (char === '>') {
+      parts.push(current.trim());
+      current = '';
+    } else {
+      current += char;
+    }
+  }
+  parts.push(current.trim());
+  if (parts.some(part => !part)) {
+    throw new TypeError('hierarchy segments must not be empty');
+  }
+  return parts;
+}
+
 function decompose(input, options) {
   if (typeof input !== 'string') {
     throw new TypeError('input must be a string');
   }
+  if (input.length > MAX_INPUT_CHARS) {
+    throw new RangeError('input exceeds maximum length of ' + MAX_INPUT_CHARS + ' UTF-16 code units');
+  }
   const normalized = normalizeOptions(options);
-  const lines = input.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  const lines = input.normalize('NFC').split(/\r?\n/).map(line => line.trim()).filter(Boolean);
   const steps = [];
   const nodeByPath = new Map();
   let truncated = false;
@@ -65,9 +96,7 @@ function decompose(input, options) {
   }
 
   for (const line of lines) {
-    const parts = normalized.recursive
-      ? line.split('>').map(part => part.trim()).filter(Boolean)
-      : [line];
+    const parts = normalized.recursive ? splitHierarchy(line) : [line];
     let parentId = null;
     const pathParts = [];
     const maxParts = normalized.recursive ? Math.min(parts.length, normalized.maxDepth + 1) : 1;
