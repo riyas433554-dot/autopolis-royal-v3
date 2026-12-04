@@ -96,3 +96,9 @@ test('only worker zero performs global stale-lease and team-failure maintenance'
     assert.equal(isMaintenanceWorker(workerId), false);
   }
 });
+
+
+test('string zero selects the maintenance worker but invalid strings do not', () => {
+  assert.equal(isMaintenanceWorker('0'), true);
+  assert.equal(isMaintenanceWorker('zero'), false);
+});
