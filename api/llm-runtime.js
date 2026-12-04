@@ -31,6 +31,36 @@ function providerError(payload, status) {
   return String(payload?.error?.message || payload?.message || payload?.detail || 'LLM provider returned HTTP ' + status).slice(0, 500);
 }
 
+function retryDelayMs(response, retryIndex, baseDelayMs) {
+  const retryAfter = response.headers?.get?.('retry-after');
+  if (retryAfter) {
+    const seconds = Number(retryAfter);
+    const dateDelay = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(retryAfter) - Date.now();
+    if (Number.isFinite(dateDelay) && dateDelay >= 0) return Math.min(30000, dateDelay);
+  }
+  return Math.min(30000, baseDelayMs * (2 ** retryIndex));
+}
+
+async function fetchWithRateLimitRetry(url, init, options = {}) {
+  const fetchImpl = options.fetchImpl || fetch;
+  const sleepImpl = options.sleepImpl || (ms => new Promise(resolve => setTimeout(resolve, ms)));
+  const retries = Number.isInteger(options.rateLimitRetries) && options.rateLimitRetries >= 0
+    ? Math.min(5, options.rateLimitRetries)
+    : 3;
+  const baseDelayMs = Number.isFinite(options.retryDelayMs) && options.retryDelayMs >= 0
+    ? Math.min(10000, options.retryDelayMs)
+    : 1000;
+
+  for (let attempt = 0; ; attempt += 1) {
+    const response = await fetchImpl(url, {
+      ...init,
+      signal: AbortSignal.timeout(90000),
+    });
+    if (response.status !== 429 || attempt >= retries) return response;
+    await sleepImpl(retryDelayMs(response, attempt, baseDelayMs));
+  }
+}
+
 export async function callChatCompletion(config, messages, maxTokens, options = {}) {
   if (!config.apiKey || !config.model) throw new Error('LLM runtime is not configured');
   const endpoint = new URL(config.endpoint);
@@ -50,12 +80,11 @@ export async function callChatCompletion(config, messages, maxTokens, options = 
   if (options.parallelToolCalls !== undefined) body.parallel_tool_calls = options.parallelToolCalls;
   if (options.responseFormat) body.response_format = options.responseFormat;
 
-  let response = await fetch(endpoint, {
+  let response = await fetchWithRateLimitRetry(endpoint, {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + config.apiKey, 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(90000),
-  });
+  }, options);
   let payload = await readJson(response);
   if (response.status === 202 && isNvidia) {
     const requestId = response.headers.get('NVCF-REQID') || payload?.requestId || payload?.request_id;
@@ -77,6 +106,12 @@ export async function callChatCompletion(config, messages, maxTokens, options = 
     }
     if (!fulfilled) throw new Error('NVIDIA inference is still pending after 60 seconds; retry the task');
   }
-  if (!response.ok) throw new Error(providerError(payload, response.status));
+  if (!response.ok) {
+    const detail = providerError(payload, response.status);
+    if (response.status === 429) {
+      throw new Error('LLM provider rate limit persisted after retries: ' + detail);
+    }
+    throw new Error(detail);
+  }
   return payload;
 }
