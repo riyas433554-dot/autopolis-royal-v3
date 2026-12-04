@@ -16,7 +16,7 @@ export function createTaskRunner({
   const controllers = new Set();
   const sleepers = new Map();
 
-  async function tick() {
+  async function tick(workerId = 0) {
     if (stopped) return { status: 'stopped' };
     if (activeTicks >= workerCount) return { status: 'busy' };
     activeTicks += 1;
@@ -29,7 +29,7 @@ export function createTaskRunner({
           authorization: 'Bearer ' + token,
           'content-type': 'application/json',
         },
-        body: JSON.stringify({ action: 'run_next' }),
+        body: JSON.stringify({ action: 'run_next', worker_id: workerId }),
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15 * 60 * 1000)]),
       });
       const body = await response.json().catch(() => ({}));
@@ -64,9 +64,9 @@ export function createTaskRunner({
   function start() {
     if (loopPromise) return loopPromise;
     stopped = false;
-    loopPromise = Promise.all(Array.from({ length: workerCount }, async () => {
+    loopPromise = Promise.all(Array.from({ length: workerCount }, async (_, workerId) => {
       while (!stopped) {
-        await tick();
+        await tick(workerId);
         if (stopped) break;
         await sleep();
       }

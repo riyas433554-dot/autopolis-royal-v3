@@ -137,6 +137,8 @@ export async function executeAgentTool(name, args = {}, context) {
       assigned_agent_id: null,
       deliverable_type: deliverableType,
       parent_task_id: task.id,
+      team_id: task.team_id || null,
+      worker_slot: Number.isInteger(task.worker_slot) ? task.worker_slot : null,
     }).select('id,title,status,company_id,deliverable_type').single();
     if (error) throw error;
     return { ok: true, followup_task: data, note: 'Created as a queued internal task only. No client was contacted and no external action was taken.' };

@@ -7,6 +7,7 @@ import { executeAgentTool } from './agent-tools.js';
 import { dispatchVideoRender } from './video-renderer.js';
 import { resolveVideoTaskInputs } from './video-task-routing.js';
 import { requiresPreviewReview } from './media-acceptance.js';
+import { selectTasksForWorker } from '../team-dispatch.js';
 
 const ECC_REPO = 'affaan-m/ECC';
 const MAX_OUTPUT_CHARS = 50000;
@@ -72,29 +73,36 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: 'AUTOPOLIS_LLM_BASE_URL is not a valid URL' });
   }
 
-  const { error: recoveryError } = await supabase.rpc('recover_stale_agent_tasks', { p_now: new Date().toISOString() });
+  const now = new Date().toISOString();
+  const { error: recoveryError } = await supabase.rpc('recover_stale_agent_tasks', { p_now: now });
   if (recoveryError) return res.status(500).json({ error: 'Could not recover stale task leases' });
+  const { error: teamMonitorError } = await supabase.rpc('monitor_agent_team_failures', { p_now: now });
+  if (teamMonitorError) return res.status(500).json({ error: 'Could not monitor team task failures' });
 
   let taskId = positiveInteger(req.body?.task_id);
   let agentId = positiveInteger(req.body?.agent_id);
+  const requestedWorkerId = Number(req.body?.worker_id ?? 0);
+  const workerId = Number.isSafeInteger(requestedWorkerId) && requestedWorkerId >= 0 ? requestedWorkerId : 0;
   const requestedYoutubeAccountId = typeof req.body?.youtube_account_id === 'string' ? req.body.youtube_account_id.trim() : '';
   const requestedReferenceUrl = typeof req.body?.reference_url === 'string' ? req.body.reference_url.trim() : '';
   if (req.body?.action === 'run_next') {
-    const [{ data: queuedTasks, error: queueError }, { data: profiles, error: profilesError }, { data: memberships, error: membershipsError }] = await Promise.all([
+    const [{ data: queuedTasks, error: queueError }, { data: profiles, error: profilesError }, { data: memberships, error: membershipsError }, { data: teamMemberships, error: teamMembershipsError }] = await Promise.all([
       supabase.from('tasks').select('*').eq('status', 'queued').order('created_at', { ascending: true }).limit(100),
       supabase.from('agent_lifecycle_profiles').select('*,agent:agents(*)').in('lifecycle_status', ['city_staff', 'company']).limit(200),
       supabase.from('company_members').select('agent_id,company_id').eq('is_active', true),
+      supabase.from('agent_team_members').select('team_id,agent_id').eq('is_active', true),
     ]);
     if (queueError) throw queueError;
     if (profilesError) throw profilesError;
     if (membershipsError) throw membershipsError;
+    if (teamMembershipsError) throw teamMembershipsError;
     const priorityRank = { critical: 0, high: 1, medium: 2, low: 3 };
     const orderedTasks = (queuedTasks || []).slice().sort((a, b) =>
       (priorityRank[a.priority] ?? 2) - (priorityRank[b.priority] ?? 2) ||
       String(a.created_at || '').localeCompare(String(b.created_at || '')));
     const activeProfiles = (profiles || []).filter(profile => profile.agent &&
       !['busy', 'working'].includes(String(profile.agent.status).toLowerCase()));
-    for (const queuedTask of orderedTasks) {
+    for (const queuedTask of selectTasksForWorker(orderedTasks, workerId)) {
       let candidates = activeProfiles.filter(profile => {
         const videoInputs = resolveVideoTaskInputs(queuedTask, {
           youtube_account_id: requestedYoutubeAccountId,
@@ -102,6 +110,8 @@ export default async function handler(req, res) {
         });
         if (!videoInputs.ready) return false;
         if (queuedTask.assigned_agent_id && Number(profile.agent_id) !== Number(queuedTask.assigned_agent_id)) return false;
+        if (queuedTask.team_id && !(teamMemberships || []).some(member =>
+          String(member.team_id) === String(queuedTask.team_id) && Number(member.agent_id) === Number(profile.agent_id))) return false;
         if (queuedTask.company_id) {
           return profile.lifecycle_status === 'company' &&
             Number(profile.company_id) === Number(queuedTask.company_id) &&
