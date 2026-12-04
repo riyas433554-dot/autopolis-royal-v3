@@ -23,6 +23,22 @@ test('tick invokes the protected run_next agent endpoint', async () => {
   assert.deepEqual(JSON.parse(request.options.body), { action: 'run_next', worker_id: 0 });
 });
 
+test('tick forwards a stable worker slot to the agent dispatcher', async () => {
+  let requestBody;
+  const runner = createTaskRunner({
+    baseUrl: 'http://localhost:3201',
+    token: 'token',
+    fetchImpl: async (_url, options) => {
+      requestBody = JSON.parse(options.body);
+      return { ok: true, status: 200, json: async () => ({ ok: true, no_work: true }) };
+    },
+    logger: { info() {}, warn() {}, error() {} },
+  });
+
+  await runner.tick(7);
+  assert.deepEqual(requestBody, { action: 'run_next', worker_id: 7 });
+});
+
 test('tick prevents concurrent task-runner requests', async () => {
   let resolveFetch;
   let calls = 0;
