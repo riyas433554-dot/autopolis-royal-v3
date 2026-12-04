@@ -9,7 +9,7 @@ import { executeAgentTool } from './agent-tools.js';
 import { dispatchVideoRender } from './video-renderer.js';
 import { resolveVideoTaskInputs } from './video-task-routing.js';
 import { requiresPreviewReview } from './media-acceptance.js';
-import { selectTasksForWorker } from '../team-dispatch.js';
+import { selectTasksForWorker, filterTasksByWorkerSlot } from '../team-dispatch.js';
 
 const ECC_REPO = 'affaan-m/ECC';
 const MAX_OUTPUT_CHARS = 50000;
@@ -89,7 +89,7 @@ export default async function handler(req, res) {
   const requestedReferenceUrl = typeof req.body?.reference_url === 'string' ? req.body.reference_url.trim() : '';
   if (req.body?.action === 'run_next') {
     const [{ data: queuedTasks, error: queueError }, { data: profiles, error: profilesError }, { data: memberships, error: membershipsError }, { data: teamMemberships, error: teamMembershipsError }] = await Promise.all([
-      supabase.from('tasks').select('*').eq('status', 'queued').order('created_at', { ascending: true }).limit(100),
+      filterTasksByWorkerSlot(supabase.from('tasks').select('*').eq('status', 'queued'), workerId).order('created_at', { ascending: true }).limit(100),
       supabase.from('agent_lifecycle_profiles').select('*,agent:agents(*)').in('lifecycle_status', ['city_staff', 'company']).limit(200),
       supabase.from('company_members').select('agent_id,company_id').eq('is_active', true),
       supabase.from('agent_team_members').select('team_id,agent_id').eq('is_active', true),
