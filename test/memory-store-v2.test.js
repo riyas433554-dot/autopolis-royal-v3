@@ -124,3 +124,34 @@ test('forgotten memories cannot be forgotten twice', () => {
   store.forget('tenant-a', 'user-a', id);
   assert.throws(() => store.forget('tenant-a', 'user-a', id), ConflictError);
 });
+
+
+test('updates without idempotency keys are not cached', () => {
+  const store = createStore();
+  const { id } = store.remember('tenant-a', 'user-a', 'v1');
+  store.update('tenant-a', 'user-a', id, { content: 'v2' });
+  const result = store.update('tenant-a', 'user-a', id, { content: 'v3' });
+  assert.equal(result.record.content, 'v3');
+  assert.equal(result.record.version, 3);
+});
+
+test('forget without idempotency key is not silently replayed', () => {
+  const store = createStore();
+  const { id } = store.remember('tenant-a', 'user-a', 'fact');
+  store.forget('tenant-a', 'user-a', id);
+  assert.throws(() => store.forget('tenant-a', 'user-a', id), ConflictError);
+});
+
+test('supersede without idempotency key cannot be replayed', () => {
+  const store = createStore();
+  const { id } = store.remember('tenant-a', 'user-a', 'old');
+  store.supersede('tenant-a', 'user-a', id, 'new');
+  assert.throws(() => store.supersede('tenant-a', 'user-a', id, 'newer'), ConflictError);
+});
+
+test('contradict without idempotency key cannot be replayed', () => {
+  const store = createStore();
+  const { id } = store.remember('tenant-a', 'user-a', 'old');
+  store.contradict('tenant-a', 'user-a', id, 'new');
+  assert.throws(() => store.contradict('tenant-a', 'user-a', id, 'newer'), ConflictError);
+});
