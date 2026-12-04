@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import supabase from './db-client.js';
 import { buildFinalizationMessages } from '../agent-finalizer.js';
+import { isExplicitlyIncomplete } from '../agent-completion.js';
 import { buildCompanyOutput } from './company-output.js';
 import { getLlmConfig, callChatCompletion, responseText } from './llm-runtime.js';
 import { executeAgentTool } from './agent-tools.js';
@@ -240,6 +241,7 @@ export default async function handler(req, res) {
 
     const systemPrompt = instructions + '\n\nAUTOPOLIS CITY EXECUTION POLICY:\n' +
       '- Produce a complete, self-contained deliverable for this assigned task.\n' +
+      '- End the final response with exactly one line: Completion status: COMPLETE, PARTIAL, or BLOCKED. Use COMPLETE only when every acceptance criterion is met; use PARTIAL or BLOCKED if any required item is missing, unverified, or impossible.\n' +
       '- Actual tools are available only when listed in the tool schema. A tool result is the only proof that an action occurred.\n' +
       '- For any task whose deliverable type OR title/brief identifies a game, audio/SFX, Blender, VFX, CGI, 3D scene, or visual effects output, create an actual playable/audio/rendered preview and call submit_preview with its real public HTTPS URL. A report or source files alone are NOT completion.\n' +
       '- For Blender/VFX/CGI/3D visual tasks, create a self-contained canvas/SVG scene preview and call publish_visual_preview. This is a browser visual preview, not a native Blender render; never claim Blender rendered a .blend unless a real Blender render tool produced it.\\n' +
@@ -352,6 +354,13 @@ export default async function handler(req, res) {
       output = responseText(finalPayload);
     }
     if (!output) throw new Error('Agent did not produce a final deliverable after finalization attempt');
+    if (isExplicitlyIncomplete(output)) {
+      const partialWrite = await supabase.from('tasks').update({
+        result: output.slice(0, MAX_OUTPUT_CHARS),
+      }).eq('id', taskId).eq('status', 'running').eq('claimed_agent_id', agentId).eq('lease_token', leaseToken);
+      if (partialWrite.error) throw partialWrite.error;
+      throw new Error('Agent explicitly reported an incomplete deliverable; team failure detector will reassign it');
+    }
     let result = output.slice(0, MAX_OUTPUT_CHARS);
     if (previewEvidence) result += '\n\nAUTOPOLIS_PREVIEW:' + previewEvidence.kind + '|' + previewEvidence.url;
     let outputRecord = null;
@@ -496,7 +505,7 @@ export default async function handler(req, res) {
     const message = apiKey ? rawMessage.replaceAll(apiKey, '[redacted]') : rawMessage;
     const completedAt = new Date().toISOString();
     if (claimedTask) {
-      await supabase.from('tasks').update({
+      const taskFailureUpdate = {
         status: 'error',
         progress: 0,
         error: message,
@@ -504,12 +513,16 @@ export default async function handler(req, res) {
         claimed_agent_id: null,
         lease_expires_at: null,
         lease_token: null,
-      }).eq('id', taskId).eq('status', 'running').eq('claimed_agent_id', agentId).eq('lease_token', leaseToken);
+      };
+      if (isExplicitlyIncomplete(output)) taskFailureUpdate.result = output.slice(0, MAX_OUTPUT_CHARS);
+      await supabase.from('tasks').update(taskFailureUpdate)
+        .eq('id', taskId).eq('status', 'running').eq('claimed_agent_id', agentId).eq('lease_token', leaseToken);
     }
     if (runId) {
       await supabase.from('agent_runs').update({
         status: 'failed',
         error: message,
+        output_text: isExplicitlyIncomplete(output) ? output.slice(0, MAX_OUTPUT_CHARS) : null,
         completed_at: completedAt,
       }).eq('id', runId);
     }

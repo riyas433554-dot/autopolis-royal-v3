@@ -1,0 +1,20 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { isExplicitlyIncomplete } from '../agent-completion.js';
+
+test('explicit partial, incomplete and blocked statuses are not accepted as complete', () => {
+  assert.equal(isExplicitlyIncomplete('Completion status: PARTIAL\nSome work remains.'), true);
+  assert.equal(isExplicitlyIncomplete('**Status:** Incomplete\nAcceptance criteria unmet.'), true);
+  assert.equal(isExplicitlyIncomplete('Completion status: BLOCKED'), true);
+});
+
+test('explicit inability to finish is detected', () => {
+  assert.equal(isExplicitlyIncomplete('I was unable to complete the assigned task.'), true);
+  assert.equal(isExplicitlyIncomplete('The required tests were not created.'), true);
+});
+
+test('normal limitations do not automatically make a deliverable incomplete', () => {
+  assert.equal(isExplicitlyIncomplete('The audit is complete. No device test was run because this was a documentation task.'), false);
+  assert.equal(isExplicitlyIncomplete('No repository changes are claimed; this is a verified design report.'), false);
+  assert.equal(isExplicitlyIncomplete(''), false);
+});
