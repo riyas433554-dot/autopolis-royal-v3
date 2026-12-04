@@ -132,7 +132,7 @@ def main():
         export_animations=True,
         export_frame_range=True,
         export_apply=True,
-        export_selected=True,
+        use_selection=True,
     )
 
     polygon_count = sum(len(obj.data.polygons) for obj in (crystal, ring))
