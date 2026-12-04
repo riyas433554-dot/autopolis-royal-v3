@@ -63,7 +63,7 @@ export function NotificationsPage() {
   return (
     <div className="mx-auto max-w-3xl px-4 py-6">
       <div className="flex flex-wrap items-center gap-3"><div className="flex-1"><PageHead title="Notifications" sub="City & social notifications stored in the database." badge="live" /></div>{items.some(i => !i.is_read) && <button onClick={() => mark()} className="flex items-center gap-1.5 rounded-full bg-amber-400 px-4 py-2.5 text-xs font-black text-slate-950"><CheckCheck size={14} /> Mark all read</button>}</div>
-      {loading ? <Spinner /> : err ? <ErrorBox message={err} onRetry={load} /> : items.length === 0 ? <Empty><Bell className="mx-auto mb-1" size={20} />No notifications yet.</Empty> : (
+      {loading ? <Spinner /> : err ? <ErrorBox message={err} onRetry={() => load(ownerToken)} /> : items.length === 0 ? <Empty><Bell className="mx-auto mb-1" size={20} />No notifications yet.</Empty> : (
         <div className="space-y-2">{items.map(n => <button key={n.id} onClick={() => !n.is_read && mark(n.id)} className={`flex w-full gap-3 rounded-2xl border p-3.5 text-left ${n.is_read ? 'border-white/5 bg-white/[0.02] opacity-70' : 'border-amber-500/25 bg-amber-500/[0.06]'}`}><span className="text-xl">{icon(n.type)}</span><span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-white">{n.title}</span><span className="block text-xs text-slate-400">{n.detail}</span><span className="text-[10px] text-slate-500">{timeAgo(n.created_at)} · {n.type}</span></span>{!n.is_read && <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-amber-400" />}</button>)}</div>
       )}
     </div>
