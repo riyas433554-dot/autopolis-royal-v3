@@ -1,5 +1,15 @@
 const REPOSITORY = 'riyas433554-dot/autopolis-royal-v3';
+const ANDROID_TEAM_ID = '14f3c3a4-2862-4985-a43b-f0c9be8ac8c9';
+const ANDROID_REPOSITORY = 'riyas433554-dot/vyom-android';
 const API_BASE = 'https://api.github.com/repos/' + REPOSITORY;
+
+function repositoryForTeam(teamId) {
+  return teamId === ANDROID_TEAM_ID ? ANDROID_REPOSITORY : REPOSITORY;
+}
+
+function apiBaseForTeam(teamId) {
+  return 'https://api.github.com/repos/' + repositoryForTeam(teamId);
+}
 const REF = 'main';
 const MAX_RETURNED_CHARS = 9000;
 const ALLOWED_WRITE_ROOTS = [
@@ -90,8 +100,9 @@ export async function readRepositoryFile(value, {
     throw new Error('max_lines must be an integer between 1 and 200');
   }
   const safeRef = validateRepositoryRef(ref, teamId);
+  const repository = repositoryForTeam(teamId);
   const encodedPath = path.split('/').map(encodeURIComponent).join('/');
-  const url = 'https://raw.githubusercontent.com/' + REPOSITORY + '/' + safeRef + '/' + encodedPath;
+  const url = 'https://raw.githubusercontent.com/' + repository + '/' + safeRef + '/' + encodedPath;
   const response = await fetchImpl(url, {
     headers: { Accept: 'text/plain' },
     signal: AbortSignal.timeout(15000),
@@ -107,7 +118,7 @@ export async function readRepositoryFile(value, {
   const linesReturned = truncatedByChars ? content.split('\n').length : selected.length;
   const lineEnd = startLine + Math.max(0, linesReturned - 1);
   return {
-    repository: REPOSITORY,
+    repository,
     ref: safeRef,
     path,
     line_start: startLine,
@@ -122,17 +133,18 @@ export async function readRepositoryFile(value, {
 
 export async function ensureTeamRepositoryBranch(teamId, { token, fetchImpl = fetch } = {}) {
   const branch = teamRepositoryBranch(teamId);
-  const refUrl = API_BASE + '/git/ref/heads/' + branch;
+  const apiBase = apiBaseForTeam(teamId);
+  const refUrl = apiBase + '/git/ref/heads/' + branch;
   const existing = await githubRequest(refUrl, { token, fetchImpl });
   if (existing.status === 200) return { branch, created: false };
   if (existing.status !== 404) {
     throw new Error('Could not inspect team branch: GitHub returned HTTP ' + existing.status);
   }
-  const main = await githubRequest(API_BASE + '/git/ref/heads/main', { token, fetchImpl });
+  const main = await githubRequest(apiBase + '/git/ref/heads/main', { token, fetchImpl });
   if (main.status !== 200 || !main.payload?.object?.sha) {
     throw new Error('Could not read main branch head for isolated team branch creation');
   }
-  const created = await githubRequest(API_BASE + '/git/refs', {
+  const created = await githubRequest(apiBase + '/git/refs', {
     token,
     fetchImpl,
     method: 'POST',
@@ -151,6 +163,8 @@ export async function writeTeamRepositoryFile(teamId, value, content, message, {
   fetchImpl = fetch,
 } = {}) {
   const path = normalizeRepositoryPath(value);
+  const apiBase = apiBaseForTeam(teamId);
+  const repository = repositoryForTeam(teamId);
   if (!isAllowedRepositoryWritePath(path)) {
     throw new Error('Repository write path is outside the allowed source, test, migration and documentation areas');
   }
@@ -162,7 +176,7 @@ export async function writeTeamRepositoryFile(teamId, value, content, message, {
   }
   const { branch, created: branchCreated } = await ensureTeamRepositoryBranch(teamId, { token, fetchImpl });
   const encodedPath = path.split('/').map(encodeURIComponent).join('/');
-  const contentUrl = API_BASE + '/contents/' + encodedPath + '?ref=' + encodeURIComponent(branch);
+  const contentUrl = apiBase + '/contents/' + encodedPath + '?ref=' + encodeURIComponent(branch);
   const current = await githubRequest(contentUrl, { token, fetchImpl });
   if (current.status !== 200 && current.status !== 404) {
     throw new Error('Could not inspect current file on team branch: GitHub returned HTTP ' + current.status);
@@ -173,7 +187,7 @@ export async function writeTeamRepositoryFile(teamId, value, content, message, {
     branch,
     ...(current.status === 200 && current.payload?.sha ? { sha: current.payload.sha } : {}),
   };
-  const saved = await githubRequest(API_BASE + '/contents/' + encodedPath, {
+  const saved = await githubRequest(apiBase + '/contents/' + encodedPath, {
     token,
     fetchImpl,
     method: 'PUT',
@@ -184,7 +198,7 @@ export async function writeTeamRepositoryFile(teamId, value, content, message, {
     throw new Error('GitHub file write failed with HTTP ' + saved.status + detail + '; reread the team branch and retry if another agent wrote the same file');
   }
   return {
-    repository: REPOSITORY,
+    repository,
     branch,
     branch_created: branchCreated,
     path,
@@ -199,19 +213,22 @@ export async function openTeamRepositoryPullRequest(teamId, title, body, {
   fetchImpl = fetch,
 } = {}) {
   const branch = teamRepositoryBranch(teamId);
+  const apiBase = apiBaseForTeam(teamId);
+  const repository = repositoryForTeam(teamId);
+  const owner = repository.split('/')[0];
   if (typeof title !== 'string' || !title.trim() || title.trim().length > 160) {
     throw new Error('Pull request title must be non-empty text up to 160 characters');
   }
   if (typeof body !== 'string' || !body.trim() || body.length > 10000) {
     throw new Error('Pull request body must be non-empty text up to 10000 characters');
   }
-  const existingUrl = API_BASE + '/pulls?state=open&base=main&head=riyas433554-dot%3A' + encodeURIComponent(branch);
+  const existingUrl = apiBase + '/pulls?state=open&base=main&head=' + encodeURIComponent(owner + ':' + branch);
   const existing = await githubRequest(existingUrl, { token, fetchImpl });
   if (existing.status !== 200) throw new Error('Could not inspect existing team pull requests');
   if (Array.isArray(existing.payload) && existing.payload.length) {
     return { number: existing.payload[0].number, url: existing.payload[0].html_url, existing: true };
   }
-  const created = await githubRequest(API_BASE + '/pulls', {
+  const created = await githubRequest(apiBase + '/pulls', {
     token,
     fetchImpl,
     method: 'POST',
