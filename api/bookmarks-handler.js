@@ -50,4 +50,3 @@ export function createBookmarksHandler({ supabaseClient }) {
   };
 }
 
-export { createBookmarksHandler };
