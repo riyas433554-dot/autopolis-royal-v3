@@ -16,7 +16,7 @@ jobs:
       - run: npm ci
       - run: npm test
       - name: Lint durable queue and media preview acceptance
-        run: npx eslint api/video-render-queue-core.js api/video-render-queue.js api/media-acceptance.js api/preview-url-verifier.js api/tasks.js api/agent-tools.js api/agent-run.js api/video-render-callback.js api/video-render-storage.js api/youtube-publish.js api/company-output.js api/game-preview.js src/components/AgentTaskRunner.tsx
+        run: npx eslint api/video-render-queue-core.js api/video-render-queue.js api/media-acceptance.js api/preview-url-verifier.js api/tasks.js api/agent-tools.js api/agent-run.js api/video-render-callback.js api/video-render-storage.js api/youtube-publish.js api/company-output.js api/game-preview.js src/components/AgentTaskRunner.tsx api/auth-guard.js api/bookmark-auth.js api/bookmarks-handler.js api/bookmarks.js api/owner-auth.js tests/bookmark-auth.test.js tests/bookmarks-route.test.js tests/owner-auth.test.js src/lib/api-auth.js src/lib/api-client.js
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
