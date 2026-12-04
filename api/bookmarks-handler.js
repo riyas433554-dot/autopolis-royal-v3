@@ -23,13 +23,18 @@ export function createBookmarksHandler({ supabaseClient }) {
         }
 
         const { post_id } = req.body || {};
-        const { data: existing } = await supabaseClient
+        const { data: existing, error: lookupError } = await supabaseClient
           .from('bookmarks')
           .select('*')
           .eq('post_id', post_id)
           .eq('user_email', email);
+        if (lookupError) throw lookupError;
         if (existing && existing.length) {
-          await supabaseClient.from('bookmarks').delete().eq('id', existing[0].id);
+          const { error: deleteError } = await supabaseClient
+            .from('bookmarks')
+            .delete()
+            .eq('id', existing[0].id);
+          if (deleteError) throw deleteError;
           return res.status(200).json({ saved: false });
         }
 
