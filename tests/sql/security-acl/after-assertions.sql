@@ -62,6 +62,21 @@ BEGIN
     RAISE EXCEPTION 'default ACL revokes unexpectedly removed SELECT from future tables';
   END IF;
 
+  IF NOT has_table_privilege('anon','public.stage1_acl_postgres_after','INSERT')
+     OR NOT has_table_privilege('authenticated','public.stage1_acl_postgres_after','INSERT')
+     OR NOT has_table_privilege('anon','public.stage1_acl_supabase_admin_after','INSERT')
+     OR NOT has_table_privilege('authenticated','public.stage1_acl_supabase_admin_after','INSERT')
+     OR NOT has_table_privilege('anon','public.stage1_acl_postgres_after','UPDATE')
+     OR NOT has_table_privilege('authenticated','public.stage1_acl_postgres_after','UPDATE')
+     OR NOT has_table_privilege('anon','public.stage1_acl_supabase_admin_after','UPDATE')
+     OR NOT has_table_privilege('authenticated','public.stage1_acl_supabase_admin_after','UPDATE')
+     OR NOT has_table_privilege('anon','public.stage1_acl_postgres_after','DELETE')
+     OR NOT has_table_privilege('authenticated','public.stage1_acl_postgres_after','DELETE')
+     OR NOT has_table_privilege('anon','public.stage1_acl_supabase_admin_after','DELETE')
+     OR NOT has_table_privilege('authenticated','public.stage1_acl_supabase_admin_after','DELETE') THEN
+    RAISE EXCEPTION 'default ACL revokes unexpectedly removed INSERT/UPDATE/DELETE from future tables';
+  END IF;
+
   IF has_table_privilege('anon','public.stage1_acl_postgres_after','TRUNCATE')
      OR has_table_privilege('authenticated','public.stage1_acl_postgres_after','TRUNCATE')
      OR has_table_privilege('anon','public.stage1_acl_supabase_admin_after','TRUNCATE')
