@@ -1,18 +1,14 @@
 import { randomUUID } from 'node:crypto';
+import { isOwnerLifecycleRequest } from './owner-auth.js';
 import supabase from './db-client.js';
 import { buildVideoRenderPayload, dispatchVideoRender } from './video-renderer.js';
-
-function isOwner(req) {
-  const token = process.env.AUTOPOLIS_LIFECYCLE_ADMIN_TOKEN;
-  return Boolean(token && req.headers?.authorization === 'Bearer ' + token);
-}
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
   if (req.method === 'OPTIONS') return res.status(204).end();
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
-  if (!isOwner(req)) return res.status(401).json({ error: 'Owner token required' });
+  if (!isOwnerLifecycleRequest(req, process.env.AUTOPOLIS_LIFECYCLE_ADMIN_TOKEN)) return res.status(401).json({ error: 'Owner token required' });
 
   const taskId = Number(req.body?.task_id);
   if (!Number.isInteger(taskId) || taskId <= 0) return res.status(400).json({ error: 'Valid task_id is required' });
