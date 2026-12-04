@@ -52,11 +52,22 @@ function validateRepositoryRef(ref, teamId) {
   return expected;
 }
 
-export function isAllowedRepositoryWritePath(value) {
+export function isAllowedRepositoryWritePath(value, teamId) {
   const path = normalizeRepositoryPath(value);
   if (path.startsWith('.github/') || path.startsWith('.git/') ||
       /(^|\/)package(?:-lock)?\.json$/i.test(path) ||
-      /(^|\/)Dockerfile$/i.test(path) || /(^|\/)render\.ya?ml$/i.test(path)) return false;
+      /(^|\/)Dockerfile$/i.test(path) || /(^|\/)render\.ya?ml$/i.test(path) ||
+      /(^|\/)(local\.properties|[^/]+\.(?:jks|keystore|pem|key|p12|pfx))$/i.test(path)) return false;
+
+  if (teamId === ANDROID_TEAM_ID) {
+    const androidAllowedFiles = new Set([
+      'README.md', 'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties',
+      'app/build.gradle.kts', 'app/proguard-rules.pro',
+      'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties',
+    ]);
+    return androidAllowedFiles.has(path) || path.startsWith('app/src/') || path.startsWith('docs/');
+  }
+
   return ALLOWED_ROOT_FILES.has(path) || ALLOWED_WRITE_ROOTS.some(root =>
     path === root || path.startsWith(root + '/')
   );
@@ -83,6 +94,68 @@ async function githubRequest(url, { token, fetchImpl = fetch, method = 'GET', bo
   });
   const payload = await response.json().catch(() => null);
   return { status: response.status, payload };
+}
+
+export async function listRepositoryFiles(value = '', {
+  fetchImpl = fetch,
+  ref = REF,
+  teamId,
+  maxEntries = 200,
+  token,
+} = {}) {
+  const path = value === '' ? '' : normalizeRepositoryPath(value);
+  if (!Number.isInteger(maxEntries) || maxEntries < 1 || maxEntries > 500) {
+    throw new Error('max_entries must be an integer between 1 and 500');
+  }
+  const safeRef = validateRepositoryRef(ref, teamId);
+  const repository = repositoryForTeam(teamId);
+  const url = 'https://api.github.com/repos/' + repository + '/git/trees/' +
+    encodeURIComponent(safeRef) + '?recursive=1';
+  const headers = token ? githubHeaders(token) : {
+    Accept: 'application/vnd.github+json',
+    'X-GitHub-Api-Version': '2022-11-28',
+  };
+  const response = await fetchImpl(url, {
+    headers,
+    signal: AbortSignal.timeout(20000),
+  });
+  const payload = await response.json().catch(() => null);
+  if (response.status === 404) throw new Error('Repository tree not found on ' + safeRef);
+  if (!response.ok) throw new Error('Repository tree listing failed with HTTP ' + response.status);
+  if (!Array.isArray(payload?.tree)) throw new Error('GitHub returned an invalid repository tree');
+
+  const hiddenSegments = new Set(['.git', '.github', '.gradle', '.idea', '.vscode', 'node_modules', 'build']);
+  const prefix = path ? path + '/' : '';
+  const entries = payload.tree.filter(entry => {
+    if (!entry || !['blob', 'tree'].includes(entry.type) || typeof entry.path !== 'string') return false;
+    if (path && !entry.path.startsWith(prefix)) return false;
+    const segments = entry.path.split('/');
+    if (segments.some(segment =>
+      hiddenSegments.has(segment) ||
+      /^\.env(?:\.|$)/i.test(segment) ||
+      /^local\.properties$/i.test(segment) ||
+      /\.(?:jks|keystore|pem|key|p12|pfx)$/i.test(segment)
+    )) return false;
+    return true;
+  }).slice(0, maxEntries).map(entry => ({
+    name: entry.path.split('/').pop(),
+    path: entry.path,
+    type: entry.type === 'tree' ? 'dir' : 'file',
+    ...(Number.isFinite(entry.size) ? { size: entry.size } : {}),
+  }));
+
+  return {
+    repository,
+    ref: safeRef,
+    path,
+    entries,
+    has_more: payload.tree.filter(entry =>
+      entry && ['blob', 'tree'].includes(entry.type) &&
+      (!path || entry.path.startsWith(prefix))
+    ).length > maxEntries,
+    truncated: Boolean(payload.truncated),
+    returned: entries.length,
+  };
 }
 
 export async function readRepositoryFile(value, {
@@ -165,7 +238,7 @@ export async function writeTeamRepositoryFile(teamId, value, content, message, {
   const path = normalizeRepositoryPath(value);
   const apiBase = apiBaseForTeam(teamId);
   const repository = repositoryForTeam(teamId);
-  if (!isAllowedRepositoryWritePath(path)) {
+  if (!isAllowedRepositoryWritePath(path, teamId)) {
     throw new Error('Repository write path is outside the allowed source, test, migration and documentation areas');
   }
   if (typeof content !== 'string' || !content.trim() || content.length > 100000) {
