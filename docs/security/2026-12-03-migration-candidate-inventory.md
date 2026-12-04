@@ -227,3 +227,10 @@ The remaining issue is no longer locating those 13 SQL bodies. It is validating 
 The 183-branch recursive tree and 136-artifact inventory is now historical corroboration only; production migration-history extraction provided the authoritative source for the 13 recovered bodies. The migration source-recovery task is substantially resolved, while clean-room replay remains open until the corrected CI run passes every assertion.
 
 No production changes were made.
+
+
+### Additional replay dependency: fleet config state
+
+The second replay reached the fleet-config assertion after all preceding row-count and catalog checks passed. It found that the applied `agent_fleet_templates_and_capacity` migration seeds `100 / 15 / 8`, while production's current row is `650 / 15 / 8` with `updated_at = 2026-11-29 07:29:57.840725+00`. The original update command is not present in the applied migration history.
+
+A new **test-only state snapshot** `scripts/migration-replay/fixtures/seed-live-fleet-config.sql` was added to PR #111. It asserts the migration-created default is exactly 100/15/8, then changes only the disposable replay row to the observed production values and timestamp. The replay runner applies this snapshot immediately after the fleet-config migration. This is not represented as a recovered migration or original command.
