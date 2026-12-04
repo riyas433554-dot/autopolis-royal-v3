@@ -197,3 +197,18 @@ The first disposable replay stopped at `first_company_launch_task`, which assign
 - The 448 additional scratch Academy candidates (IDs 91–538) are produced by the recorded `seed_500_agent_company_fleet` migration and are not duplicated in the fixture.
 
 These test-only prerequisites are wired into draft recovery PR #111 at their observed insertion points. The replay must pass before Stage 1's migration/recovery milestone can be closed. No production rows were changed.
+
+
+## Complete PR changed-file inventory pass — PRs #62–#107
+
+A second bounded pass successfully enumerated changed filenames for every PR from **#62 through #107** (46 PRs). None of the eight exact missing applied migration filenames appeared.
+
+Migration-bearing PRs in this range:
+- #62 and #63: differently versioned durable video queue / older candidate fleet and security migrations.
+- #68: `20261202000100_video_account_reference_binding.sql`.
+- #70: `20261202000200_persist_video_task_routing.sql`.
+- #77: `20261202000300_expand_media_deliverable_types.sql`.
+- #84, #87, #90–#107: newer core schema and task-dependency handoff candidate; #89 additionally resource-reference storage; #105–#107 additionally Academy training recovery; #107 additionally resource-reference storage and Academy recovery.
+- Other PRs in this range had no changed files under `supabase/migrations/`.
+
+This closes the prior PR-inventory gap: changed-file inventories #38–#107 have now been checked in bounded ranges. It does **not** close historical source recovery: PR changed-file lists cannot prove that no deleted file or GitHub Actions artifact/local archive contains an exact original source. The eight exact migration bodies remain unrecovered; no differently versioned candidate has been promoted as an equivalent.
