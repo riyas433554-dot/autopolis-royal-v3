@@ -29,3 +29,10 @@ test('markdown bold status labels are parsed safely', () => {
   assert.equal(isExplicitlyIncomplete('**Status:** Incomplete'), true);
   assert.equal(isExplicitlyIncomplete('**Completion status:** COMPLETE'), false);
 });
+
+
+test('markdown heading prefixes do not hide non-COMPLETE status', () => {
+  assert.equal(isExplicitlyIncomplete('## Completion status: PARTIAL'), true);
+  assert.equal(isExplicitlyIncomplete('### Status: BLOCKED'), true);
+  assert.equal(isExplicitlyIncomplete('## Completion status: COMPLETE'), false);
+});
