@@ -58,7 +58,10 @@ def synthesize(text: str, voice: str = "Bella") -> bytes:
     return audio
 
 
-app = FastAPI(title="Autopolis Voice Studio API", version="1.1.0")
+app = FastAPI(title="Autopolis Voice Studio API", version="1.2.0")
+
+from voice_studio_api.sfx_endpoint import router as sfx_router
+app.include_router(sfx_router, prefix="/v1/audio")
 
 
 def require_api_key(authorization: str | None = Header(default=None)):
