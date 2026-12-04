@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import supabase from './db-client.js';
+import { isOwnerLifecycleRequest } from './owner-auth.js';
 import { buildCompanyOutput } from './company-output.js';
 import { getLlmConfig, callChatCompletion, responseText } from './llm-runtime.js';
 import { executeAgentTool } from './agent-tools.js';
@@ -14,11 +15,6 @@ const MAX_OUTPUT_CHARS = 50000;
 function positiveInteger(value) {
   const n = Number(value);
   return Number.isInteger(n) && n > 0 ? n : null;
-}
-
-function isOwner(req) {
-  const token = process.env.AUTOPOLIS_LIFECYCLE_ADMIN_TOKEN;
-  return Boolean(token && req.headers?.authorization === 'Bearer ' + token);
 }
 
 function gitBlobSha(content) {
@@ -50,7 +46,7 @@ export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
   if (req.method === 'OPTIONS') return res.status(204).end();
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
-  if (!isOwner(req)) return res.status(401).json({ error: 'Unauthorized' });
+  if (!isOwnerLifecycleRequest(req, process.env.AUTOPOLIS_LIFECYCLE_ADMIN_TOKEN)) return res.status(401).json({ error: 'Unauthorized' });
 
   const llmConfig = getLlmConfig();
   const { apiKey, model, endpoint, maxTokens } = llmConfig;
