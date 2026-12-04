@@ -1,0 +1,318 @@
+{
+  "schema_version": 1,
+  "status": "recovery_only_not_for_production",
+  "project_ref": "ndktfnkwghcvqpunsary",
+  "source_table": "supabase_migrations.schema_migrations",
+  "source_column": "statements[1]",
+  "expected_applied_migration_count": 31,
+  "migrations": [
+    {
+      "version": "20261125183901",
+      "name": "autopolis_initial_schema_seed",
+      "chars": 18405,
+      "bytes": 19367,
+      "sha256": "332e9142909555842014db25f38533b94567bf51b5fc8d8cd8cf27e0bef004e5",
+      "source_path": "supabase/migrations/20261125183901_autopolis_initial_schema_seed.sql",
+      "source_class": "recovered_exact"
+    },
+    {
+      "version": "20261126114825",
+      "name": "agent_lifecycle_foundation",
+      "chars": 3868,
+      "bytes": 3868,
+      "sha256": "b2c6fc8e790d7aa42747f01098d19ab82e87efbd761e460c267b04e9b413538d",
+      "source_path": "supabase/migrations/20261126000100_agent_lifecycle_foundation.sql",
+      "source_class": "main_exact"
+    },
+    {
+      "version": "20261126114828",
+      "name": "ecc_source_assignment",
+      "chars": 805,
+      "bytes": 805,
+      "sha256": "37bf78bb465d4129cf26a7775d79bbbe882846f22e5082d1b3bbdfda37fd3d0d",
+      "source_path": "supabase/migrations/20261126000200_ecc_source_assignment.sql",
+      "source_class": "main_exact"
+    },
+    {
+      "version": "20261126114831",
+      "name": "ecc_import_rpc",
+      "chars": 4486,
+      "bytes": 4486,
+      "sha256": "568ee4b0770a204d07668fd90ec63f5e35edd87f9cd03f9dfe5a5ea3a5cc8d05",
+      "source_path": "supabase/migrations/20261126000300_ecc_import_rpc.sql",
+      "source_class": "main_exact"
+    },
+    {
+      "version": "20261126114834",
+      "name": "lifecycle_transitions",
+      "chars": 12457,
+      "bytes": 12463,
+      "sha256": "bc7714a4fac25ad272b35bc130acf8c794ea0accd8e3dbb8b75cc543f9579ab6",
+      "source_path": "supabase/migrations/20261126000400_lifecycle_transitions.sql",
+      "source_class": "main_exact"
+    },
+    {
+      "version": "20261126114837",
+      "name": "agent_execution_runtime",
+      "chars": 1828,
+      "bytes": 1828,
+      "sha256": "d81feb720b29c5de067912b53e3163d186352a08c596be3cb57163912bf2d617",
+      "source_path": "supabase/migrations/20261126000500_agent_execution_runtime.sql",
+      "source_class": "main_exact"
+    },
+    {
+      "version": "20261126115348",
+      "name": "company_deliverables",
+      "chars": 1695,
+      "bytes": 1695,
+      "sha256": "6389f9dc93fb17eeec4b83640a9d62359e5e6853d7c983b627d7d14a02c06f62",
+      "source_path": "supabase/migrations/20261126000600_company_deliverables.sql",
+      "source_class": "main_exact"
+    },
+    {
+      "version": "20261126115738",
+      "name": "ai_academy_assessments",
+      "chars": 262,
+      "bytes": 262,
+      "sha256": "6ebff4668900a0dd07d834dcf6700d93f14f146b80a3199b64291a80192f794e",
+      "source_path": "supabase/migrations/20261126000700_ai_academy_assessments.sql",
+      "source_class": "main_exact"
+    },
+    {
+      "version": "20261126120058",
+      "name": "oauth_secure_storage",
+      "chars": 4780,
+      "bytes": 4780,
+      "sha256": "5718f7411db7056d7bb2db0e993dbe672368c1a7639fa74f11d7d01ee1db77f9",
+      "source_path": "supabase/migrations/20261126000800_oauth_secure_storage.sql",
+      "source_class": "main_exact"
+    },
+    {
+      "version": "20261126120530",
+      "name": "private_company_deliverables",
+      "chars": 1996,
+      "bytes": 1996,
+      "sha256": "0645a8cc75bbfdbdcafea05404407a3bc2cbe18a51e8b7d462e451d35dc13e90",
+      "source_path": "supabase/migrations/20261126000900_private_company_deliverables.sql",
+      "source_class": "main_exact"
+    },
+    {
+      "version": "20261126120911",
+      "name": "company_portfolio_seed",
+      "chars": 2093,
+      "bytes": 2093,
+      "sha256": "2e860e4c48a98592e0070f73fbc5a44417d88a0fab4c259636e7f7bb9a0d68dc",
+      "source_path": "supabase/migrations/20261126001000_company_portfolio_seed.sql",
+      "source_class": "main_exact"
+    },
+    {
+      "version": "20261126121253",
+      "name": "company_launch_backlog",
+      "chars": 4642,
+      "bytes": 4648,
+      "sha256": "2175ec7630038a94de585ac9a68933bf8890aebe9b874dc07284068a5a0f0c4c",
+      "source_path": "supabase/migrations/20261126001100_company_launch_backlog.sql",
+      "source_class": "main_exact"
+    },
+    {
+      "version": "20261126121613",
+      "name": "company_artifact_files",
+      "chars": 3640,
+      "bytes": 3640,
+      "sha256": "3d1b7205bb91241a7d204668bde1d45b2a8452d7586ed88e04ae9c24dd0c7054",
+      "source_path": "supabase/migrations/20261126001200_company_artifact_files.sql",
+      "source_class": "main_exact"
+    },
+    {
+      "version": "20261126121647",
+      "name": "agent_artifact_followups",
+      "chars": 898,
+      "bytes": 898,
+      "sha256": "040d15aad90bc588c482e0099ab5437d6ad72bf6a65efcdacc4bdc78a5be2c58",
+      "source_path": "supabase/migrations/20261126001300_agent_artifact_followups.sql",
+      "source_class": "main_exact"
+    },
+    {
+      "version": "20261126122350",
+      "name": "atomic_agent_claims",
+      "chars": 4588,
+      "bytes": 4588,
+      "sha256": "f8296a3e3d2f627bf2fa51c8cf0bd7cd6a45c6999879fbd74f64e1c6a197f817",
+      "source_path": "supabase/migrations/20261126001400_atomic_agent_claims.sql",
+      "source_class": "main_exact"
+    },
+    {
+      "version": "20261126122445",
+      "name": "agent_retry_claim",
+      "chars": 1441,
+      "bytes": 1441,
+      "sha256": "e16c4377cebea55f699edde3e25049e13c1af5f705a74c6cbfe7a39fe8c6ef9d",
+      "source_path": "supabase/migrations/20261126001500_agent_retry_claim.sql",
+      "source_class": "main_exact"
+    },
+    {
+      "version": "20261126122519",
+      "name": "agent_lease_tokens",
+      "chars": 5412,
+      "bytes": 5416,
+      "sha256": "341514d88fd06f4e799fb4b9a6410c9ff9d4df65816564c20cefd5fd0a03fe07",
+      "source_path": "supabase/migrations/20261126001600_agent_lease_tokens.sql",
+      "source_class": "main_exact"
+    },
+    {
+      "version": "20261126122950",
+      "name": "first_company_launch_task",
+      "chars": 1452,
+      "bytes": 1454,
+      "sha256": "515f695a604ed658bd55aa3f1c767204292f7881153ccb6d869b4e54a3411c64",
+      "source_path": "supabase/migrations/20261126001700_first_company_launch_task.sql",
+      "source_class": "main_exact"
+    },
+    {
+      "version": "20261127105442",
+      "name": "social_publish_jobs",
+      "chars": 1264,
+      "bytes": 1264,
+      "sha256": "3bc3f17da4becc23c38e8db49982bf3c59e17632e34dcba5f144087e209e256d",
+      "source_path": "supabase/migrations/20261127105442_social_publish_jobs.sql",
+      "source_class": "recovered_exact"
+    },
+    {
+      "version": "20261127122802",
+      "name": "external_video_render_jobs",
+      "chars": 1395,
+      "bytes": 1395,
+      "sha256": "43a954d6cf623939614a243efe24c22130ed5f89e4fac3a6dd637df210753763",
+      "source_path": "supabase/migrations/20261127001800_external_video_render_jobs.sql",
+      "source_class": "main_final_newline_only"
+    },
+    {
+      "version": "20261129072558",
+      "name": "seed_500_agent_company_fleet",
+      "chars": 14060,
+      "bytes": 14061,
+      "sha256": "3eb7a8c4c5d57b6c1230bb6170eb619ec83ca5b6696d1a1ed16ee4e460d3ba16",
+      "source_path": "supabase/migrations/20261129072558_seed_500_agent_company_fleet.sql",
+      "source_class": "recovered_exact"
+    },
+    {
+      "version": "20261129072831",
+      "name": "atomic_academy_claim",
+      "chars": 1137,
+      "bytes": 1137,
+      "sha256": "0a3cb4ee04d995cab7369d4bcb04a3f6bd1fbd42b69bf484bdf470be02040295",
+      "source_path": "supabase/migrations/20261129072831_atomic_academy_claim.sql",
+      "source_class": "recovered_exact"
+    },
+    {
+      "version": "20261129072955",
+      "name": "agent_fleet_templates_and_capacity",
+      "chars": 12409,
+      "bytes": 12409,
+      "sha256": "605f3634dc94311810e051d999b3e4d45bea51382f578fdfd21b85f4bc1e9ad4",
+      "source_path": "supabase/migrations/20261129072955_agent_fleet_templates_and_capacity.sql",
+      "source_class": "recovered_exact"
+    },
+    {
+      "version": "20261130113531",
+      "name": "company_artifact_bundle_read_rpc",
+      "chars": 814,
+      "bytes": 814,
+      "sha256": "70ad0ed1a5c2f602fd4295a8f3faa49cb6bb68041ee6a6a7a685aad2c71ac908",
+      "source_path": "supabase/migrations/20261130113531_company_artifact_bundle_read_rpc.sql",
+      "source_class": "recovered_exact"
+    },
+    {
+      "version": "20261130113548",
+      "name": "github_media_worker_queue_and_private_buckets",
+      "chars": 13954,
+      "bytes": 13954,
+      "sha256": "e7d006395b7cae3de7dccc0eb167b9c50238d3844502c5227b1b27e2907fffec",
+      "source_path": "supabase/migrations/20261130113548_github_media_worker_queue_and_private_buckets.sql",
+      "source_class": "recovered_exact"
+    },
+    {
+      "version": "20261130114146",
+      "name": "fix_composite_media_task_asset_selection",
+      "chars": 1234,
+      "bytes": 1234,
+      "sha256": "677a45260996db1e3fedd120814576e65b19b7611eed9b2e335ca4c0a3bfb1ec",
+      "source_path": "supabase/migrations/20261130114146_fix_composite_media_task_asset_selection.sql",
+      "source_class": "recovered_exact"
+    },
+    {
+      "version": "20261201174039",
+      "name": "durable_video_render_pgmq_queue",
+      "chars": 4651,
+      "bytes": 4651,
+      "sha256": "68b1c270c5e6f0d21d8b2762dcab436dbdb6658aa41ef109d632d5dd84d4e243",
+      "source_path": "supabase/migrations/20261201174039_durable_video_render_pgmq_queue.sql",
+      "source_class": "recovered_exact"
+    },
+    {
+      "version": "20261202054641",
+      "name": "video_account_reference_binding",
+      "chars": 282,
+      "bytes": 282,
+      "sha256": "47785f3cefff2727e1f85c9a4707b05095daa330b2be3f6eb1a1c6d1775185f3",
+      "source_path": "supabase/migrations/20261202054641_video_account_reference_binding.sql",
+      "source_class": "recovered_exact"
+    },
+    {
+      "version": "20261202055251",
+      "name": "persist_video_task_routing",
+      "chars": 316,
+      "bytes": 316,
+      "sha256": "b7a0e3e818922a64c2fe970dbdc5d7d5e0025e8e2e518be862406efc71884253",
+      "source_path": "supabase/migrations/20261202055251_persist_video_task_routing.sql",
+      "source_class": "recovered_exact"
+    },
+    {
+      "version": "20261202063944",
+      "name": "expand_media_deliverable_types",
+      "chars": 455,
+      "bytes": 455,
+      "sha256": "2abf48124c9520f78ec76c2f0f82d8395a2c4b21cc74e0e74cd4fac02ea68603",
+      "source_path": "supabase/migrations/20261202063944_expand_media_deliverable_types.sql",
+      "source_class": "recovered_exact"
+    },
+    {
+      "version": "20261202133736",
+      "name": "enable_rls_all_public_tables",
+      "chars": 302,
+      "bytes": 302,
+      "sha256": "8782a1f7cbc397f726a87a3aeab9e12e738a2634129d22c16b778468e2505a23",
+      "source_path": "supabase/migrations/20261202133736_enable_rls_all_public_tables.sql",
+      "source_class": "recovered_exact"
+    }
+  ],
+  "excluded_main_files": [
+    {
+      "path": "supabase/migrations/20261127001700_youtube_publish_jobs.sql",
+      "reason": "No matching applied migration name/version; main-only file."
+    },
+    {
+      "path": "supabase/migrations/20261127_fix_stale_agent_run_status.sql",
+      "reason": "No matching applied migration name/version; main-only file."
+    },
+    {
+      "path": "supabase/migrations/20261202000100_video_account_reference_binding.sql",
+      "reason": "Main body is not byte-identical because comments/formatting differ; SQL operations are semantically equivalent. Use recovered exact applied body for byte-level replay."
+    },
+    {
+      "path": "supabase/migrations/20261202000200_persist_video_task_routing.sql",
+      "reason": "Main body is not byte-identical because comments/formatting differ; SQL operations are semantically equivalent. Use recovered exact applied body for byte-level replay."
+    },
+    {
+      "path": "supabase/migrations/20261202000300_expand_media_deliverable_types.sql",
+      "reason": "Main body is not byte-identical because comments/formatting differ; SQL operations are semantically equivalent. Use recovered exact applied body for byte-level replay."
+    }
+  ],
+  "notes": [
+    "17 current main files match applied bodies exactly.",
+    "external_video_render_jobs differs only by one trailing newline.",
+    "Three other same-named main files differ only in comments/formatting; their exact applied bodies are restored separately for byte-level replay.",
+    "13 exact applied bodies are restored: 10 not present under their applied migration names in the migration directory, plus 3 formatting-only main equivalents.",
+    "Two main-only migration files have no applied-history row and are excluded from the replay."
+  ]
+}
