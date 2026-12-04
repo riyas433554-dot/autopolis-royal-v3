@@ -120,12 +120,12 @@ CREATE TABLE public.memory_idempotency (
   tenant_id         UUID         NOT NULL,
   user_id           UUID         NOT NULL,
   operation         TEXT         NOT NULL,
-  key               TEXT         NOT NULL,
+  idempotency_key   TEXT         NOT NULL,
   request_fingerprint TEXT      NOT NULL,
   result            JSONB        NOT NULL DEFAULT '{}'::jsonb,
   created_at        TIMESTAMPTZ  NOT NULL DEFAULT now(),
   updated_at        TIMESTAMPTZ  NOT NULL DEFAULT now(),
-  UNIQUE (tenant_id, user_id, operation, key)
+  UNIQUE (tenant_id, user_id, operation, idempotency_key)
 );
 
 -- ----------------------------------------------------------------------------
