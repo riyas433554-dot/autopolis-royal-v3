@@ -14,10 +14,14 @@ A deterministic, bounded text-plan decomposer using only Node.js built-ins.
 ## Input rules
 
 - \`input\` must be a string; null, undefined, numbers, arrays and objects throw \`TypeError\`.
+- Input is normalized to Unicode NFC and capped at 100,000 UTF-16 code units before parsing.
 - Blank lines are ignored.
-- Non-recursive mode treats each nonblank line as one top-level step.
-- Recursive mode uses \`>\` to express an explicit hierarchy. Example: \`Build > API > Auth\`.
-- Repeated paths are deduplicated. IDs are SHA-256 hashes of a canonical JSON tuple \`[parentId, description, depth]\`.
+- Non-recursive mode treats each nonblank line as one top-level step; \`>\` remains literal text in this mode.
+- Recursive mode uses \`>\` to express an explicit hierarchy. Escape a literal \`>\` as \`\\>\` and a literal backslash as \`\\\\\`. Example: \`Build > API > Auth\`.
+- Empty hierarchy segments (for example \`A >> B\`, \`> A\`, or \`A >\`) throw \`TypeError\`.
+- Repeated full paths are deduplicated. IDs are SHA-256 hashes of a canonical JSON tuple \`[parentId, description, depth]\`.
+- Nodes are emitted depth-first in input-line order. The \`truncated\` flag is true when either the depth or step limit omits nodes.
+- With \`recursive: true\` and \`maxDepth: 0\`, only the root segment is emitted and \`truncated\` is true if child segments were present.
 
 ## Options
 
