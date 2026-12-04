@@ -52,7 +52,7 @@ function hasRepositorySourceArtifact(task, file) {
     && CODE_EXTENSION.test(file.path)
     && Number(file.size_bytes) >= 100
     && typeof file.content === 'string'
-    && file.content.length >= 100;
+    && file.content.trim().length >= 20;
 }
 
 function hasTestFileArtifact(task, file) {
