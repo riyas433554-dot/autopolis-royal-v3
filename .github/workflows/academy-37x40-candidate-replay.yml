@@ -1,0 +1,69 @@
+name: Academy 37x40 candidate disposable replay
+
+on:
+  push:
+    branches:
+      - "test/academy-37x40-candidate-replay-20261204"
+  pull_request:
+    branches: [main]
+    paths:
+      - "tests/fixtures/academy-37x40/**"
+      - "tests/sql/academy-37x40/**"
+      - ".github/workflows/academy-37x40-candidate-replay.yml"
+  workflow_dispatch:
+
+jobs:
+  candidate-replay:
+    name: PostgreSQL 17 candidate transition and guard tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: supabase/postgres:17.12.0.006
+        env:
+          POSTGRES_USER: supabase_admin
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U supabase_admin -d postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgresql://supabase_admin:postgres@127.0.0.1:5432/postgres?sslmode=disable
+      PGPASSWORD: postgres
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+
+      - name: Wait for PostgreSQL
+        run: |
+          for attempt in $(seq 1 30); do
+            if pg_isready -h 127.0.0.1 -p 5432 -U supabase_admin -d postgres; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "PostgreSQL did not become ready" >&2
+          exit 1
+
+      - name: Bootstrap and replay the exact production applied chain
+        run: |
+          psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/migration-replay/bootstrap.sql
+          bash scripts/migration-replay/apply-applied-chain.sh
+          psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/migration-replay/assertions.sql
+
+      - name: RED — verify candidate objects and transitions are absent at baseline
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f tests/sql/academy-37x40/baseline-assertions.sql
+
+      - name: Apply exact unrun PR #39 candidate migration to disposable database only
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f tests/fixtures/academy-37x40/20261129160000_academy_37_company_40_fleet.sql
+
+      - name: GREEN — verify 37x40 allocation, preserved records, and activation gates
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f tests/sql/academy-37x40/candidate-assertions.sql
