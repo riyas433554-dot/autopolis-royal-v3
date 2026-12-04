@@ -30,7 +30,8 @@ export async function executeAgentTool(name, args = {}, context) {
     const result = await listRepositoryFiles(path, {
       ref: args.ref || 'main',
       teamId: task.team_id,
-      maxEntries: args.max_entries ?? 100,
+      maxEntries: args.max_entries ?? 200,
+      token: process.env.AUTOPOLIS_GITHUB_TOKEN,
     });
     return {
       ok: true,
