@@ -20,7 +20,7 @@ test('tick invokes the protected run_next agent endpoint', async () => {
   assert.equal(request.url, 'http://127.0.0.1:3201/api/agent-run');
   assert.equal(request.options.method, 'POST');
   assert.equal(request.options.headers.authorization, 'Bearer owner-secret');
-  assert.deepEqual(JSON.parse(request.options.body), { action: 'run_next' });
+  assert.deepEqual(JSON.parse(request.options.body), { action: 'run_next', worker_id: 0 });
 });
 
 test('tick prevents concurrent task-runner requests', async () => {
