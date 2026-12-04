@@ -1,7 +1,7 @@
 'use strict';
-const test = require('node:test');
-const assert = require('node:assert/strict');
-const { decompose } = require('./index.js');
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { decompose } from './index.js';
 
 test('rejects non-string and null input', () => {
   for (const input of [null, undefined, 12, {}, []]) assert.throws(() => decompose(input), TypeError);
