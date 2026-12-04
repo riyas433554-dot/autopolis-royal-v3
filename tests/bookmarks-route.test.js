@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createBookmarksHandler } from '../api/bookmarks.js';
+import { createBookmarksHandler } from '../api/bookmarks-handler.js';
 
 function responseRecorder() {
   return {
