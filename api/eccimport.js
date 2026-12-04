@@ -1,4 +1,5 @@
 import supabase from './db-client.js';
+import { isOwnerLifecycleRequest } from './owner-auth.js';
 import { readFile } from 'node:fs/promises';
 import { gunzipSync } from 'node:zlib';
 import { buildInitialEccRoster } from './ecc-roster.js';
@@ -66,11 +67,10 @@ export default async function handler(req, res) {
   if (req.method === 'OPTIONS') return res.status(204).end();
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
-  const adminToken = process.env.AUTOPOLIS_LIFECYCLE_ADMIN_TOKEN;
-  if (!adminToken) return res.status(503).json({ error: 'Lifecycle admin token is not configured' });
-  const authorization = req.headers?.authorization || '';
-  if (authorization !== 'Bearer ' + adminToken) {
-    return res.status(401).json({ error: 'Unauthorized' });
+  if (!isOwnerLifecycleRequest(req, process.env.AUTOPOLIS_LIFECYCLE_ADMIN_TOKEN)) {
+    return res.status(process.env.AUTOPOLIS_LIFECYCLE_ADMIN_TOKEN ? 401 : 503).json({
+      error: process.env.AUTOPOLIS_LIFECYCLE_ADMIN_TOKEN ? 'Unauthorized' : 'Lifecycle admin token is not configured'
+    });
   }
 
   try {
