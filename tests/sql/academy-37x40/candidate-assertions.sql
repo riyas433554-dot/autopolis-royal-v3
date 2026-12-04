@@ -45,6 +45,37 @@ BEGIN
   IF v_count <> 16 THEN RAISE EXCEPTION 'archived reserve identities: expected 16, got %',v_count; END IF;
 
   SELECT count(*) INTO v_count
+  FROM public.agents a
+  JOIN public.agent_lifecycle_profiles p ON p.agent_id=a.id
+  JOIN public.agent_training_cycles tc ON tc.agent_id=a.id
+  WHERE a.code BETWEEN 'ACAD-RES-2026-1501' AND 'ACAD-RES-2026-1516'
+    AND p.lifecycle_status='inactive' AND tc.status='withdrawn';
+  IF v_count <> 16 THEN RAISE EXCEPTION 'archived reserve cycles must be withdrawn: expected 16, got %',v_count; END IF;
+
+  SELECT count(*) INTO v_count
+  FROM public.agent_lifecycle_events
+  WHERE event_type='academy_reserve_archived';
+  IF v_count <> 16 THEN RAISE EXCEPTION 'archive lifecycle events: expected 16, got %',v_count; END IF;
+
+  SELECT count(*) INTO v_count
+  FROM public.agent_role_templates
+  WHERE template_key LIKE 'company-fleet:v1:%';
+  IF v_count <> 40 THEN RAISE EXCEPTION 'company fleet role templates: expected 40, got %',v_count; END IF;
+
+  SELECT count(*) INTO v_count
+  FROM public.agent_lifecycle_profiles
+  WHERE lifecycle_status='academy' AND company_id BETWEEN 1 AND 37
+    AND role_template_id IS NOT NULL;
+  IF v_count <> 1480 THEN RAISE EXCEPTION 'company candidates with role templates: expected 1480, got %',v_count; END IF;
+
+  SELECT count(*) INTO v_count
+  FROM public.agent_fleet_memberships fm
+  JOIN public.agent_lifecycle_profiles p ON p.agent_id=fm.agent_id
+  WHERE p.lifecycle_status='academy' AND p.company_id BETWEEN 1 AND 37
+    AND fm.role_template_id IS DISTINCT FROM p.role_template_id;
+  IF v_count <> 0 THEN RAISE EXCEPTION 'company candidate fleet role-template mismatches: %',v_count; END IF;
+
+  SELECT count(*) INTO v_count
   FROM public.agent_lifecycle_profiles
   WHERE lifecycle_status='company';
   IF v_count <> 0 THEN RAISE EXCEPTION 'candidate unexpectedly hired company workers: %',v_count; END IF;
