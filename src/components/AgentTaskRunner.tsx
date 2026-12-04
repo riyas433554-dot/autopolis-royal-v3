@@ -78,7 +78,7 @@ export default function AgentTaskRunner() {
       setLoading(false);
     }
   }, []);
-  useEffect(() => { void Promise.resolve().then(load); }, [load]);
+  useEffect(() => { void Promise.resolve().then(() => load()); }, [load]);
 
   const eligible = useMemo(() => profiles.flatMap(profile => {
     if (!['city_staff', 'company'].includes(profile.lifecycle_status) || !profile.agent ||
