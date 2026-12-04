@@ -67,6 +67,9 @@ export default async function handler(req, res) {
   if (req.method === 'OPTIONS') return res.status(204).end();
   try {
     if (req.method === 'GET') {
+      if (!isOwnerLifecycleRequest(req, process.env.AUTOPOLIS_LIFECYCLE_ADMIN_TOKEN)) {
+        return res.status(401).json({ error: 'Owner lifecycle token required to view connected account details.' });
+      }
       const { data, error } = await supabase
         .from('connected_accounts')
         .select('id,provider,account_name,account_id,avatar_url,status,last_sync,created_at')
