@@ -3,12 +3,12 @@ export function createTaskRunner({
   token,
   fetchImpl = fetch,
   intervalMs = 15000,
-  concurrency = 2,
+  concurrency = 60,
   logger = console,
 }) {
   if (!baseUrl) throw new Error('Task runner baseUrl is required');
   if (!token) throw new Error('Task runner owner token is required');
-  const workerCount = Math.max(1, Math.min(4, Math.floor(Number(concurrency) || 1)));
+  const workerCount = Math.max(1, Math.min(60, Math.floor(Number(concurrency) || 1)));
 
   let stopped = false;
   let activeTicks = 0;
