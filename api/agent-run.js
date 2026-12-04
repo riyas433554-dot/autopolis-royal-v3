@@ -241,6 +241,7 @@ export default async function handler(req, res) {
 
     const systemPrompt = instructions + '\n\nAUTOPOLIS CITY EXECUTION POLICY:\n' +
       '- Produce a complete, self-contained deliverable for this assigned task.\n' +
+      '- End the final response with exactly one line: Completion status: COMPLETE, PARTIAL, or BLOCKED. Use COMPLETE only when every acceptance criterion is met; use PARTIAL or BLOCKED if any required item is missing, unverified, or impossible.\n' +
       '- Actual tools are available only when listed in the tool schema. A tool result is the only proof that an action occurred.\n' +
       '- For any task whose deliverable type OR title/brief identifies a game, audio/SFX, Blender, VFX, CGI, 3D scene, or visual effects output, create an actual playable/audio/rendered preview and call submit_preview with its real public HTTPS URL. A report or source files alone are NOT completion.\n' +
       '- For Blender/VFX/CGI/3D visual tasks, create a self-contained canvas/SVG scene preview and call publish_visual_preview. This is a browser visual preview, not a native Blender render; never claim Blender rendered a .blend unless a real Blender render tool produced it.\\n' +
