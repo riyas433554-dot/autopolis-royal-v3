@@ -9,7 +9,8 @@ import {
   openTeamRepositoryPullRequest,
 } from '../api/repository-access.js';
 
-const TEAM_ID = '14f3c3a4-2862-4985-a43b-f0c9be8ac8c9';
+const TEAM_ID = 'f22f48dd-2085-4260-9b0e-cdedc11ef20b';
+const ANDROID_TEAM_ID = '14f3c3a4-2862-4985-a43b-f0c9be8ac8c9';
 const BRANCH = 'work/vyom-repair/team-' + TEAM_ID;
 
 function jsonResponse(status, payload = {}) {
@@ -39,6 +40,19 @@ test('allows source and test changes but blocks workflow, package and deployment
   assert.equal(isAllowedRepositoryWritePath('.github/workflows/ci.yml'), false);
   assert.equal(isAllowedRepositoryWritePath('package.json'), false);
   assert.equal(isAllowedRepositoryWritePath('render.yaml'), false);
+});
+
+test('routes the Android Control team to its standalone Vyom Android repository', async () => {
+  let requestedUrl = '';
+  const result = await readRepositoryFile('README.md', {
+    teamId: ANDROID_TEAM_ID,
+    fetchImpl: async url => {
+      requestedUrl = String(url);
+      return { status: 200, ok: true, text: async () => '# Vyom Android' };
+    },
+  });
+  assert.equal(result.repository, 'riyas433554-dot/vyom-android');
+  assert.equal(requestedUrl, 'https://raw.githubusercontent.com/riyas433554-dot/vyom-android/main/README.md');
 });
 
 test('reads a selected source range only from the fixed public repository and main ref', async () => {
