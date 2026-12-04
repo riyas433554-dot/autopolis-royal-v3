@@ -20,6 +20,7 @@ export function formatCachedRepositoryFiles(rows, {
     has_more: rows.length > limit,
     returned: entries.length,
     source: 'supabase-cache',
+    snapshot_complete: false,
   };
 }
 
