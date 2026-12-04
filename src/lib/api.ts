@@ -1,10 +1,10 @@
+import supabase from './supabase';
+import { createApiClient } from './api-client.js';
+
+const requestApi = createApiClient({ auth: supabase.auth });
+
 export async function api<T = any>(path: string, opts?: RequestInit): Promise<T> {
-  const res = await fetch(path, { ...opts, headers: { 'Content-Type': 'application/json', ...(opts?.headers || {}) } });
-  const ct = res.headers.get('content-type') || '';
-  if (!ct.includes('application/json')) throw new Error('City API unavailable (unexpected response). The database may be waking up — please retry.');
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error((data as any)?.error || 'Request failed with status ' + res.status);
-  return data as T;
+  return requestApi(path, opts) as Promise<T>;
 }
 
 export interface Building { id: number; slug: string; name: string; purpose: string; district: string; description: string; status: string; departments: string; system_name: string; version: string; floors: number; }
