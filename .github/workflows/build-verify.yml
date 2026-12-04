@@ -28,7 +28,7 @@ jobs:
       - name: Lint durable queue and media preview acceptance
         run: npx eslint api/video-render-queue-core.js api/video-render-queue.js api/media-acceptance.js api/preview-url-verifier.js api/tasks.js api/agent-tools.js api/agent-run.js api/video-render-callback.js api/video-render-storage.js api/youtube-publish.js api/company-output.js api/game-preview.js src/components/AgentTaskRunner.tsx
       - name: Lint LLM rate-limit and repository-access changes
-        run: npx eslint api/llm-runtime.js api/repository-access.js test/llm-runtime.test.js test/repository-access.test.js
+        run: npx eslint api/llm-runtime.js api/repository-access.js api/repository-cache.js api/agent-tools.js test/llm-runtime.test.js test/repository-access.test.js test/repository-cache.test.js
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
