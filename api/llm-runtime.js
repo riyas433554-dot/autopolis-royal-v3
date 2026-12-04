@@ -1,7 +1,24 @@
+let activeLlmRequests = 0;
+const llmRequestWaiters = [];
+
+async function withLlmRequestSlot(operation, maxConcurrency) {
+  if (activeLlmRequests >= maxConcurrency) {
+    await new Promise(resolve => llmRequestWaiters.push(resolve));
+  }
+  activeLlmRequests += 1;
+  try {
+    return await operation();
+  } finally {
+    activeLlmRequests -= 1;
+    llmRequestWaiters.shift()?.();
+  }
+}
+
 export function getLlmConfig() {
   const customKey = process.env.AUTOPOLIS_LLM_API_KEY;
   const nvidiaKey = process.env.NVIDIA_API_KEY;
   const provider = customKey ? 'custom' : nvidiaKey ? 'nvidia' : '';
+  const requestedConcurrency = Number(process.env.AUTOPOLIS_LLM_MAX_CONCURRENCY || 2);
   return {
     provider,
     apiKey: customKey || nvidiaKey || '',
@@ -13,6 +30,9 @@ export function getLlmConfig() {
       const value = Number(process.env.AUTOPOLIS_LLM_MAX_TOKENS || 8000);
       return Number.isInteger(value) && value >= 1024 && value <= 16000 ? value : 8000;
     })(),
+    maxConcurrency: Number.isInteger(requestedConcurrency) && requestedConcurrency >= 1 && requestedConcurrency <= 5
+      ? requestedConcurrency
+      : 2,
   };
 }
 
@@ -80,11 +100,16 @@ export async function callChatCompletion(config, messages, maxTokens, options = 
   if (options.parallelToolCalls !== undefined) body.parallel_tool_calls = options.parallelToolCalls;
   if (options.responseFormat) body.response_format = options.responseFormat;
 
-  let response = await fetchWithRateLimitRetry(endpoint, {
-    method: 'POST',
-    headers: { Authorization: 'Bearer ' + config.apiKey, 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify(body),
-  }, options);
+  let response = await withLlmRequestSlot(
+    () => fetchWithRateLimitRetry(endpoint, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + config.apiKey, 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(body),
+    }, options),
+    Number.isInteger(config.maxConcurrency) && config.maxConcurrency >= 1 && config.maxConcurrency <= 5
+      ? config.maxConcurrency
+      : 2,
+  );
   let payload = await readJson(response);
   if (response.status === 202 && isNvidia) {
     const requestId = response.headers.get('NVCF-REQID') || payload?.requestId || payload?.request_id;
