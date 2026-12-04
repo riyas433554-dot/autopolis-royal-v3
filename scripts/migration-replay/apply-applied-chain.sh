@@ -45,6 +45,8 @@ for file in "${migration_files[@]}"; do
       psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/migration-replay/fixtures/seed-company-workers.sql
       ;;
     20261129072955_agent_fleet_templates_and_capacity.sql)
+      echo "Applying observed live fleet-config snapshot (test-only)"
+      psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/migration-replay/fixtures/seed-live-fleet-config.sql
       echo "Applying reconstructed 1,516-agent Academy reserve fixture"
       psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/migration-replay/fixtures/seed-academy-reserve-1516.sql
       ;;
