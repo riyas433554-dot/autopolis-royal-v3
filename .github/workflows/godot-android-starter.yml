@@ -1,0 +1,75 @@
+name: Godot Android Starter
+
+on:
+  pull_request:
+    paths:
+      - "game-starter/**"
+      - ".github/workflows/godot-android-starter.yml"
+  push:
+    branches: [main]
+    paths:
+      - "game-starter/**"
+      - ".github/workflows/godot-android-starter.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android-debug-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: |
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;23.2.8568313" "cmake;3.22.1"
+
+      - name: Install Godot 4.4.1 and Android export templates
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 \
+            https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip \
+            --output /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          sudo install -m 0755 /tmp/godot/Godot_v4.4.1-stable_linux.x86_64 /usr/local/bin/godot
+          curl --fail --location --retry 3 \
+            https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_export_templates.tpz \
+            --output /tmp/godot-templates.tpz
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.4.1.stable"
+          mkdir -p /tmp/godot-templates
+          unzip -q /tmp/godot-templates.tpz -d /tmp/godot-templates
+          find /tmp/godot-templates -type f -name 'android_debug.apk' -exec cp {} "$HOME/.local/share/godot/export_templates/4.4.1.stable/" \;
+          find /tmp/godot-templates -type f -name 'android_release.apk' -exec cp {} "$HOME/.local/share/godot/export_templates/4.4.1.stable/" \;
+          test -s "$HOME/.local/share/godot/export_templates/4.4.1.stable/android_debug.apk"
+          godot --version
+
+      - name: Import project and run headless gameplay smoke test
+        run: |
+          cd game-starter
+          godot --headless --editor --path . --quit
+          godot --headless --path . --script tests/smoke.gd
+
+      - name: Export Android debug APK
+        run: |
+          mkdir -p game-starter/build
+          cd game-starter
+          godot --headless --path . --export-debug "Android" build/AutopolisStarter-debug.apk
+          test -s build/AutopolisStarter-debug.apk
+          ls -lh build/AutopolisStarter-debug.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: autopolis-godot-android-debug-apk
+          path: game-starter/build/AutopolisStarter-debug.apk
+          if-no-files-found: error
+          retention-days: 14
