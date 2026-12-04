@@ -12,10 +12,10 @@ test('up migration creates all memory lifecycle tables', () => {
 });
 
 test('company and agent foreign keys use the live integer key types and remain optional', () => {
-  assert.match(up, /company_id integer\s+references public\.companies\s*\(id\)/i);
-  assert.match(up, /agent_id integer\s+references public\.agents\s*\(id\)/i);
-  assert.match(up, /company_id integer\s+references public\.companies\s*\(id\)\s+on delete set null/i);
-  assert.match(up, /agent_id integer\s+references public\.agents\s*\(id\)\s+on delete set null/i);
+  assert.match(up, /company_id integer\s+null\s+references public\.companies\s*\(id\)/i);
+  assert.match(up, /agent_id integer\s+null\s+references public\.agents\s*\(id\)/i);
+  assert.match(up, /company_id integer\s+null\s+references public\.companies\s*\(id\)\s+on delete set null/i);
+  assert.match(up, /agent_id integer\s+null\s+references public\.agents\s*\(id\)\s+on delete set null/i);
 });
 
 test('up migration never contains destructive rollback statements', () => {
@@ -36,4 +36,18 @@ test('rollback script drops memory tables in reverse dependency order', () => {
   assert.match(rollback, /drop table[\s\S]*?memory_idempotency/i);
   assert.match(rollback, /drop table[\s\S]*?agent_memories/i);
   assert.match(rollback, /drop table[\s\S]*?memory_sources/i);
+});
+
+
+test('memory rows include confidence, provenance, lifecycle, retention and soft-delete fields', () => {
+  assert.match(up, /confidence\s+numeric\(3,2\)/i);
+  assert.match(up, /provenance\s+jsonb/i);
+  assert.match(up, /status\s+text[\s\S]*?superseded[\s\S]*?contradicted[\s\S]*?forgotten/i);
+  assert.match(up, /retention_days\s+integer/i);
+  assert.match(up, /expires_at\s+timestamptz/i);
+  assert.match(up, /deleted_at\s+timestamptz/i);
+});
+
+test('idempotency scope is unique by tenant, user, operation and key', () => {
+  assert.match(up, /unique\s*\(\s*tenant_id\s*,\s*user_id\s*,\s*operation\s*,\s*idempotency_key\s*\)/i);
 });
