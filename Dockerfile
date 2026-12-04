@@ -5,6 +5,7 @@ WORKDIR /app
 COPY render-worker/requirements.txt ./requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 COPY render-worker/main.py ./main.py
+COPY render-worker/provider_router.py ./provider_router.py
 COPY render-worker/durable_queue.py ./durable_queue.py
 RUN mkdir -p /data
 EXPOSE 8080
