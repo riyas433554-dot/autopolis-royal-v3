@@ -123,6 +123,6 @@ ORDER BY created_at;
 - Autopolis Build Verify for the merged worker-lane code: passed, including focused lint and production build.
 - Video render worker tests: passed.
 - Autopolis CI unit tests and worker tests passed; its full-repository lint step still fails on existing repository-wide lint debt. This is not reported as a green full CI run.
-- Render deployment for merged worker-lane commit ba871c8 reached live; the explicit concurrency-60 environment update triggered a follow-up deployment of main commit 6af611c, which was still building at the time of this document.
+- Render deployment for merged worker-lane commit ba871c reached live. The explicit concurrency-60 environment update triggered follow-up deployment dep-dc99nhd9el5s73b2ugng for main commit 6af611c, which also reached LIVE; app logs confirmed the server and autonomous task runner started.
 
 **Status:** worker-lane code is merged and deployed; environment-variable redeploy is pending final live confirmation.
