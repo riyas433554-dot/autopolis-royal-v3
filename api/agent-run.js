@@ -142,6 +142,7 @@ export default async function handler(req, res) {
   let agent = null;
   let leaseToken = '';
   let busyMarker = '';
+  let output = '';
 
   try {
     const [{ data: task, error: taskError }, { data: agentRow, error: agentError }] = await Promise.all([
@@ -298,7 +299,6 @@ export default async function handler(req, res) {
       { role: 'system', content: systemPrompt },
       { role: 'user', content: userPrompt },
     ];
-    let output = '';
     let previewEvidence = null;
     let toolCallCount = 0;
     for (let round = 0; round < 8; round++) {
