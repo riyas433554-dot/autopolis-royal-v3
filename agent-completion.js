@@ -11,7 +11,7 @@ const PATCH_EXTENSION = /\.(?:patch|diff)$/i;
 function allowedRepositorySourcePath(teamId, path) {
   if (typeof path !== 'string') return false;
   if (teamId === ANDROID_TEAM_ID) {
-    return /^(?:app\/src\/(?:main|test|androidTest)\/|(?:build|settings)\.gradle\.kts$|gradle\.properties$)/.test(path);
+    return /^(?:app\/src\/(?:main|test|androidTest)\/|app\/build\.gradle\.kts$|(?:build|settings)\.gradle\.kts$|gradle\.properties$)/.test(path);
   }
   return /^(?:api\/|autopolis-intelligence-v2\/|test\/|supabase\/|render-worker\/|server\.js$|task-runner\.js$|team-dispatch\.js$|agent-run\.js$|agent-tools\.js$|agent-finalizer\.js$|agent-completion\.js$)/.test(path);
 }
@@ -30,7 +30,7 @@ function hasRepositorySourceArtifact(task, file) {
 }
 
 function hasVerifiedCommitEvidence(output) {
-  return /\b(?:commit|pull request|\bpr\b)\b/i.test(output)
+  return /\b(?:commit(?:ted)?|pull request|pr)\b/i.test(output)
     && /\b[0-9a-f]{7,40}\b/i.test(output)
     && /\b(?:tests?\s+(?:pass(?:ed)?|run)|ci\s+(?:pass(?:ed)?|green)|build\s+(?:pass(?:ed)?|succeeded))\b/i.test(output);
 }
