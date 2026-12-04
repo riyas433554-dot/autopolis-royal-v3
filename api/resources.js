@@ -1,4 +1,5 @@
 import supabase from './db-client.js';
+import { isOwnerLifecycleRequest } from './owner-auth.js';
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -12,7 +13,8 @@ export default async function handler(req, res) {
       return res.status(200).json(data);
     }
     if (req.method === 'POST') {
-      const { title, url, type, tags, added_by } = req.body;
+      if (!isOwnerLifecycleRequest(req, process.env.AUTOPOLIS_LIFECYCLE_ADMIN_TOKEN)) return res.status(401).json({ error: 'Owner lifecycle token required' });
+      const { title, url, type, tags, added_by } = req.body || {};
       if (!title || !title.trim()) return res.status(400).json({ error: 'title required' });
       const { data, error } = await supabase.from('resources').insert({ title: title.trim(), url: url || '', type: type || 'reference', tags: tags || '', added_by: added_by || 'Owner' }).select().single();
       if (error) throw error;
@@ -20,7 +22,8 @@ export default async function handler(req, res) {
       return res.status(201).json(data);
     }
     if (req.method === 'DELETE') {
-      const { id } = req.body;
+      if (!isOwnerLifecycleRequest(req, process.env.AUTOPOLIS_LIFECYCLE_ADMIN_TOKEN)) return res.status(401).json({ error: 'Owner lifecycle token required' });
+      const { id } = req.body || {};
       const { error } = await supabase.from('resources').delete().eq('id', id);
       if (error) throw error;
       return res.status(200).json({ ok: true });
