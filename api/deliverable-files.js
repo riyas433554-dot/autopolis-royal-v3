@@ -1,9 +1,5 @@
 import supabase from './db-client.js';
-
-function isOwner(req) {
-  const token = process.env.AUTOPOLIS_LIFECYCLE_ADMIN_TOKEN;
-  return Boolean(token && req.headers?.authorization === 'Bearer ' + token);
-}
+import { isOwnerLifecycleRequest } from './owner-auth.js';
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -19,7 +15,7 @@ export default async function handler(req, res) {
     if (outputError) throw outputError;
     if (!output) return res.status(404).json({ error: 'Output not found' });
     const isPublic = ['in_library','reviewed','published'].includes(output.status);
-    if (output.task_id && !isPublic && !isOwner(req)) return res.status(401).json({ error: 'Company source files are private drafts; owner token required' });
+    if (output.task_id && !isPublic && !isOwnerLifecycleRequest(req, process.env.AUTOPOLIS_LIFECYCLE_ADMIN_TOKEN)) return res.status(401).json({ error: 'Company source files are private drafts; owner token required' });
     const { data, error } = await supabase.rpc('get_company_artifact_files', { p_output_id: outputId });
     if (error) throw error;
     return res.status(200).json(Array.isArray(data) ? data : []);

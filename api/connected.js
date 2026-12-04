@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import supabase from './db-client.js';
+import { isOwnerLifecycleRequest } from './owner-auth.js';
 
 const PUBLIC_URL = (process.env.AUTOPOLIS_PUBLIC_URL || 'https://autopolis-royal-v3.onrender.com').replace(/\/$/, '');
 const PROVIDERS = [
@@ -16,11 +17,6 @@ const PROVIDERS = [
     note: 'Uploads from an unverified YouTube API project may be restricted to private until Google verifies the app. Google Sign-In for login is separate.',
   },
 ];
-
-function isOwner(req) {
-  const token = process.env.AUTOPOLIS_LIFECYCLE_ADMIN_TOKEN;
-  return Boolean(token && req.headers?.authorization === 'Bearer ' + token);
-}
 
 function encryptionKeyIsValid(value) {
   if (!value) return false;
@@ -71,6 +67,9 @@ export default async function handler(req, res) {
   if (req.method === 'OPTIONS') return res.status(204).end();
   try {
     if (req.method === 'GET') {
+      if (!isOwnerLifecycleRequest(req, process.env.AUTOPOLIS_LIFECYCLE_ADMIN_TOKEN)) {
+        return res.status(401).json({ error: 'Owner lifecycle token required to view connected account details.' });
+      }
       const { data, error } = await supabase
         .from('connected_accounts')
         .select('id,provider,account_name,account_id,avatar_url,status,last_sync,created_at')
@@ -103,7 +102,7 @@ export default async function handler(req, res) {
     }
 
     if (req.method === 'POST') {
-      if (!isOwner(req)) return res.status(401).json({ error: 'Owner lifecycle token required to connect an account.' });
+      if (!isOwnerLifecycleRequest(req, process.env.AUTOPOLIS_LIFECYCLE_ADMIN_TOKEN)) return res.status(401).json({ error: 'Owner lifecycle token required to connect an account.' });
       const provider = typeof req.body?.provider === 'string' ? req.body.provider : '';
       const config = providerConfig(provider);
       if (!config) return res.status(400).json({ error: 'Unsupported provider. Use meta or youtube.' });

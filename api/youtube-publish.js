@@ -1,12 +1,8 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import { isOwnerLifecycleRequest } from './owner-auth.js';
 import supabase from './db-client.js';
 
 const MAX_VIDEO_BYTES = 100 * 1024 * 1024;
-
-function isOwner(req) {
-  const token = process.env.AUTOPOLIS_LIFECYCLE_ADMIN_TOKEN;
-  return Boolean(token && req.headers?.authorization === 'Bearer ' + token);
-}
 
 function encryptionKey() {
   const value = process.env.AUTOPOLIS_TOKEN_ENCRYPTION_KEY || '';
@@ -117,7 +113,7 @@ export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
   if (req.method === 'OPTIONS') return res.status(204).end();
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
-  if (!isOwner(req)) return res.status(401).json({ error: 'Owner lifecycle token required' });
+  if (!isOwnerLifecycleRequest(req, process.env.AUTOPOLIS_LIFECYCLE_ADMIN_TOKEN)) return res.status(401).json({ error: 'Owner lifecycle token required' });
 
   const taskId = Number(req.body?.task_id);
   const accountId = typeof req.body?.account_id === 'string' ? req.body.account_id.trim() : '';

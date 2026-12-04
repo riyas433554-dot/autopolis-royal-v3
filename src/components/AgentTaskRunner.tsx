@@ -56,14 +56,16 @@ export default function AgentTaskRunner() {
   const [selectedYoutubeAccountId, setSelectedYoutubeAccountId] = useState('');
   const [referenceUrl, setReferenceUrl] = useState('');
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (ownerToken = '') => {
     setLoading(true);
     setError('');
     try {
       const [taskRows, profileRows, connectedData] = await Promise.all([
         api<CityTask[]>('/api/tasks'),
         api<LifecycleProfile[]>('/api/lifecycle'),
-        api<ConnectedData>('/api/connected'),
+        ownerToken.trim()
+          ? api<ConnectedData>('/api/connected', { headers: { Authorization: 'Bearer ' + ownerToken.trim() } })
+          : Promise.resolve(null),
       ]);
       setTasks(Array.isArray(taskRows) ? taskRows : []);
       setProfiles(Array.isArray(profileRows) ? profileRows : []);
@@ -76,7 +78,7 @@ export default function AgentTaskRunner() {
       setLoading(false);
     }
   }, []);
-  useEffect(() => { void Promise.resolve().then(load); }, [load]);
+  useEffect(() => { void Promise.resolve().then(() => load()); }, [load]);
 
   const eligible = useMemo(() => profiles.flatMap(profile => {
     if (!['city_staff', 'company'].includes(profile.lifecycle_status) || !profile.agent ||
@@ -107,7 +109,7 @@ export default function AgentTaskRunner() {
     try {
       await api('/api/tasks', { method: 'PUT', headers: { Authorization: 'Bearer ' + token.trim() }, body: JSON.stringify({ id: task.id, status: 'done', acceptance_action: 'pass_after_preview' }) });
       setMessage('Task #' + task.id + ' passed after preview review.');
-      await load();
+      await load(token);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not pass task after preview review');
     } finally { setBusy(null); }
@@ -149,7 +151,7 @@ export default function AgentTaskRunner() {
         }),
       });
       setMessage(`Saved video destination${referenceUrl.trim() ? ' and reference' : ''} on task #${task.id}. The autonomous company runner will pick it up.`);
-      await load();
+      await load(token);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save video task settings');
     } finally {
@@ -188,10 +190,10 @@ export default function AgentTaskRunner() {
       });
       setMessage('Task #' + task.id + ' executed by ' + agent.name + ' · status: ' + String(result?.task_status || 'saved') + '. Preview evidence is required before media tasks can pass.');
       if (result?.result) setMessage(String(result.result).slice(0, 900));
-      await load();
+      await load(token);
     } catch (err) {
       const failure = err instanceof Error ? err.message : 'Agent execution failed';
-      await load();
+      await load(token);
       setError(failure);
     } finally {
       setBusy(null);
@@ -209,10 +211,10 @@ export default function AgentTaskRunner() {
       });
       if (result?.no_work) setMessage(result.message || 'No queued task currently has an eligible idle agent.');
       else setMessage('Auto-assigned task #' + result.task_id + ' to ' + (result.agent_name || 'ECC agent') + '. Deliverable saved.\n' + String(result.result || '').slice(0, 1200));
-      await load();
+      await load(token);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Automatic task run failed');
-      await load();
+      await load(token);
     } finally { setBusy(null); }
   };
 
@@ -220,7 +222,7 @@ export default function AgentTaskRunner() {
     try {
       await api('/api/tasks', { method: 'PUT', body: JSON.stringify({ id: task.id, status: 'queued', progress: 0 }) });
       setMessage('Task #' + task.id + ' returned to queue. Review the error before retrying.');
-      await load();
+      await load(token);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not retry task');
     }
@@ -229,7 +231,7 @@ export default function AgentTaskRunner() {
   return <section className="mb-6 rounded-3xl border border-emerald-400/20 bg-emerald-950/15 p-4 sm:p-5">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div><p className="text-[10px] font-black tracking-[0.25em] text-emerald-300">CITY WORKFLOW · EXECUTOR</p><h2 className="mt-1 font-display text-xl font-bold text-white">Run a queued task with an ECC agent</h2><p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-400">The owner can run one task with a selected agent or let the queue auto-assign an eligible idle ECC agent. Company agents can write private source files, search owner resources and create bounded follow-up tasks. Video renders publish automatically after QC to the explicitly selected connected YouTube account.</p></div>
-      <div className="flex gap-2"><button onClick={() => void runNext()} disabled={busy !== null || !token.trim()} className="rounded-full bg-emerald-400 px-3 py-2 text-xs font-black text-slate-950 disabled:opacity-50">{busy === 'next' ? 'RUNNING…' : 'RUN NEXT TASK'}</button><button onClick={() => void load()} disabled={loading || busy !== null} className="rounded-full border border-white/15 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Refresh queue</button></div>
+      <div className="flex gap-2"><button onClick={() => void runNext()} disabled={busy !== null || !token.trim()} className="rounded-full bg-emerald-400 px-3 py-2 text-xs font-black text-slate-950 disabled:opacity-50">{busy === 'next' ? 'RUNNING…' : 'RUN NEXT TASK'}</button><button onClick={() => void load(token)} disabled={loading || busy !== null} className="rounded-full border border-white/15 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Refresh queue</button></div>
     </div>
     <label className="mt-3 block text-xs font-semibold text-slate-300">Owner lifecycle token <span className="font-normal text-slate-500">(memory only)</span>
       <input type="password" autoComplete="off" value={token} onChange={e => setToken(e.target.value)} placeholder="AUTOPOLIS_LIFECYCLE_ADMIN_TOKEN" className="mt-1.5 w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-white placeholder:text-slate-600" />

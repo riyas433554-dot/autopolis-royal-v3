@@ -150,21 +150,30 @@ export function ProfilePage() {
 export function ConnectedPage() {
   const { user } = useAuth();
   const googleSignIn = !!user && user.app_metadata?.provider === 'google';
-  const [data, setData] = useState<any>(null); const [loading, setLoading] = useState(true); const [err, setErr] = useState('');
+  const [data, setData] = useState<any>(null); const [loading, setLoading] = useState(false); const [err, setErr] = useState('');
   const [active, setActive] = useState<Record<string, number>>({});
   const [ownerToken, setOwnerToken] = useState(''); const [connecting, setConnecting] = useState(''); const [oauthNote, setOauthNote] = useState('');
-  const load = async () => { setLoading(true); setErr(''); try { setData(await api('/api/connected')); const params = new URLSearchParams(window.location.search); if (params.get('oauth_status') === 'success') setOauthNote('Connected ' + params.get('provider') + ' account(s): ' + (params.get('connected') || '1') + '.'); else if (params.get('oauth_status') === 'error') setOauthNote(params.get('oauth_message') || 'OAuth connection failed.'); } catch (e: any) { setErr(e.message); } finally { setLoading(false); } };
-  useEffect(() => { load(); }, []);
+  const load = async (tokenValue = ownerToken) => {
+    if (!tokenValue.trim()) { setErr('Enter the owner lifecycle token to view connected account details.'); return; }
+    setLoading(true); setErr('');
+    try {
+      setData(await api('/api/connected', { headers: { Authorization: 'Bearer ' + tokenValue.trim() } }));
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('oauth_status') === 'success') setOauthNote('Connected ' + params.get('provider') + ' account(s): ' + (params.get('connected') || '1') + '.');
+      else if (params.get('oauth_status') === 'error') setOauthNote(params.get('oauth_message') || 'OAuth connection failed.');
+    } catch (e: any) { setErr(e.message); } finally { setLoading(false); }
+  };
   const connect = async (provider: string) => { if (!ownerToken.trim()) { setOauthNote('Enter the owner lifecycle token to connect an account.'); return; } setConnecting(provider); setOauthNote(''); try { const result = await api('/api/connected', { method: 'POST', headers: { Authorization: 'Bearer ' + ownerToken.trim() }, body: JSON.stringify({ provider }) }); if (!result.authUrl) throw new Error('OAuth URL was not returned'); window.location.assign(result.authUrl); } catch (e: any) { setOauthNote(e.message || 'Could not start OAuth.'); setConnecting(''); } };
-  const disconnect = async (id: number) => { try { await api('/api/connected', { method: 'DELETE', headers: { Authorization: 'Bearer ' + ownerToken.trim() }, body: JSON.stringify({ id }) }); load(); } catch (e: any) { setOauthNote(e.message || 'Disconnect failed.'); } };
+  const disconnect = async (id: number) => { try { await api('/api/connected', { method: 'DELETE', headers: { Authorization: 'Bearer ' + ownerToken.trim() }, body: JSON.stringify({ id }) }); load(ownerToken); } catch (e: any) { setOauthNote(e.message || 'Disconnect failed.'); } };
   const meta = { meta: { icon: '📘', color: '#1877F2', cta: 'Connect Facebook + Instagram (Meta)' }, youtube: { icon: '▶️', color: '#FF0000', cta: 'Connect YouTube (Google)' } } as Record<string, any>;
   return (
     <div className="mx-auto max-w-3xl px-4 py-6">
       <PageHead title="Connected Accounts" sub="Login-to-connect only (Metricool-style). An account shows Connected only after a real OAuth succeeds and is stored server-side. Secrets live in server env vars — never in frontend code, never shown here." badge="live" />
-      <div className="mb-3 rounded-3xl border border-amber-500/20 bg-amber-500/[0.04] p-4"><label className="block text-xs font-bold text-slate-200">Owner lifecycle token <input type="password" value={ownerToken} onChange={e => setOwnerToken(e.target.value)} autoComplete="off" placeholder="Paste server owner token (not stored)" className="mt-2 w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 font-mono text-sm text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none" /></label><p className="mt-1.5 text-[10px] text-slate-500">Used only for owner-authorized connect/disconnect requests; kept in this page's memory only.</p></div>
+      <div className="mb-3 rounded-3xl border border-amber-500/20 bg-amber-500/[0.04] p-4"><label className="block text-xs font-bold text-slate-200">Owner lifecycle token <input type="password" value={ownerToken} onChange={e => setOwnerToken(e.target.value)} autoComplete="off" placeholder="Paste server owner token (not stored)" className="mt-2 w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 font-mono text-sm text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none" /></label><p className="mt-1.5 text-[10px] text-slate-500">Used only for owner-authorized account reads/connect/disconnect; kept in this page's memory only.</p><button onClick={() => void load(ownerToken)} disabled={!ownerToken.trim() || loading} className="mt-3 rounded-full border border-amber-400/40 px-4 py-2 text-xs font-bold text-amber-200 disabled:opacity-40">{loading ? 'Loading…' : 'Load account details'}</button></div>
       {oauthNote && <p className="mb-3 rounded-xl border border-amber-500/25 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-100">{oauthNote}</p>}
-      {loading ? <Spinner label="Checking provider setup…" /> : err ? <ErrorBox message={err} onRetry={load} /> : (
+      {loading ? <Spinner label="Checking provider setup…" /> : err ? <ErrorBox message={err} onRetry={() => load(ownerToken)} /> : (
         <div className="space-y-3">
+          {!data && <p className="rounded-2xl border border-white/10 bg-white/[0.03] p-3 text-xs text-slate-400">Enter the owner lifecycle token above, then load account details to view provider readiness and connected channels.</p>}
           {(data?.providers || []).map((p: any) => { const m = meta[p.id] || { icon: '🔌', color: '#c9a227', cta: 'Connect' }; const accs = p.accounts || []; const current = accs.find((a: any) => a.id === active[p.id]) || accs[0]; return (
             <div key={p.id} className="rounded-3xl border border-white/10 bg-white/[0.03] p-4">
               <div className="flex items-center gap-3"><span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-lg" style={{ background: m.color + '33' }}>{m.icon}</span>
@@ -179,7 +188,7 @@ export function ConnectedPage() {
               <div className="mt-2 flex flex-wrap gap-1.5">{p.env.map((k: string) => <span key={k} className={`rounded-full border px-2.5 py-1 font-mono text-[10px] ${p.envPresent?.[k] ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200' : 'border-red-500/30 bg-red-500/10 text-red-200'}`}>{p.envPresent?.[k] ? '✓' : '✕'} {k} (server env)</span>)}<span className="rounded-full border border-white/15 bg-white/5 px-2.5 py-1 font-mono text-[10px] text-slate-300">redirect URI: /api/oauth/{p.id}/callback</span></div>
             </div>); })}
           <div className="rounded-3xl border border-white/10 bg-white/[0.02] p-4 opacity-80"><p className="text-sm font-bold text-white">Later</p><p className="mt-1 text-xs leading-relaxed text-slate-400">𝕏 X (Twitter) · 💼 LinkedIn — planned later, intentionally not offered until their OAuth apps exist. <b className="text-slate-200">Google Sign-In</b> (login only) is separate and already live: {googleSignIn ? 'you are signed in with Google ✓ (no publishing access granted).' : <>try it on the <Link to="/login" className="text-amber-300 underline">login page</Link>.</>}</p></div>
-          {data?.tableMissing && <SetupRequired what="Connected Accounts storage" onRetry={load} />}
+          {data?.tableMissing && <SetupRequired what="Connected Accounts storage" onRetry={() => load(ownerToken)} />}
           <div className="rounded-3xl border border-amber-500/20 bg-amber-500/[0.05] p-4 text-xs leading-relaxed text-slate-300"><b className="text-amber-200">Publishing rule:</b> in <Link to="/manage" className="text-amber-300 underline">Social Mgmt</Link>, a post is only really published when the target account above is Connected. Until then everything stays in the planner, labelled <b>Demo mode</b>. Autopolis Social (internal feed) works fully today.</div>
         </div>
       )}

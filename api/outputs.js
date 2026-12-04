@@ -1,9 +1,5 @@
 import supabase from './db-client.js';
-
-function isOwner(req) {
-  const token = process.env.AUTOPOLIS_LIFECYCLE_ADMIN_TOKEN;
-  return Boolean(token && req.headers?.authorization === 'Bearer ' + token);
-}
+import { isOwnerLifecycleRequest } from './owner-auth.js';
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -21,7 +17,7 @@ export default async function handler(req, res) {
         if (outputError) throw outputError;
         if (!output) return res.status(404).json({ error: 'Output not found' });
         const isPublic = ['in_library', 'reviewed', 'published'].includes(output.status);
-        if (!isPublic && !isOwner(req)) return res.status(401).json({ error: 'Draft deliverable is private; owner token required' });
+        if (!isPublic && !isOwnerLifecycleRequest(req, process.env.AUTOPOLIS_LIFECYCLE_ADMIN_TOKEN)) return res.status(401).json({ error: 'Draft deliverable is private; owner token required' });
         const { data: privateContent, error: contentError } = await supabase.rpc('get_company_deliverable', { p_output_id: id });
         if (contentError) throw contentError;
         return res.status(200).json({ ...output, content: privateContent || output.content || '' });
@@ -59,7 +55,7 @@ export default async function handler(req, res) {
         return res.status(200).json(data);
       }
       if (action === 'submit_for_review') {
-        if (!isOwner(req)) return res.status(401).json({ error: 'Owner token required to submit a company draft to the public Library' });
+        if (!isOwnerLifecycleRequest(req, process.env.AUTOPOLIS_LIFECYCLE_ADMIN_TOKEN)) return res.status(401).json({ error: 'Owner token required to submit a company draft to the public Library' });
         if (!out.task_id || out.status !== 'draft') return res.status(409).json({ error: 'Only task-generated drafts can be submitted for review' });
         const { data: content, error: contentError } = await supabase.rpc('get_company_deliverable', { p_output_id: outputId });
         if (contentError) throw contentError;
@@ -71,7 +67,7 @@ export default async function handler(req, res) {
       if (action === 'publish') {
         if (out.status === 'published') return res.status(400).json({ error: 'This output is already published.' });
         if (out.task_id) {
-          if (!isOwner(req)) return res.status(401).json({ error: 'Owner token required to publish a company deliverable' });
+          if (!isOwnerLifecycleRequest(req, process.env.AUTOPOLIS_LIFECYCLE_ADMIN_TOKEN)) return res.status(401).json({ error: 'Owner token required to publish a company deliverable' });
           if (out.status !== 'reviewed') return res.status(409).json({ error: 'Company deliverables must be submitted to the Library and reviewed before publishing' });
           const { data: content, error: contentError } = await supabase.rpc('get_company_deliverable', { p_output_id: outputId });
           if (contentError) throw contentError;

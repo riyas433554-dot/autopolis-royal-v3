@@ -1,9 +1,5 @@
 import supabase from './db-client.js';
-
-function isOwner(req) {
-  const token = process.env.AUTOPOLIS_LIFECYCLE_ADMIN_TOKEN;
-  return Boolean(token && req.headers?.authorization === 'Bearer ' + token);
-}
+import { isOwnerLifecycleRequest } from './owner-auth.js';
 
 function groupCount(rows, key) {
   const counts = {};
@@ -19,7 +15,7 @@ export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
   if (req.method === 'OPTIONS') return res.status(204).end();
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
-  if (!isOwner(req)) return res.status(401).json({ error: 'Owner token required' });
+  if (!isOwnerLifecycleRequest(req, process.env.AUTOPOLIS_LIFECYCLE_ADMIN_TOKEN)) return res.status(401).json({ error: 'Owner token required' });
 
   try {
     const [companiesResult, agentsResult, profilesResult, membershipsResult, tasksResult, outputsResult] = await Promise.all([
