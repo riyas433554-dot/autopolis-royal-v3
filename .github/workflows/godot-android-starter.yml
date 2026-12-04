@@ -74,14 +74,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y libegl1 libgl1 libxrender1 libxfixes3 libxi6 libxkbcommon0 libxxf86vm1 libx11-6 libxext6 libsm6
           curl --fail --location --retry 3 \
             https://download.blender.org/release/Blender4.0/blender-4.0.2-linux-x64.tar.xz \
             --output /tmp/blender.tar.xz
           tar -xf /tmp/blender.tar.xz -C /tmp
-          ALSOFT_DRIVERS=null SDL_AUDIODRIVER=dummy \
-            AUTOPOLIS_ASSET_OUTPUT="$GITHUB_WORKSPACE/game-starter/assets/generated" \
+          AUTOPOLIS_ASSET_OUTPUT="$GITHUB_WORKSPACE/game-starter/assets/generated" \
             /tmp/blender-4.0.2-linux-x64/blender --background --factory-startup \
             --python game-starter/tools/generate_prop.py
           python game-starter/tools/verify_asset.py game-starter/assets/generated
