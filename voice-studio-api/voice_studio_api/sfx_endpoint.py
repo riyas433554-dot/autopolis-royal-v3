@@ -46,7 +46,7 @@ def generate_sfx_endpoint(
     sfx_type: str = Query(
         ...,
         description="Sound effect type",
-        enum=list(SUPPORTED_SFX),
+        pattern="^(click|confirm|error|whoosh|impact|riser|ambient)$",
     ),
     duration: float = Query(
         DEFAULT_DURATION,
