@@ -44,3 +44,19 @@ jobs:
               exit 1
             fi
           done
+
+
+      - name: Verify Voice Studio SFX route is mounted and protected
+        shell: bash
+        run: |
+          set -euo pipefail
+          body="$(mktemp)"
+          status="$(curl --silent --show-error --max-time 25 -o "$body" -w '%{http_code}' \
+            'https://autopolis-voice-studio.onrender.com/v1/audio/sfx?sfx_type=click')"
+          if [ "$status" != "401" ]; then
+            echo "Expected unauthenticated SFX request to return 401, got HTTP $status"
+            cat "$body"
+            exit 1
+          fi
+          grep -q "Voice Studio bearer token required" "$body"
+          echo "Voice Studio SFX endpoint is mounted and rejects requests without the API key."
