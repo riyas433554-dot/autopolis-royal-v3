@@ -65,6 +65,8 @@ jobs:
           unzip -q /tmp/godot-templates.tpz -d /tmp/godot-templates
           find /tmp/godot-templates -type f -name 'android_debug.apk' -exec cp {} "$HOME/.local/share/godot/export_templates/4.4.1.stable/" \;
           find /tmp/godot-templates -type f -name 'android_release.apk' -exec cp {} "$HOME/.local/share/godot/export_templates/4.4.1.stable/" \;
+          find /tmp/godot-templates -type f -name 'android_source.zip' -exec cp {} "$HOME/.local/share/godot/export_templates/4.4.1.stable/" \;
+          test -s "$HOME/.local/share/godot/export_templates/4.4.1.stable/android_source.zip"
           test -s "$HOME/.local/share/godot/export_templates/4.4.1.stable/android_debug.apk"
           godot --version
 
