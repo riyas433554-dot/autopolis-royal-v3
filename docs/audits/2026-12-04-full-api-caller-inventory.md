@@ -108,6 +108,8 @@ OAuth has two distinct flows and must not be conflated:
 
 **Critical blocker:** current browser API requests do not automatically carry the Supabase access token. The next auth implementation must explicitly add token propagation (with guest behavior retained) and tests before route auth is enforced. Do not silently turn every API call into an authenticated-only call.
 
+**Existing isolated fix:** draft PR #110 already contains a candidate implementation in `src/lib/api-auth.js` and `src/lib/api.ts`. Its helper attaches the Supabase bearer token only to same-origin `/api/*` requests, keeps guest requests tokenless when no session exists, and preserves explicit Authorization headers (including owner/renderer credentials). The patch includes seven focused unit tests. The PR is unmerged; this audit does not treat its code as present on main or as route authorization. It should be reviewed together with the route matrix and guest-flow regression tests before integration.
+
 ## Cross-cutting security facts to preserve
 
 1. The API routes import a shared server Supabase client. A service-role server client does not automatically inherit the browser user's RLS identity. Route-level authorization and object-level ownership checks remain necessary.
