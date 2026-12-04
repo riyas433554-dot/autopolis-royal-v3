@@ -17,7 +17,7 @@ export function SystemsPage() {
     <div className="mx-auto max-w-7xl px-4 py-6">
       <PageHead title="City Systems" sub={`One software system per building — ${buildings.length || 37} in total (19 original + 12 expansion + 6 services). Open any System Preview for its stack, workflow, modules and honest Live / Demo / Unavailable status.`} badge="live" />
       <div className="mb-5 rounded-3xl border border-white/10 bg-white/[0.03] p-4 text-sm leading-relaxed text-slate-300"><b className="text-white">Shared platform (verified):</b> React + Vite frontend · Vercel serverless API routes in <code className="text-amber-300">/api</code> · Supabase Postgres database · Supabase Auth. <b className="text-white">Not connected:</b> message queues, uptime/latency monitoring, third-party provider APIs. Versions below are illustrative demo strings.</div>
-      {loading ? <Spinner /> : err ? <ErrorBox message={err} onRetry={() => load(ownerToken)} /> : (
+      {loading ? <Spinner /> : err ? <ErrorBox message={err} onRetry={load} /> : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{buildings.map(b => <Link key={b.slug} to={'/building/' + b.slug + '?tab=system'} className="rounded-3xl border border-white/10 bg-white/[0.03] p-4 hover:border-amber-400/50"><p className="flex items-center gap-2 text-[10px] font-black tracking-widest" style={{ color: DISTRICT_COLORS[b.district] || '#c9a227' }}><Cpu size={13} />{b.district.toUpperCase()}</p><h3 className="font-display mt-1 text-lg font-bold text-white">{b.system_name}</h3><p className="text-xs text-slate-400">{b.name} · v{b.version} <span className="text-amber-300">(demo version)</span></p><p className="mt-1.5 flex items-center gap-1.5 text-xs text-slate-300"><StatusDot status={b.status} />{b.status} · DB record #{b.id}</p><p className="mt-2 text-[11px] font-bold text-amber-300">Open System Preview →</p></Link>)}</div>
       )}
     </div>
@@ -38,7 +38,7 @@ export function AnalyticsPage() {
   return (
     <div className="mx-auto max-w-7xl px-4 py-6">
       <PageHead title="City Analytics" sub="Computed live from Supabase records. External reach, impressions and follower-change metrics are unavailable (no provider connected) and are never fabricated." badge="live" />
-      {loading ? <Spinner /> : err ? <ErrorBox message={err} onRetry={() => load(ownerToken)} /> : (
+      {loading ? <Spinner /> : err ? <ErrorBox message={err} onRetry={load} /> : (
         <>
           <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4 sm:gap-3">{[{ l: 'SOCIAL POSTS', v: published.length }, { l: 'TOTAL LIKES', v: published.reduce((s, p) => s + p.likes, 0) }, { l: 'TOTAL SHARES', v: published.reduce((s, p) => s + p.shares, 0) }, { l: 'TASK COMPLETION', v: tasks.length ? Math.round(tasks.filter(t => t.status === 'completed').length / tasks.length * 100) + '%' : '—' }].map(c => <div key={c.l} className="rounded-3xl border border-white/10 bg-white/[0.03] p-4 text-center"><p className="font-display text-3xl font-bold text-white">{c.v}</p><p className="text-[10px] font-black tracking-widest text-slate-400">{c.l}</p></div>)}</div>
           <div className="mt-4 grid gap-4 md:grid-cols-2">
@@ -63,7 +63,7 @@ export function NotificationsPage() {
   return (
     <div className="mx-auto max-w-3xl px-4 py-6">
       <div className="flex flex-wrap items-center gap-3"><div className="flex-1"><PageHead title="Notifications" sub="City & social notifications stored in the database." badge="live" /></div>{items.some(i => !i.is_read) && <button onClick={() => mark()} className="flex items-center gap-1.5 rounded-full bg-amber-400 px-4 py-2.5 text-xs font-black text-slate-950"><CheckCheck size={14} /> Mark all read</button>}</div>
-      {loading ? <Spinner /> : err ? <ErrorBox message={err} onRetry={() => load(ownerToken)} /> : items.length === 0 ? <Empty><Bell className="mx-auto mb-1" size={20} />No notifications yet.</Empty> : (
+      {loading ? <Spinner /> : err ? <ErrorBox message={err} onRetry={load} /> : items.length === 0 ? <Empty><Bell className="mx-auto mb-1" size={20} />No notifications yet.</Empty> : (
         <div className="space-y-2">{items.map(n => <button key={n.id} onClick={() => !n.is_read && mark(n.id)} className={`flex w-full gap-3 rounded-2xl border p-3.5 text-left ${n.is_read ? 'border-white/5 bg-white/[0.02] opacity-70' : 'border-amber-500/25 bg-amber-500/[0.06]'}`}><span className="text-xl">{icon(n.type)}</span><span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-white">{n.title}</span><span className="block text-xs text-slate-400">{n.detail}</span><span className="text-[10px] text-slate-500">{timeAgo(n.created_at)} · {n.type}</span></span>{!n.is_read && <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-amber-400" />}</button>)}</div>
       )}
     </div>
