@@ -50,18 +50,23 @@ test('lists safe root entries from the Android team repository for source discov
     fetchImpl: async (url, init = {}) => {
       requestedUrl = String(url);
       assert.equal(init.headers.Accept, 'application/vnd.github+json');
-      return jsonResponse(200, [
-        { name: 'app', path: 'app', type: 'dir' },
-        { name: 'gradle', path: 'gradle', type: 'dir' },
-        { name: '.github', path: '.github', type: 'dir' },
-        { name: 'local.properties', path: 'local.properties', type: 'file' },
-        { name: 'settings.gradle.kts', path: 'settings.gradle.kts', type: 'file' },
-        { name: 'README.md', path: 'README.md', type: 'file' },
-      ]);
+      return jsonResponse(200, {
+        truncated: false,
+        tree: [
+          { path: 'app', type: 'tree' },
+          { path: 'app/src/main/kotlin/com/vyom/MainActivity.kt', type: 'blob', size: 1200 },
+          { path: 'gradle', type: 'tree' },
+          { path: 'gradle/libs.versions.toml', type: 'blob', size: 300 },
+          { path: '.github/workflows/build.yml', type: 'blob', size: 200 },
+          { path: 'local.properties', type: 'blob', size: 100 },
+          { path: 'settings.gradle.kts', type: 'blob', size: 80 },
+          { path: 'README.md', type: 'blob', size: 60 },
+        ],
+      });
     },
   });
-  assert.equal(requestedUrl, 'https://api.github.com/repos/riyas433554-dot/vyom-android/contents?ref=main');
-  assert.deepEqual(result.entries.map(entry => entry.path), ['app', 'gradle', 'settings.gradle.kts', 'README.md']);
+  assert.equal(requestedUrl, 'https://api.github.com/repos/riyas433554-dot/vyom-android/git/trees/main?recursive=1');
+  assert.deepEqual(result.entries.map(entry => entry.path), ['app', 'app/src/main/kotlin/com/vyom/MainActivity.kt', 'gradle', 'gradle/libs.versions.toml', 'settings.gradle.kts', 'README.md']);
   assert.equal(result.repository, 'riyas433554-dot/vyom-android');
 });
 
