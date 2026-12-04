@@ -17,7 +17,7 @@ export function SystemsPage() {
     <div className="mx-auto max-w-7xl px-4 py-6">
       <PageHead title="City Systems" sub={`One software system per building — ${buildings.length || 37} in total (19 original + 12 expansion + 6 services). Open any System Preview for its stack, workflow, modules and honest Live / Demo / Unavailable status.`} badge="live" />
       <div className="mb-5 rounded-3xl border border-white/10 bg-white/[0.03] p-4 text-sm leading-relaxed text-slate-300"><b className="text-white">Shared platform (verified):</b> React + Vite frontend · Vercel serverless API routes in <code className="text-amber-300">/api</code> · Supabase Postgres database · Supabase Auth. <b className="text-white">Not connected:</b> message queues, uptime/latency monitoring, third-party provider APIs. Versions below are illustrative demo strings.</div>
-      {loading ? <Spinner /> : err ? <ErrorBox message={err} onRetry={load} /> : (
+      {loading ? <Spinner /> : err ? <ErrorBox message={err} onRetry={() => load(ownerToken)} /> : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{buildings.map(b => <Link key={b.slug} to={'/building/' + b.slug + '?tab=system'} className="rounded-3xl border border-white/10 bg-white/[0.03] p-4 hover:border-amber-400/50"><p className="flex items-center gap-2 text-[10px] font-black tracking-widest" style={{ color: DISTRICT_COLORS[b.district] || '#c9a227' }}><Cpu size={13} />{b.district.toUpperCase()}</p><h3 className="font-display mt-1 text-lg font-bold text-white">{b.system_name}</h3><p className="text-xs text-slate-400">{b.name} · v{b.version} <span className="text-amber-300">(demo version)</span></p><p className="mt-1.5 flex items-center gap-1.5 text-xs text-slate-300"><StatusDot status={b.status} />{b.status} · DB record #{b.id}</p><p className="mt-2 text-[11px] font-bold text-amber-300">Open System Preview →</p></Link>)}</div>
       )}
     </div>
@@ -150,18 +150,26 @@ export function ProfilePage() {
 export function ConnectedPage() {
   const { user } = useAuth();
   const googleSignIn = !!user && user.app_metadata?.provider === 'google';
-  const [data, setData] = useState<any>(null); const [loading, setLoading] = useState(true); const [err, setErr] = useState('');
+  const [data, setData] = useState<any>(null); const [loading, setLoading] = useState(false); const [err, setErr] = useState('');
   const [active, setActive] = useState<Record<string, number>>({});
   const [ownerToken, setOwnerToken] = useState(''); const [connecting, setConnecting] = useState(''); const [oauthNote, setOauthNote] = useState('');
-  const load = async () => { setLoading(true); setErr(''); try { setData(await api('/api/connected')); const params = new URLSearchParams(window.location.search); if (params.get('oauth_status') === 'success') setOauthNote('Connected ' + params.get('provider') + ' account(s): ' + (params.get('connected') || '1') + '.'); else if (params.get('oauth_status') === 'error') setOauthNote(params.get('oauth_message') || 'OAuth connection failed.'); } catch (e: any) { setErr(e.message); } finally { setLoading(false); } };
-  useEffect(() => { load(); }, []);
+  const load = async (tokenValue = ownerToken) => {
+    if (!tokenValue.trim()) { setErr('Enter the owner lifecycle token to view connected account details.'); return; }
+    setLoading(true); setErr('');
+    try {
+      setData(await api('/api/connected', { headers: { Authorization: 'Bearer ' + tokenValue.trim() } }));
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('oauth_status') === 'success') setOauthNote('Connected ' + params.get('provider') + ' account(s): ' + (params.get('connected') || '1') + '.');
+      else if (params.get('oauth_status') === 'error') setOauthNote(params.get('oauth_message') || 'OAuth connection failed.');
+    } catch (e: any) { setErr(e.message); } finally { setLoading(false); }
+  };
   const connect = async (provider: string) => { if (!ownerToken.trim()) { setOauthNote('Enter the owner lifecycle token to connect an account.'); return; } setConnecting(provider); setOauthNote(''); try { const result = await api('/api/connected', { method: 'POST', headers: { Authorization: 'Bearer ' + ownerToken.trim() }, body: JSON.stringify({ provider }) }); if (!result.authUrl) throw new Error('OAuth URL was not returned'); window.location.assign(result.authUrl); } catch (e: any) { setOauthNote(e.message || 'Could not start OAuth.'); setConnecting(''); } };
-  const disconnect = async (id: number) => { try { await api('/api/connected', { method: 'DELETE', headers: { Authorization: 'Bearer ' + ownerToken.trim() }, body: JSON.stringify({ id }) }); load(); } catch (e: any) { setOauthNote(e.message || 'Disconnect failed.'); } };
+  const disconnect = async (id: number) => { try { await api('/api/connected', { method: 'DELETE', headers: { Authorization: 'Bearer ' + ownerToken.trim() }, body: JSON.stringify({ id }) }); load(ownerToken); } catch (e: any) { setOauthNote(e.message || 'Disconnect failed.'); } };
   const meta = { meta: { icon: '📘', color: '#1877F2', cta: 'Connect Facebook + Instagram (Meta)' }, youtube: { icon: '▶️', color: '#FF0000', cta: 'Connect YouTube (Google)' } } as Record<string, any>;
   return (
     <div className="mx-auto max-w-3xl px-4 py-6">
       <PageHead title="Connected Accounts" sub="Login-to-connect only (Metricool-style). An account shows Connected only after a real OAuth succeeds and is stored server-side. Secrets live in server env vars — never in frontend code, never shown here." badge="live" />
-      <div className="mb-3 rounded-3xl border border-amber-500/20 bg-amber-500/[0.04] p-4"><label className="block text-xs font-bold text-slate-200">Owner lifecycle token <input type="password" value={ownerToken} onChange={e => setOwnerToken(e.target.value)} autoComplete="off" placeholder="Paste server owner token (not stored)" className="mt-2 w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 font-mono text-sm text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none" /></label><p className="mt-1.5 text-[10px] text-slate-500">Used only for owner-authorized connect/disconnect requests; kept in this page's memory only.</p></div>
+      <div className="mb-3 rounded-3xl border border-amber-500/20 bg-amber-500/[0.04] p-4"><label className="block text-xs font-bold text-slate-200">Owner lifecycle token <input type="password" value={ownerToken} onChange={e => setOwnerToken(e.target.value)} autoComplete="off" placeholder="Paste server owner token (not stored)" className="mt-2 w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 font-mono text-sm text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none" /></label><p className="mt-1.5 text-[10px] text-slate-500">Used only for owner-authorized account reads/connect/disconnect; kept in this page's memory only.</p><button onClick={() => void load(ownerToken)} disabled={!ownerToken.trim() || loading} className="mt-3 rounded-full border border-amber-400/40 px-4 py-2 text-xs font-bold text-amber-200 disabled:opacity-40">{loading ? 'Loading…' : 'Load account details'}</button></div>
       {oauthNote && <p className="mb-3 rounded-xl border border-amber-500/25 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-100">{oauthNote}</p>}
       {loading ? <Spinner label="Checking provider setup…" /> : err ? <ErrorBox message={err} onRetry={load} /> : (
         <div className="space-y-3">
