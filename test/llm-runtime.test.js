@@ -83,3 +83,24 @@ test('does not retry non-rate-limit HTTP errors', async () => {
   );
   assert.equal(calls, 1);
 });
+
+test('limits simultaneous provider requests without blocking separate task runs', async () => {
+  let active = 0;
+  let maximumActive = 0;
+  const limitedConfig = { ...config, maxConcurrency: 1 };
+  const fetchImpl = async () => {
+    active += 1;
+    maximumActive = Math.max(maximumActive, active);
+    await new Promise(resolve => setTimeout(resolve, 10));
+    active -= 1;
+    return response(200, { choices: [{ message: { content: 'ok' } }] });
+  };
+
+  await Promise.all([
+    callChatCompletion(limitedConfig, [], 1024, { fetchImpl }),
+    callChatCompletion(limitedConfig, [], 1024, { fetchImpl }),
+    callChatCompletion(limitedConfig, [], 1024, { fetchImpl }),
+  ]);
+
+  assert.equal(maximumActive, 1);
+});
