@@ -31,7 +31,10 @@ jobs:
         with:
           python-version: '3.11'
       - run: pip install fastapi pytest
-      - run: pytest -q voice-studio-api/test_config.py
+      - name: Test Voice Studio TTS and procedural SFX APIs
+        run: pytest -q voice-studio-api/test_config.py voice-studio-api/test_sfx_generator.py voice-studio-api/test_sfx_endpoint.py
+        env:
+          PYTHONPATH: voice-studio-api
       - name: Check server JavaScript syntax
         run: for file in api/*.js server.js; do node --check "$file"; done
       - run: npm run build
