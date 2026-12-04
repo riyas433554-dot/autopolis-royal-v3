@@ -24,7 +24,7 @@ function isTestArtifactPath(task, path) {
 
 function containsTestCode(content) {
   return typeof content === 'string'
-    && /(?:\btest\s*\(|\bdescribe\s*\(|\bit\s*\(|@Test\b|\bfun\s+test[A-Z_])/i.test(content);
+    && /(?:\btest\s*\(|\bdescribe\s*\(|\bit\s*\(|@Test\b|\bfun\s+test[A-Z_]|\bdef\s+test_)/i.test(content);
 }
 
 function hasPatchArtifact(file) {
