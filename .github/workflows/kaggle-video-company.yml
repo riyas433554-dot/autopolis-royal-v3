@@ -22,7 +22,7 @@ jobs:
   run-kaggle-kernel:
     if: github.event_name == 'repository_dispatch' || inputs.confirm_gpu_run == true
     runs-on: ubuntu-latest
-    timeout-minutes: 390
+    timeout-minutes: 360
     env:
       KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
       KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
@@ -70,7 +70,7 @@ jobs:
       - name: Push and execute Wan 2.1 kernel
         run: |
           set -euo pipefail
-          kaggle kernels push -p "$KERNEL_DIR" --timeout 21600
+          kaggle kernels push -p "$KERNEL_DIR" --timeout 18000
       - name: Poll Kaggle kernel status
         shell: bash
         run: |
@@ -78,7 +78,7 @@ jobs:
           kernel="$KAGGLE_USERNAME/$KERNEL_SLUG"
           mkdir -p kaggle-diagnostics
           complete=0
-          for attempt in $(seq 1 360); do
+          for attempt in $(seq 1 320); do
             if status="$(kaggle kernels status "$kernel" 2>&1)"; then
               printf '%s\n' "$status" | tee "kaggle-diagnostics/status-$attempt.log"
               lower="$(printf '%s' "$status" | tr '[:upper:]' '[:lower:]')"
