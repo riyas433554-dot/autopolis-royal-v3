@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import supabase from './db-client.js';
 import { buildFinalizationMessages } from '../agent-finalizer.js';
-import { buildDeterministicFallback, getCurrentRunArtifactFiles, hasCodeDeliverableEvidence, isExplicitlyIncomplete } from '../agent-completion.js';
+import { buildDeterministicFallback, getCurrentRunArtifactFiles, hasCodeDeliverableEvidence, hasRequiredReportEvidence, isExplicitlyIncomplete } from '../agent-completion.js';
 import { buildCompanyOutput } from './company-output.js';
 import { getLlmConfig, callChatCompletion, responseText } from './llm-runtime.js';
 import { executeAgentTool } from './agent-tools.js';
@@ -407,6 +407,13 @@ export default async function handler(req, res) {
       }).eq('id', taskId).eq('status', 'running').eq('claimed_agent_id', agentId).eq('lease_token', leaseToken);
       if (partialWrite.error) throw partialWrite.error;
       throw new Error('Agent explicitly reported an incomplete deliverable; team failure detector will reassign it');
+    }
+    if (profile.lifecycle_status === 'company' && !hasRequiredReportEvidence({ task, fileManifest: currentFileManifest })) {
+      const partialWrite = await supabase.from('tasks').update({
+        result: output.slice(0, MAX_OUTPUT_CHARS),
+      }).eq('id', taskId).eq('status', 'running').eq('claimed_agent_id', agentId).eq('lease_token', leaseToken);
+      if (partialWrite.error) throw partialWrite.error;
+      throw new Error('Company report task requires a current-run report artifact under reports/; final text alone is not accepted');
     }
     if (profile.lifecycle_status === 'company' && !hasCodeDeliverableEvidence({ task, output, fileManifest: currentFileManifest })) {
       const partialWrite = await supabase.from('tasks').update({
