@@ -7,7 +7,7 @@ import { buildCompanyOutput } from './company-output.js';
 import { getLlmConfig, callChatCompletion, responseText } from './llm-runtime.js';
 import { executeAgentTool } from './agent-tools.js';
 import { dispatchVideoRender } from './video-renderer.js';
-import { resolveVideoTaskInputs } from './video-task-routing.js';
+import { resolveVideoTaskInputs, resolveVideoPipeline } from './video-task-routing.js';
 import { requiresPreviewReview } from './media-acceptance.js';
 import { selectTasksForWorker, filterTasksByWorkerSlot, isMaintenanceWorker } from '../team-dispatch.js';
 
@@ -247,7 +247,7 @@ export default async function handler(req, res) {
     }
     runId = run.id;
 
-    const systemPrompt = instructions + '\n\nAUTOPOLIS CITY EXECUTION POLICY:\n' +
+    const videoPipeline = resolveVideoPipeline(task);\n    const systemPrompt = instructions + '\n\nAUTOPOLIS CITY EXECUTION POLICY:\n' +
       '- Produce a complete, self-contained deliverable for this assigned task.\n' +
       '- End the final response with exactly one line: Completion status: COMPLETE, PARTIAL, or BLOCKED. Use COMPLETE only when every acceptance criterion is met; use PARTIAL or BLOCKED if any required item is missing, unverified, or impossible.\n' +
       '- Actual tools are available only when listed in the tool schema. A tool result is the only proof that an action occurred.\n' +
