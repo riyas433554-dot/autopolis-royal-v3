@@ -19,6 +19,11 @@ permissions:
   contents: read
 
 jobs:
+  launch-kaggle-p3:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feat/piper-1080p-video-batch-20261205' && contains(github.event.head_commit.message, '[run-kaggle-p3]')
+    uses: ./.github/workflows/kaggle-video-company.yml
+    secrets: inherit
+
   validate:
     runs-on: ubuntu-latest
     steps:
