@@ -6,19 +6,20 @@
 ## Runtime routing and provider policy
 
 The API router resolves each video task to one specialist lane before dispatch:
-- `anime` → ComfyUI + Wan
-- `3d` / `blender` / `cgi` → Blender
-- `explainer` → Manim
-- `talking-head` → LivePortrait
-- `motion-graphics` → Manim
-- `editing` → FFmpeg
-- Unspecified generic video → cinematic Blender recipe
+- `anime` → Wan ZeroGPU Space (free hosted generation; not the separate Kaggle ComfyUI/Wan 2.1 notebook)
+- `cinematic` → configured free provider (Wan ZeroGPU by default; AI Video Studio only when configured on a self-hosted GPU host)
+- `explainer` / `motion-graphics` → local FFmpeg animated-graphics renderer
+- `3d` → Blender (route is defined, but the Blender renderer is not integrated in this worker yet)
+- `talking-head` → LivePortrait (not integrated yet)
+- `editing` → source-media FFmpeg editor (not integrated yet)
+
+The worker rejects the unintegrated Blender, LivePortrait and source-editing lanes with an explicit error. It does not silently substitute an unrelated pipeline. The current motion-graphics renderer is FFmpeg-based; it is not Manim.
 
 Keep the task deliverable type as `video`, `reel`, `anime`, or `movie` so the existing render dispatch lifecycle is used. Set `video_pipeline` explicitly on the task to one of: `anime`, `cinematic`, `3d`, `explainer`, `talking-head`, `motion-graphics`, or `editing`. Explicit selection takes precedence over keyword detection.
 
 **Provider policy is fail-closed:** every render payload sets `provider_policy=free_self_hosted_only` and `allow_paid_providers=false`. The render service must return `provider_mode=free` or `provider_mode=self-hosted`; missing/unknown mode or a `paid_provider_used=true` flag rejects the job. Paid API providers are not eligible by default.
 
-This is routing and an integration contract, not proof that all engines are installed. The external renderer must implement each named engine/recipe and return a truthful provider mode. Until then, a lane is blocked rather than silently falling back to a paid service or pretending a browser preview is a native render.
+This routing is partly implemented. The Wan ZeroGPU and FFmpeg motion-graphics lanes are connected to the worker. Blender, LivePortrait and source-media editing remain blocked until their actual render adapters are installed and tested. No lane may be marked complete without a verified MP4 and receipt.
 
 ## Anime — ComfyUI + Wan2.1 Fun Control 1.3B
 **Lane:** Keyframe image → Wan2.1 Fun Control I2V/control → 3 clips → FFmpeg concat → Real-ESRGAN → Piper + original music → FFmpeg mux.
