@@ -1,0 +1,153 @@
+name: Kaggle Video Company P3
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_gpu_run:
+        description: "Run the private Wan 2.1 T4 kernel and consume Kaggle GPU quota"
+        required: true
+        type: boolean
+        default: true
+  repository_dispatch:
+    types: [kaggle-video-run]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kaggle-video-company-p3
+  cancel-in-progress: false
+
+jobs:
+  run-kaggle-kernel:
+    if: github.event_name == 'repository_dispatch' || inputs.confirm_gpu_run == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 390
+    env:
+      KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+      KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+      KERNEL_DIR: kaggle/video-company-p3
+      KERNEL_SLUG: autopolis-video-company-p3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install pinned Kaggle CLI
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "kaggle==2.2.5"
+          kaggle --version
+      - name: Configure private Kaggle credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$KAGGLE_USERNAME" || { echo "::error::Missing repository secret KAGGLE_USERNAME"; exit 1; }
+          test -n "$KAGGLE_KEY" || { echo "::error::Missing repository secret KAGGLE_KEY"; exit 1; }
+          mkdir -p "$HOME/.kaggle"
+          python - <<'PY'
+          import json, os
+          with open(os.path.expanduser("~/.kaggle/kaggle.json"), "w", encoding="utf-8") as f:
+              json.dump({"username": os.environ["KAGGLE_USERNAME"], "key": os.environ["KAGGLE_KEY"]}, f)
+          PY
+          chmod 600 "$HOME/.kaggle/kaggle.json"
+          python - <<'PY'
+          import json, os
+          p=json.load(open(os.path.expanduser("~/.kaggle/kaggle.json"), encoding="utf-8"))
+          assert p["username"] and p["key"]
+          print("Kaggle credential file created; values are not displayed.")
+          PY
+      - name: Set the authenticated owner in kernel metadata
+        run: |
+          python - <<'PY'
+          import json, os
+          p=os.path.join(os.environ["KERNEL_DIR"], "kernel-metadata.json")
+          data=json.load(open(p, encoding="utf-8"))
+          data["id"]=f'{os.environ["KAGGLE_USERNAME"]}/{os.environ["KERNEL_SLUG"]}'
+          with open(p,"w",encoding="utf-8") as f: json.dump(data,f,indent=2)
+          print("Kernel metadata owner configured:", data["id"])
+          PY
+      - name: Push and execute Wan 2.1 kernel
+        run: |
+          set -euo pipefail
+          kaggle kernels push -p "$KERNEL_DIR" --timeout 21600
+      - name: Poll Kaggle kernel status
+        shell: bash
+        run: |
+          set -euo pipefail
+          kernel="$KAGGLE_USERNAME/$KERNEL_SLUG"
+          mkdir -p kaggle-diagnostics
+          complete=0
+          for attempt in $(seq 1 360); do
+            if status="$(kaggle kernels status "$kernel" 2>&1)"; then
+              printf '%s\n' "$status" | tee "kaggle-diagnostics/status-$attempt.log"
+              lower="$(printf '%s' "$status" | tr '[:upper:]' '[:lower:]')"
+              if [[ "$lower" == *complete* ]]; then complete=1; break; fi
+              if [[ "$lower" == *error* || "$lower" == *failed* || "$lower" == *cancel* ]]; then
+                kaggle kernels logs "$kernel" > kaggle-diagnostics/kernel.log 2>&1 || true
+                echo "::error::Kaggle kernel entered a failed/canceled state."
+                exit 1
+              fi
+            else
+              printf '%s\n' "$status" | tee "kaggle-diagnostics/status-error-$attempt.log"
+            fi
+            sleep 60
+          done
+          if [[ "$complete" -ne 1 ]]; then
+            kaggle kernels logs "$kernel" > kaggle-diagnostics/kernel.log 2>&1 || true
+            echo "::error::Timed out waiting for Kaggle kernel completion (6 hours)."
+            exit 1
+          fi
+          kaggle kernels logs "$kernel" > kaggle-diagnostics/kernel.log 2>&1 || true
+      - name: Download Kaggle kernel outputs
+        if: success()
+        run: |
+          mkdir -p artifacts
+          kaggle kernels output "$KAGGLE_USERNAME/$KERNEL_SLUG" -p artifacts
+          find artifacts -maxdepth 2 -type f -printf '%p %s bytes\n'
+      - name: Verify MP4, receipt, resolution, codec and duration
+        if: success()
+        run: |
+          python - <<'PY'
+          import json, pathlib, subprocess
+          root=pathlib.Path("artifacts")
+          videos=list(root.rglob("anime-shot-1080p.mp4"))
+          receipts=list(root.rglob("receipt.json"))
+          assert len(videos)==1, f"Expected exactly one final MP4, found {len(videos)}"
+          assert len(receipts)==1, f"Expected exactly one receipt, found {len(receipts)}"
+          video=videos[0]
+          assert video.is_file() and video.stat().st_size > 100_000, "MP4 is missing or implausibly small"
+          probe=json.loads(subprocess.check_output(["ffprobe","-v","error","-show_streams","-show_format","-of","json",str(video)],text=True))
+          stream=next(s for s in probe["streams"] if s["codec_type"]=="video")
+          duration=float(probe["format"]["duration"])
+          receipt=json.loads(receipts[0].read_text(encoding="utf-8"))
+          assert (stream["width"],stream["height"])==(1920,1080), f"Unexpected resolution: {stream.get('width')}x{stream.get('height')}"
+          assert stream.get("codec_name")=="h264", f"Unexpected codec: {stream.get('codec_name')}"
+          assert 3.0 <= duration <= 5.0, f"Duration outside 3-5 sec: {duration}"
+          assert receipt.get("status")=="passed", "Receipt status is not passed"
+          assert receipt.get("resolution")=="1920x1080", "Receipt resolution mismatch"
+          assert 3.0 <= float(receipt.get("duration_seconds",0)) <= 5.0, "Receipt duration mismatch"
+          assert receipt.get("video_codec")=="h264", "Receipt codec mismatch"
+          print(json.dumps({"path":str(video),"bytes":video.stat().st_size,"resolution":"1920x1080","duration_seconds":duration,"codec":"h264"},indent=2))
+          PY
+      - name: Upload verified video and receipt
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kaggle-wan21-anime-p3
+          path: |
+            artifacts/**/anime-shot-1080p.mp4
+            artifacts/**/receipt.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kaggle-wan21-p3-diagnostics
+          path: kaggle-diagnostics/
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Remove Kaggle credentials
+        if: always()
+        run: rm -f "$HOME/.kaggle/kaggle.json"
