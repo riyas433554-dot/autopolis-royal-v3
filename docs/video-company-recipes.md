@@ -34,7 +34,7 @@ This routing is partly implemented. The Wan ZeroGPU and FFmpeg motion-graphics l
 
 **Model warning:** Wan2.1 T2V 1.3B is not the standard Wan2.1 I2V checkpoint. This lane uses the documented Wan2.1 Fun Control 1.3B model with a reference image and control video. Free GPU availability and VRAM are variable.
 
-## Cinematic — Blender + FFmpeg + Piper
+## Cinematic — Blender + FFmpeg + Piper (planned Blender adapter; runtime uses configured free video provider)
 **Lane:** Blender animated scene/camera → Piper narration → FFmpeg grade, mix and encode.
 
 1. Turn the brief into a shot list, camera moves, lighting, palette and timing.
@@ -43,7 +43,7 @@ This routing is partly implemented. The Wan ZeroGPU and FFmpeg motion-graphics l
 4. Assemble, grade, mix and encode with FFmpeg.
 5. Check timing, resolution, FPS, H.264/AAC streams and loudness; archive .blend, script and receipt.
 
-## 3D — Blender
+## 3D — Blender (adapter not integrated yet)
 **Lane:** Blender assets → rig/animation → lighting/render → FFmpeg.
 
 1. Define scale, topology/detail target, materials and animation beats.
@@ -52,7 +52,7 @@ This routing is partly implemented. The Wan ZeroGPU and FFmpeg motion-graphics l
 4. Render final frames and assemble with FFmpeg; add approved audio.
 5. Check continuity, textures, clipping, render completeness and ffprobe metadata.
 
-## Explainer — Manim + SVG/diagrams + Piper + FFmpeg
+## Explainer — Manim + SVG/diagrams + Piper + FFmpeg (planned; runtime currently uses FFmpeg motion graphics)
 **Lane:** Manim Community motion graphics + SVG/diagram assets → Piper voice → FFmpeg.
 
 1. Convert the script into a timed storyboard with one visual claim per beat.
@@ -61,7 +61,7 @@ This routing is partly implemented. The Wan ZeroGPU and FFmpeg motion-graphics l
 4. Add original/licensed music quietly; render and assemble.
 5. Verify labels, chart values, subtitles and narration against the approved script.
 
-## Talking-head — LivePortrait + authorized voice + FFmpeg
+## Talking-head — LivePortrait + authorized voice + FFmpeg (adapter not integrated yet)
 **Lane:** LivePortrait portrait animation → Piper or supplied/consented voice → FFmpeg.
 
 1. Obtain explicit permission for the portrait and voice; do not impersonate a real person without authorization.
