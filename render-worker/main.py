@@ -1339,7 +1339,7 @@ def _render_provider_for_payload(payload: dict) -> str:
 
     configured = os.getenv("VIDEO_RENDER_PROVIDER", "hf_zerogpu").strip().lower()
     if configured == "agnes_video":
-        raise RuntimeError("Agnes is a hosted provider and is disabled by the free-only policy")
+        raise RuntimeError("Agnes paid or hosted provider is disabled by the free-only policy")
     if configured not in {"hf_zerogpu", "ai_video_studio", "ltx_zerogpu"}:
         raise RuntimeError("Configured provider is not allowed by the free-only policy")
     if pipeline == "anime":
