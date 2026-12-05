@@ -75,3 +75,13 @@ test('unknown pipeline values fail closed to the default cinematic lane', () => 
   assert.equal(route.pipeline, 'cinematic');
   assert.equal(route.allow_paid_providers, false);
 });
+
+test('routes existing-footage editing requests to FFmpeg', () => {
+  const route = resolveVideoPipeline({
+    deliverable_type: 'video',
+    title: 'Editing task',
+    description: 'Assemble existing clips into a finished video',
+  });
+  assert.equal(route.pipeline, 'editing');
+  assert.equal(route.engine, 'ffmpeg');
+});
