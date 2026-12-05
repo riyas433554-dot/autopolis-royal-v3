@@ -25,7 +25,7 @@ import socket
 import requests
 from gradio_client import Client
 from fastapi import FastAPI, Header, HTTPException
-from pydantic import BaseModel, Field, HttpUrl, field_validator
+from pydantic import BaseModel, Field, HttpUrl, ValidationInfo, field_validator
 from provider_router import resolve_render_provider
 from durable_queue import DurableQueueClient
 
@@ -44,11 +44,11 @@ class RenderJobRequest(BaseModel):
     deliverable_type: Literal["video", "reel", "anime", "movie"]
     script: str = Field(min_length=1, max_length=120000)
     profile: str = Field(default="cinematic", max_length=40)
+    video_pipeline: Literal["anime", "cinematic", "3d", "explainer", "talking-head", "motion-graphics", "editing"] = "cinematic"
     resolution: Literal["source", "720p", "1080p", "1440p"] = "source"
     callback_url: HttpUrl
     private_test: bool = False
     reference_url: HttpUrl | None = None
-    video_pipeline: Literal["anime", "cinematic", "3d", "explainer", "talking-head", "motion-graphics", "editing"] = "cinematic"
     render_engine: str = Field(default="wan-zerogpu", max_length=80)
     recipe: str = Field(default="cinematic-wan-zerogpu", max_length=120)
     provider_policy: Literal["free_self_hosted_only"] = "free_self_hosted_only"
@@ -90,8 +90,11 @@ class RenderJobRequest(BaseModel):
 
     @field_validator("resolution")
     @classmethod
-    def require_enabled_high_resolution_provider(cls, value: str) -> str:
-        provider = os.getenv("VIDEO_RENDER_PROVIDER", "hf_zerogpu").strip().lower()
+    def require_enabled_high_resolution_provider(cls, value: str, info: ValidationInfo) -> str:
+        pipeline = info.data.get("video_pipeline", "cinematic")
+        if pipeline in {"motion-graphics", "explainer"}:
+            return value
+        provider = "hf_zerogpu" if pipeline == "anime" else os.getenv("VIDEO_RENDER_PROVIDER", "hf_zerogpu").strip().lower()
         ltx_enabled = os.getenv("LTX_ZEROGPU_ENABLED", "false").strip().lower() in {"1", "true", "yes"}
         agnes_enabled = os.getenv("AGNES_VIDEO_ENABLED", "false").strip().lower() in {"1", "true", "yes"}
         resolve_render_provider(
