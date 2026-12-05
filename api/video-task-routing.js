@@ -19,12 +19,12 @@ export function resolveVideoTaskInputs(task, request = {}) {
 
 const VIDEO_PIPELINES = Object.freeze({
   anime: { pipeline: 'anime', engine: 'wan-zerogpu', recipe: 'anime-wan-zerogpu' },
-  cinematic: { pipeline: 'cinematic', engine: 'wan-zerogpu', recipe: 'cinematic-wan-zerogpu' },
-  '3d': { pipeline: '3d', engine: 'blender', recipe: '3d-blender' },
+  cinematic: { pipeline: 'cinematic', engine: 'configured-free-video-provider', recipe: 'cinematic-free-provider' },
+  '3d': { pipeline: '3d', engine: 'blender', recipe: '3d-blender-not-yet-integrated' },
   explainer: { pipeline: 'explainer', engine: 'ffmpeg-motion-graphics', recipe: 'explainer-motion-graphics' },
-  'talking-head': { pipeline: 'talking-head', engine: 'liveportrait', recipe: 'talking-head-liveportrait' },
+  'talking-head': { pipeline: 'talking-head', engine: 'liveportrait-not-yet-integrated', recipe: 'talking-head-liveportrait' },
   'motion-graphics': { pipeline: 'motion-graphics', engine: 'ffmpeg-motion-graphics', recipe: 'motion-graphics-ffmpeg' },
-  editing: { pipeline: 'editing', engine: 'ffmpeg', recipe: 'editing-ffmpeg' },
+  editing: { pipeline: 'editing', engine: 'ffmpeg-source-editor-not-yet-integrated', recipe: 'editing-ffmpeg' },
 });
 
 function normalizedText(task) {
