@@ -92,3 +92,8 @@ Example metadata (replace placeholders with the real account and slug):
 5. Add concurrency protection and bounded retry policy before autonomous dispatch.
 
 **No automation was triggered as part of this plan.**
+
+## Official references
+- Kaggle CLI kernels command reference: https://github.com/Kaggle/kaggle-cli/blob/main/docs/kernels.md
+- Kaggle CLI authentication reference: https://github.com/Kaggle/kaggle-cli/blob/main/skills/references/auth.md
+- Kaggle public API and authentication overview: https://www.kaggle.com/docs/api
