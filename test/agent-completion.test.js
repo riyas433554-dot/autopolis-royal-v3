@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { hasCodeDeliverableEvidence, isExplicitlyIncomplete } from '../agent-completion.js';
+import { buildDeterministicFallback, hasCodeDeliverableEvidence, isExplicitlyIncomplete } from '../agent-completion.js';
 
 test('explicit partial, incomplete and blocked statuses are not accepted as complete', () => {
   assert.equal(isExplicitlyIncomplete('Completion status: PARTIAL\nSome work remains.'), true);
@@ -136,3 +136,51 @@ test('report tasks do not require code artifacts', () => {
   }), true);
 });
 
+
+
+test('deterministic code fallback requires source and test artifacts written in this run', () => {
+  const task = { deliverable_type: 'code', team_id: '14f3c3a4-2862-4985-a43b-f0c9be8ac8c9' };
+  const messages = [
+    { role: 'assistant', tool_calls: [
+      { id: 'source-write', function: { name: 'write_artifact_file' } },
+      { id: 'test-write', function: { name: 'write_artifact_file' } },
+    ] },
+    { role: 'tool', tool_call_id: 'source-write', content: JSON.stringify({ ok: true, path: 'app/src/main/java/com/hermes/assistant/Queue.kt' }) },
+    { role: 'tool', tool_call_id: 'test-write', content: JSON.stringify({ ok: true, path: 'app/src/test/java/com/hermes/assistant/QueueTest.kt' }) },
+  ];
+  const manifest = [
+    { path: 'app/src/main/java/com/hermes/assistant/Queue.kt', size_bytes: 800, content: 'class Queue { fun add() {} }' },
+    { path: 'app/src/test/java/com/hermes/assistant/QueueTest.kt', size_bytes: 300, content: '@Test fun queuePreservesOrder() {}' },
+    { path: 'app/src/main/java/com/hermes/assistant/OldQueue.kt', size_bytes: 800, content: 'class OldQueue { fun add() {} }' },
+  ];
+  const fallback = buildDeterministicFallback({ task, messages, fileManifest: manifest });
+  assert.match(fallback, /Queue.kt/);
+  assert.match(fallback, /QueueTest.kt/);
+  assert.doesNotMatch(fallback, /OldQueue.kt/);
+  assert.match(fallback, /No test or build execution is claimed/);
+});
+
+test('deterministic code fallback refuses stale or incomplete artifacts', () => {
+  const task = { deliverable_type: 'code', team_id: '14f3c3a4-2862-4985-a43b-f0c9be8ac8c9' };
+  const messages = [
+    { role: 'assistant', tool_calls: [{ id: 'write', function: { name: 'write_artifact_file' } }] },
+    { role: 'tool', tool_call_id: 'write', content: JSON.stringify({ ok: true, path: 'app/src/main/java/com/hermes/assistant/Queue.kt' }) },
+  ];
+  const manifest = [
+    { path: 'app/src/main/java/com/hermes/assistant/Queue.kt', size_bytes: 800, content: 'class Queue { fun add() {} }' },
+    { path: 'app/src/test/java/com/hermes/assistant/OldQueueTest.kt', size_bytes: 300, content: '@Test fun oldTest() {}' },
+  ];
+  assert.equal(buildDeterministicFallback({ task, messages, fileManifest: manifest }), '');
+});
+
+test('report fallback lists real tool outcomes without inventing test claims', () => {
+  const task = { deliverable_type: 'report' };
+  const messages = [
+    { role: 'assistant', tool_calls: [{ id: 'read', function: { name: 'read_repository_file' } }] },
+    { role: 'tool', tool_call_id: 'read', content: JSON.stringify({ ok: true, path: 'api/tasks.js' }) },
+  ];
+  const fallback = buildDeterministicFallback({ task, messages, fileManifest: [] });
+  assert.match(fallback, /read_repository_file: succeeded/);
+  assert.match(fallback, /api\/tasks\.js/);
+  assert.match(fallback, /does not claim tests/);
+});
