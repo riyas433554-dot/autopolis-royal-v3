@@ -37,3 +37,41 @@ test('keeps reference-matched public video requirements when an account is selec
     reference_url: 'https://example.com/reference.mp4',
   }).ready, true);
 });
+
+
+import { resolveVideoPipeline } from '../api/video-task-routing.js';
+
+test('routes anime tasks to the Wan/ComfyUI lane', () => {
+  const route = resolveVideoPipeline({ deliverable_type: 'anime', title: 'Anime short' });
+  assert.equal(route.pipeline, 'anime');
+  assert.equal(route.engine, 'comfyui-wan');
+  assert.equal(route.provider_policy, 'free_self_hosted_only');
+  assert.equal(route.allow_paid_providers, false);
+});
+
+test('routes 3D and Blender tasks to Blender instead of the anime lane', () => {
+  const route = resolveVideoPipeline({ deliverable_type: '3d', title: 'Product turntable' });
+  assert.equal(route.pipeline, '3d');
+  assert.equal(route.engine, 'blender');
+});
+
+test('routes explainer and talking-head briefs to their specialist lanes', () => {
+  assert.equal(resolveVideoPipeline({ deliverable_type: 'video', title: 'Animated explainer with diagrams' }).engine, 'manim');
+  assert.equal(resolveVideoPipeline({ deliverable_type: 'video', title: 'Talking head presenter' }).engine, 'liveportrait');
+});
+
+test('explicit pipeline selection takes precedence over keyword detection', () => {
+  const route = resolveVideoPipeline({
+    deliverable_type: 'video',
+    video_pipeline: 'cinematic',
+    title: 'Anime character in a city',
+  });
+  assert.equal(route.pipeline, 'cinematic');
+  assert.equal(route.engine, 'blender');
+});
+
+test('unknown pipeline values fail closed to the default cinematic lane', () => {
+  const route = resolveVideoPipeline({ deliverable_type: 'video', video_pipeline: 'paid-api' });
+  assert.equal(route.pipeline, 'cinematic');
+  assert.equal(route.allow_paid_providers, false);
+});
