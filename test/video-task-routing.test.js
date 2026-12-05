@@ -41,7 +41,7 @@ test('keeps reference-matched public video requirements when an account is selec
 
 import { resolveVideoPipeline } from '../api/video-task-routing.js';
 
-test('routes anime tasks to the Wan/ComfyUI lane', () => {
+test('routes anime tasks to the Wan ZeroGPU lane', () => {
   const route = resolveVideoPipeline({ deliverable_type: 'anime', title: 'Anime short' });
   assert.equal(route.pipeline, 'anime');
   assert.equal(route.engine, 'wan-zerogpu');
@@ -57,7 +57,7 @@ test('routes 3D and Blender tasks to Blender instead of the anime lane', () => {
 
 test('routes explainer and talking-head briefs to their specialist lanes', () => {
   assert.equal(resolveVideoPipeline({ deliverable_type: 'video', title: 'Animated explainer with diagrams' }).engine, 'ffmpeg-motion-graphics');
-  assert.equal(resolveVideoPipeline({ deliverable_type: 'video', title: 'Talking head presenter' }).engine, 'liveportrait');
+  assert.equal(resolveVideoPipeline({ deliverable_type: 'video', title: 'Talking head presenter' }).engine, 'liveportrait-not-yet-integrated');
 });
 
 test('explicit pipeline selection takes precedence over keyword detection', () => {
@@ -83,5 +83,5 @@ test('routes existing-footage editing requests to FFmpeg', () => {
     description: 'Assemble existing clips into a finished video',
   });
   assert.equal(route.pipeline, 'editing');
-  assert.equal(route.engine, 'ffmpeg');
+  assert.equal(route.engine, 'ffmpeg-source-editor-not-yet-integrated');
 });
