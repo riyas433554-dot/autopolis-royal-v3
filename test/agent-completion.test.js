@@ -71,20 +71,25 @@ test('Android code tasks require real source and test artifacts', () => {
 
 test('Android unified patches must contain both source and regression-test changes', () => {
   const task = { deliverable_type: 'code', team_id: '14f3c3a4-2862-4985-a43b-f0c9be8ac8c9' };
+  const patchPath = 'patches/android/task-133.patch';
   assert.equal(hasCodeDeliverableEvidence({
-    task,
-    output: 'Patch created.',
-    fileManifest: [{ path: 'patches/android/task-133.patch', size_bytes: 1500, content: '--- a/app/src/main/MainActivity.kt\\n+++ b/app/src/main/MainActivity.kt\\n+class MainActivity' }],
+    task, output: 'Patch created.',
+    fileManifest: [{ path: patchPath, size_bytes: 1500, content: [
+      '--- a/app/src/main/MainActivity.kt', '+++ b/app/src/main/MainActivity.kt', '+class MainActivity',
+    ].join('\\n') }],
   }), false);
   assert.equal(hasCodeDeliverableEvidence({
-    task,
-    output: 'Patch includes only a test.',
-    fileManifest: [{ path: 'patches/android/task-133.patch', size_bytes: 1500, content: '--- a/app/src/test/java/QueueTest.kt\\n+++ b/app/src/test/java/QueueTest.kt\\n+@Test fun rapidSendsAreQueued() { assertTrue(true) }' }],
+    task, output: 'Patch includes only a test.',
+    fileManifest: [{ path: patchPath, size_bytes: 1500, content: [
+      '--- a/app/src/test/java/QueueTest.kt', '+++ b/app/src/test/java/QueueTest.kt', '+@Test fun rapidSendsAreQueued() { assertTrue(true) }',
+    ].join('\\n') }],
   }), false);
   assert.equal(hasCodeDeliverableEvidence({
-    task,
-    output: 'Patch includes implementation and regression test.',
-    fileManifest: [{ path: 'patches/android/task-133.patch', size_bytes: 1900, content: '--- a/app/src/main/MainActivity.kt\\n+++ b/app/src/main/MainActivity.kt\\n+class MainActivity { fun send() {} }\\n--- a/app/src/test/java/QueueTest.kt\\n+++ b/app/src/test/java/QueueTest.kt\\n+@Test fun rapidSendsAreQueued() { assertTrue(true) }' }],
+    task, output: 'Patch includes implementation and regression test.',
+    fileManifest: [{ path: patchPath, size_bytes: 1900, content: [
+      '--- a/app/src/main/MainActivity.kt', '+++ b/app/src/main/MainActivity.kt', '+class MainActivity { fun send() {} }',
+      '--- a/app/src/test/java/QueueTest.kt', '+++ b/app/src/test/java/QueueTest.kt', '+@Test fun rapidSendsAreQueued() { assertTrue(true) }',
+    ].join('\\n') }],
   }), true);
 });
 
@@ -107,15 +112,19 @@ test('Autopolis code tasks require real source and test artifacts', () => {
 
 test('Autopolis unified patches must contain both source and regression-test changes', () => {
   const task = { deliverable_type: 'code', team_id: 'f22f48dd-2085-4265-9b0e-cdedc11ef20b' };
+  const patchPath = 'patches/vyom-factory/task-144.diff';
   assert.equal(hasCodeDeliverableEvidence({
-    task,
-    output: 'Patch created.',
-    fileManifest: [{ path: 'patches/vyom-factory/task-144.diff', size_bytes: 1200, content: '--- a/task-runner.js\\n+++ b/task-runner.js\\n+return true;' }],
+    task, output: 'Patch created.',
+    fileManifest: [{ path: patchPath, size_bytes: 1200, content: [
+      '--- a/task-runner.js', '+++ b/task-runner.js', '+return true;',
+    ].join('\\n') }],
   }), false);
   assert.equal(hasCodeDeliverableEvidence({
-    task,
-    output: 'Patch includes implementation and regression test.',
-    fileManifest: [{ path: 'patches/vyom-factory/task-144.diff', size_bytes: 1600, content: "--- a/task-runner.js\\n+++ b/task-runner.js\\n+return true;\\n--- a/test/task-runner.test.js\\n+++ b/test/task-runner.test.js\\n+test('retry', () => assert.ok(true));" }],
+    task, output: 'Patch includes implementation and regression test.',
+    fileManifest: [{ path: patchPath, size_bytes: 1600, content: [
+      '--- a/task-runner.js', '+++ b/task-runner.js', '+return true;',
+      '--- a/test/task-runner.test.js', '+++ b/test/task-runner.test.js', "+test('retry', () => assert.ok(true));",
+    ].join('\\n') }],
   }), true);
 });
 
