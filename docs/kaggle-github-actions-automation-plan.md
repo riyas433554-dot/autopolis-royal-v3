@@ -1,30 +1,26 @@
-# GitHub Actions → Kaggle Kernel Automation Plan
+# GitHub Actions → Kaggle Kernel Automation (one-page plan)
 
-**Status: DESIGN ONLY.** No Kaggle kernel was pushed or run for this change.
+**Status: DESIGN ONLY — no Kaggle push or execution has been triggered.**
 
 ## Flow
-1. A Video Company task creates a notebook/script plus kernel-metadata.json on a feature branch.
-2. A GitHub Actions workflow starts only through explicit workflow_dispatch (or a later approved gate); never on every push.
-3. Runner checks out the exact commit, installs the official Kaggle CLI, validates metadata and confirms the target kernel slug.
+1. Video Company prepares a notebook/script and kernel-metadata.json in a dedicated folder on a feature branch.
+2. A dedicated GitHub Actions workflow is manual-only (workflow_dispatch). No push trigger.
+3. Runner checks out the exact commit, installs a pinned Kaggle CLI version, validates the metadata and kernel slug.
 4. Authenticate from a GitHub Actions secret, then run:
-   kaggle kernels push -p <folder> --timeout <seconds> --accelerator NvidiaTeslaT4
-   Important: kernels push uploads a version and starts execution unless --no-run is supplied.
-5. Poll: kaggle kernels status <owner>/<slug>. Collect logs with kaggle kernels logs <owner>/<slug>.
-6. Download outputs with kaggle kernels output <owner>/<slug> -p artifacts.
-7. Validate MP4/WAV/receipt with ffprobe; upload only deliverables as a GitHub Actions artifact. Record commit SHA, kernel URL, status, artifact sizes and stream metadata.
+   kaggle kernels push -p <folder> --timeout 21600 --accelerator NvidiaTeslaT4
+   A normal push creates/updates a kernel version **and starts the run**. Use --no-run for upload-only validation.
+5. Poll kaggle kernels status <owner>/<slug> with a bounded timeout; collect kaggle kernels logs <owner>/<slug>.
+6. Download outputs with kaggle kernels output <owner>/<slug> -p artifacts. Validate MP4/WAV/receipt with ffprobe and upload only deliverables as a GitHub artifact.
 
-## Required secrets
-**Preferred current auth:** KAGGLE_API_TOKEN — create an API token in Kaggle account settings and store it as a GitHub repository or environment secret. Never print, echo, embed in notebook source or upload it as an artifact.
+## Secrets
+- **Preferred:** KAGGLE_API_TOKEN — create an API token in Kaggle account settings; save it as a GitHub Actions environment/repository secret.
+- **Legacy fallback only:** KAGGLE_USERNAME and KAGGLE_KEY.
+- Never print, echo, commit, place in notebook cells or upload credentials. Scope secrets to the manual workflow/environment; rotate if exposed. Kaggle CLI also supports ~/.kaggle/kaggle.json, but Actions should materialize it only from secrets with restrictive permissions and delete it after use.
 
-**Legacy alternative only if token auth is unavailable:** KAGGLE_USERNAME and KAGGLE_KEY. Do not store both auth methods unless needed. Prefer an environment-scoped secret and restrict which workflow/ref can access it. Rotate/revoke if exposed. Kaggle also supports ~/.kaggle/kaggle.json; in Actions it must be created from secrets with restrictive permissions and deleted after use.
+## Kernel folder
+Must contain the notebook/script referenced by kernel-metadata.json. Metadata identifies owner/slug, title, language, kernel type and code filename; it also declares GPU/internet requirements and any data sources. Pin dependencies and validate metadata before push.
 
-## Kernel folder contract
-The folder passed to kaggle kernels push -p must contain:
-- Notebook/script named by metadata.
-- kernel-metadata.json with owner/kernel slug, title, language, kernel type, code file and required data/model sources.
-- Pinned dependency installation steps; do not assume ComfyUI, FFmpeg or model weights are preinstalled.
-
-Example metadata (replace placeholders with the real account and slug):
+Example metadata values (replace placeholders):
     {
       "id": "KAGGLE_OWNER/autopolis-video-company-p3",
       "title": "Autopolis Video Company P3",
@@ -36,17 +32,9 @@ Example metadata (replace placeholders with the real account and slug):
       "enable_internet": true
     }
 
-## Proposed workflow skeleton — not committed/enabled
-    name: Kaggle video job
+## Minimal workflow skeleton (proposal only)
     on:
       workflow_dispatch:
-        inputs:
-          kernel_path:
-            description: Folder containing notebook and kernel-metadata.json
-            required: true
-            default: kaggle/video-company-p3
-    permissions:
-      contents: read
     jobs:
       push-and-collect:
         runs-on: ubuntu-latest
@@ -55,13 +43,13 @@ Example metadata (replace placeholders with the real account and slug):
           - uses: actions/setup-python@v5
             with:
               python-version: "3.11"
-          - run: python -m pip install --upgrade kaggle
+          - run: python -m pip install "kaggle==<tested-version>"
           - name: Push and run
             env:
               KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
             run: |
               test -n "$KAGGLE_API_TOKEN"
-              kaggle kernels push -p "${{ inputs.kernel_path }}" --timeout 21600 --accelerator NvidiaTeslaT4
+              kaggle kernels push -p kaggle/video-company-p3 --timeout 21600 --accelerator NvidiaTeslaT4
           - name: Collect
             env:
               KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
@@ -77,23 +65,7 @@ Example metadata (replace placeholders with the real account and slug):
               path: artifacts/
               if-no-files-found: error
 
-## Risks and controls
-- GPU entitlement, accelerator availability, internet and account quotas are controlled by Kaggle; successful API push does not guarantee GPU allocation.
-- CLI evolves: pin a tested CLI version and validate accelerator names, metadata fields and status output before enabling.
-- A normal push is a remote execution action. Keep behind manual dispatch; use --no-run for upload-only validation.
-- Do not put Google Drive OAuth/service-account keys in notebook cells. Prefer Kaggle kernel output, then Actions artifact. Design Drive delivery separately if later required.
-- Bound polling, avoid repeated pushes, preserve logs on failure, and never report success without an MP4 + receipt passing ffprobe.
+## Risks / enablement
+GPU entitlement, accelerator availability, internet and quotas are Kaggle-controlled; push success does not guarantee a GPU allocation. Bound polling, avoid duplicate pushes, preserve failure logs, and never mark a job complete without a verified MP4 + receipt. Keep the workflow manual until one run passes. User must create the token, set the secret, claim the kernel slug and confirm GPU/internet access. First use --no-run to validate upload; only after explicit approval dispatch one real run. Do not put Drive OAuth credentials in the notebook; retrieve Kaggle kernel output to Actions artifacts first.
 
-## Enablement checklist
-1. User creates a Kaggle API token and adds KAGGLE_API_TOKEN to the selected GitHub Actions environment.
-2. User creates/claims the Kaggle kernel slug and confirms GPU/internet access.
-3. Validate metadata with a no-run push; inspect the kernel page and version.
-4. Only after explicit approval, dispatch one real GPU run and inspect logs, status, outputs and ffprobe receipt.
-5. Add concurrency protection and bounded retry policy before autonomous dispatch.
-
-**No automation was triggered as part of this plan.**
-
-## Official references
-- Kaggle CLI kernels command reference: https://github.com/Kaggle/kaggle-cli/blob/main/docs/kernels.md
-- Kaggle CLI authentication reference: https://github.com/Kaggle/kaggle-cli/blob/main/skills/references/auth.md
-- Kaggle public API and authentication overview: https://www.kaggle.com/docs/api
+**Official references:** Kaggle CLI kernels: https://github.com/Kaggle/kaggle-cli/blob/main/docs/kernels.md · Auth: https://github.com/Kaggle/kaggle-cli/blob/main/skills/references/auth.md · API overview: https://www.kaggle.com/docs/api
