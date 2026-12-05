@@ -39,9 +39,9 @@ jobs:
         run: |
           git fetch origin main --depth=1
           mapfile -t changed_files < <(git diff --name-only origin/main...HEAD | grep -E '\.(js|jsx|ts|tsx|mjs|cjs)$' || true)
-          if (("\${#changed_files[@]}" > 0)); then
-            printf 'Linting %s changed source/test files\n' "\${#changed_files[@]}"
-            npx eslint "\${changed_files[@]}"
+          if (("${#changed_files[@]}" > 0)); then
+            printf 'Linting %s changed source/test files\n' "${#changed_files[@]}"
+            npx eslint "${changed_files[@]}"
           else
             echo "No changed JavaScript/TypeScript files to lint."
           fi
