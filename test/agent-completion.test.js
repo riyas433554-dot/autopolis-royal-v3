@@ -184,3 +184,26 @@ test('report fallback lists real tool outcomes without inventing test claims', (
   assert.match(fallback, /api\/tasks\.js/);
   assert.match(fallback, /does not claim tests/);
 });
+
+
+test('source patch plus a separate current-run regression test file is valid code evidence', () => {
+  const task = { deliverable_type: 'code', team_id: 'f22f48dd-2085-4265-9b0e-cdedc11ef20b' };
+  const manifest = [
+    {
+      path: 'patches/vyom-factory/task-160.patch',
+      size_bytes: 1200,
+      content: [
+        '--- a/task-runner.js',
+        '+++ b/task-runner.js',
+        '+export function computeBackoff() { return 1000; }',
+      ].join('\n'),
+    },
+    {
+      path: 'test/task-runner.test.js',
+      size_bytes: 500,
+      content: "test('retry backoff is bounded', () => assert.ok(true));",
+    },
+  ];
+  assert.equal(hasCodeDeliverableEvidence({ task, fileManifest: manifest }), true);
+  assert.equal(hasCodeDeliverableEvidence({ task, fileManifest: [manifest[0]] }), false);
+});
