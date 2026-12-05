@@ -27,23 +27,28 @@ function containsTestCode(content) {
     && /(?:\btest\s*\(|\bdescribe\s*\(|\bit\s*\(|@Test\b|\bfun\s+test[A-Z_]|\bdef\s+test_)/i.test(content);
 }
 
-function hasPatchArtifact(file) {
+function hasPatchArtifact(task, file) {
   if (typeof file?.path !== 'string'
     || !/^patches\/(?:android|memory|intelligence|vyom-factory|integration)\//.test(file.path)
     || !PATCH_EXTENSION.test(file.path)
     || Number(file.size_bytes) < 200
     || typeof file.content !== 'string') return false;
   const lines = file.content.split(/\r?\n/);
-  const hasUnifiedDiff = lines.some(line => line.startsWith('--- a/'))
-    && lines.some(line => line.startsWith('+++ b/'));
-  const changedTestFile = lines.some(line =>
-    (line.startsWith('--- a/') || line.startsWith('diff --git '))
-      && /(?:^|\/)(?:test|tests|androidTest)\//.test(line)
+  const changedPaths = lines
+    .filter(line => line.startsWith('+++ b/') || line.startsWith('diff --git '))
+    .map(line => line.replace(/^\+\+\+ b\//, '').replace(/^diff --git a\/([^ ]+) b\//, '$1'));
+  const sourceChanged = changedPaths.some(path =>
+    allowedRepositorySourcePath(task?.team_id, path)
+      && !isTestArtifactPath(task, path)
+      && CODE_EXTENSION.test(path)
+  );
+  const testChanged = changedPaths.some(path =>
+    allowedRepositorySourcePath(task?.team_id, path) && isTestArtifactPath(task, path)
   );
   const addedTestCode = lines.some(line =>
-    line.startsWith('+') && containsTestCode(line.slice(1))
+    line.startsWith('+') && !line.startsWith('+++') && containsTestCode(line.slice(1))
   );
-  return hasUnifiedDiff && changedTestFile && addedTestCode;
+  return sourceChanged && testChanged && addedTestCode;
 }
 
 function hasRepositorySourceArtifact(task, file) {
@@ -61,12 +66,6 @@ function hasTestFileArtifact(task, file) {
     && CODE_EXTENSION.test(file.path)
     && Number(file.size_bytes) >= 80
     && containsTestCode(file.content);
-}
-
-function hasVerifiedCommitEvidence(output) {
-  return /\b(?:commit(?:ted)?|pull request|pr)\b/i.test(output)
-    && /\b[0-9a-f]{7,40}\b/i.test(output)
-    && /\b(?:tests?\s+(?:pass(?:ed)?|run)|ci\s+(?:pass(?:ed)?|green)|build\s+(?:pass(?:ed)?|succeeded))\b/i.test(output);
 }
 
 export function isExplicitlyIncomplete(output) {
@@ -88,6 +87,6 @@ export function hasCodeDeliverableEvidence({ task, output, fileManifest } = {}) 
   const files = Array.isArray(fileManifest) ? fileManifest : [];
   const hasSource = files.some(file => hasRepositorySourceArtifact(task, file));
   const hasTest = files.some(file => hasTestFileArtifact(task, file));
-  const hasPatch = files.some(hasPatchArtifact);
-  return (hasSource && hasTest) || hasPatch || hasVerifiedCommitEvidence(text);
+  const hasPatch = files.some(file => hasPatchArtifact(task, file));
+  return (hasSource && hasTest) || hasPatch;
 }
