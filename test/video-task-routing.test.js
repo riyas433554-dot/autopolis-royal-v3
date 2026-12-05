@@ -67,7 +67,7 @@ test('explicit pipeline selection takes precedence over keyword detection', () =
     title: 'Anime character in a city',
   });
   assert.equal(route.pipeline, 'cinematic');
-  assert.equal(route.engine, 'blender');
+  assert.equal(route.engine, 'configured-free-video-provider');
 });
 
 test('unknown pipeline values fail closed to the default cinematic lane', () => {
