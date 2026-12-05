@@ -26,7 +26,7 @@ concurrency:
 
 jobs:
   run-kaggle-kernel:
-    if: github.event_name == 'repository_dispatch' || inputs.confirm_gpu_run == true
+    if: github.event_name == 'repository_dispatch' || github.event_name == 'push' || inputs.confirm_gpu_run == true
     runs-on: ubuntu-latest
     timeout-minutes: 360
     env:
