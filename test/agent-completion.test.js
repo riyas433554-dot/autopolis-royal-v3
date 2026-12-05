@@ -212,3 +212,16 @@ test('source patch plus a separate current-run regression test file is valid cod
 test('diagnostic statements promising to produce a report are still incomplete', () => {
   assert.equal(isExplicitlyIncomplete('Looking at the evidence I can gather, let me produce the diagnostic report.'), true);
 });
+
+
+test('report fallback refuses to mark a required report artifact complete when none was written', () => {
+  const task = {
+    deliverable_type: 'report',
+    description: 'Save the report using write_artifact_file at reports/vyom-repair/failure-root-cause.md.',
+  };
+  const messages = [
+    { role: 'assistant', tool_calls: [{ id: 'write', function: { name: 'write_artifact_file' } }] },
+    { role: 'tool', tool_call_id: 'write', content: JSON.stringify({ ok: true, path: 'reports/vyom-repair/failure-root-cause.md' }) },
+  ];
+  assert.equal(buildDeterministicFallback({ task, messages, fileManifest: [] }), '');
+});
