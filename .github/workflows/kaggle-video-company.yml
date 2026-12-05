@@ -31,8 +31,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 360
     env:
-      KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
-      KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+      KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME1 }}
+      KAGGLE_KEY: ${{ secrets.KAGGLE_KEY1 }}
       KERNEL_DIR: kaggle/video-company-p3
       KERNEL_SLUG: autopolis-video-company-p3
     steps:
@@ -51,8 +51,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test -n "$KAGGLE_USERNAME" || { echo "::error::Missing repository secret KAGGLE_USERNAME"; exit 1; }
-          test -n "$KAGGLE_KEY" || { echo "::error::Missing repository secret KAGGLE_KEY"; exit 1; }
+          test -n "$KAGGLE_USERNAME" || { echo "::error::Missing repository secret KAGGLE_USERNAME1"; exit 1; }
+          test -n "$KAGGLE_KEY" || { echo "::error::Missing repository secret KAGGLE_KEY1"; exit 1; }
           mkdir -p "$HOME/.kaggle"
           python - <<'PY'
           import json, os
@@ -89,7 +89,7 @@ jobs:
           complete=0
           for attempt in $(seq 1 320); do
             if status="$(kaggle kernels status "$kernel" 2>&1)"; then
-              printf '%s\n' "$status" | tee "kaggle-diagnostics/status-$attempt.log"
+              printf '%s\\n' "$status" | tee "kaggle-diagnostics/status-$attempt.log"
               lower="$(printf '%s' "$status" | tr '[:upper:]' '[:lower:]')"
               if [[ "$lower" == *complete* ]]; then complete=1; break; fi
               if [[ "$lower" == *error* || "$lower" == *failed* || "$lower" == *cancel* ]]; then
@@ -98,7 +98,7 @@ jobs:
                 exit 1
               fi
             else
-              printf '%s\n' "$status" | tee "kaggle-diagnostics/status-error-$attempt.log"
+              printf '%s\\n' "$status" | tee "kaggle-diagnostics/status-error-$attempt.log"
             fi
             sleep 60
           done
@@ -113,7 +113,7 @@ jobs:
         run: |
           mkdir -p artifacts
           kaggle kernels output "$KAGGLE_USERNAME/$KERNEL_SLUG" -p artifacts
-          find artifacts -maxdepth 2 -type f -printf '%p %s bytes\n'
+          find artifacts -maxdepth 2 -type f -printf '%p %s bytes\\n'
       - name: Verify MP4, receipt, resolution, codec and duration
         if: success()
         run: |
