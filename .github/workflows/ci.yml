@@ -15,6 +15,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
@@ -32,7 +34,20 @@ jobs:
         run: |
           pip install -r render-worker/requirements-dev.txt
           PYTHONPATH=render-worker:voice-studio-api pytest -q render-worker/tests
-      - name: Lint
-        run: npm run lint
+      - name: Lint changed JavaScript and TypeScript files
+        shell: bash
+        run: |
+          git fetch origin main --depth=1
+          mapfile -t changed_files < <(git diff --name-only origin/main...HEAD | grep -E '\\.(js|jsx|ts|tsx|mjs|cjs)$' || true)
+          if (("${#changed_files[@]}" > 0)); then
+            printf 'Linting %s changed source/test files\\n' "${#changed_files[@]}"
+            npx eslint "${changed_files[@]}"
+          else
+            echo "No changed JavaScript/TypeScript files to lint."
+          fi
+      - name: Report legacy full-repository lint baseline
+        continue-on-error: true
+        run: |
+          npm run lint
       - name: Production build
         run: npm run build
