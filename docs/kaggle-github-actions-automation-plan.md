@@ -24,7 +24,7 @@ The run is successful only if exactly one `anime-shot-1080p.mp4` and one `receip
 ## Known limits / blockers
 - Kaggle GPU queue, T4 availability, account eligibility, internet access, quotas and runtime limits are controlled by Kaggle. A successful kernel push does not guarantee GPU allocation.
 - The notebook installs current ComfyUI from its main branch. Required node names are checked before submission, but the Wan graph has not yet been executed on a Kaggle GPU; runtime API/model compatibility remains an explicit verification gate.
-- Wan weights are large; downloads and VRAM may exceed the free session's available capacity. The workflow is bounded to six hours and fails rather than substituting a CPU/static output.
+- Wan weights are large; downloads and VRAM may exceed the free session's available capacity. The Kaggle kernel is capped at five hours; GitHub polling is capped at 320 minutes within the hosted runner's six-hour job ceiling and fails rather than substituting a CPU/static output.
 - No user input image or Google Drive mount is required. This is text-to-video (T2V), not image-to-video (I2V).
 
 **Official references:** Kaggle CLI install/version: https://pypi.org/project/kaggle/ · CLI docs: https://github.com/Kaggle/kaggle-cli · Kernel API docs: https://github.com/Kaggle/kaggle-cli/blob/main/docs/kernels.md
