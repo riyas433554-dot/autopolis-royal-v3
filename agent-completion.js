@@ -27,16 +27,31 @@ function containsTestCode(content) {
     && /(?:\btest\s*\(|\bdescribe\s*\(|\bit\s*\(|@Test\b|\bfun\s+test[A-Z_]|\bdef\s+test_)/i.test(content);
 }
 
-function hasPatchArtifact(task, file) {
+function patchChangedPaths(file) {
   if (typeof file?.path !== 'string'
     || !/^patches\/(?:android|memory|intelligence|vyom-factory|integration)\//.test(file.path)
     || !PATCH_EXTENSION.test(file.path)
     || Number(file.size_bytes) < 200
-    || typeof file.content !== 'string') return false;
+    || typeof file.content !== 'string') return [];
   const lines = file.content.split(/\r?\n/);
-  const changedPaths = lines
+  if (!lines.some(line => line.startsWith('--- a/')) || !lines.some(line => line.startsWith('+++ b/'))) return [];
+  return lines
     .filter(line => line.startsWith('+++ b/') || line.startsWith('diff --git '))
     .map(line => line.replace(/^\+\+\+ b\//, '').replace(/^diff --git a\/([^ ]+) b\//, '$1'));
+}
+
+function hasSourcePatchArtifact(task, file) {
+  return patchChangedPaths(file).some(path =>
+    allowedRepositorySourcePath(task?.team_id, path)
+      && !isTestArtifactPath(task, path)
+      && CODE_EXTENSION.test(path)
+  );
+}
+
+function hasPatchArtifact(task, file) {
+  const changedPaths = patchChangedPaths(file);
+  if (!changedPaths.length || typeof file.content !== 'string') return false;
+  const lines = file.content.split(/\r?\n/);
   const sourceChanged = changedPaths.some(path =>
     allowedRepositorySourcePath(task?.team_id, path)
       && !isTestArtifactPath(task, path)
@@ -86,8 +101,9 @@ export function hasCodeDeliverableEvidence({ task, fileManifest } = {}) {
   const files = Array.isArray(fileManifest) ? fileManifest : [];
   const hasSource = files.some(file => hasRepositorySourceArtifact(task, file));
   const hasTest = files.some(file => hasTestFileArtifact(task, file));
+  const hasSourcePatch = files.some(file => hasSourcePatchArtifact(task, file));
   const hasPatch = files.some(file => hasPatchArtifact(task, file));
-  return (hasSource && hasTest) || hasPatch;
+  return (hasSource && hasTest) || (hasSourcePatch && hasTest) || hasPatch;
 }
 
 
