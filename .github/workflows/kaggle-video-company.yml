@@ -1,6 +1,12 @@
 name: Kaggle Video Company P3
 
 on:
+  push:
+    branches:
+      - feat/piper-1080p-video-batch-20261205
+    paths:
+      - '.github/workflows/kaggle-video-company.yml'
+      - 'kaggle/video-company-p3/**'
   workflow_dispatch:
     inputs:
       confirm_gpu_run:
