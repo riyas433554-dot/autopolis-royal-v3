@@ -1,5 +1,4 @@
 import json
-import re
 import unittest
 from pathlib import Path
 
@@ -49,13 +48,14 @@ class KaggleVideoKernelContractTests(unittest.TestCase):
         self.assertRegex(workflow, r"workflow_dispatch:")
         self.assertIn("repository_dispatch:", workflow)
         self.assertIn("kaggle-video-run", workflow)
-        self.assertIn("KAGGLE_USERNAME", workflow)
-        self.assertIn("KAGGLE_KEY", workflow)
+        self.assertIn("KAGGLE_USERNAME1", workflow)
+        self.assertIn("KAGGLE_KEY1", workflow)
+        self.assertIn("kaggle==1.6.17", workflow)
         self.assertIn("kaggle kernels push", workflow)
         self.assertIn("kaggle kernels status", workflow)
         self.assertIn("kaggle kernels output", workflow)
         self.assertIn("timeout-minutes: 360", workflow)
-        self.assertIn("--timeout 18000", workflow)
+        self.assertNotIn("--timeout 18000", workflow)
         self.assertIn("seq 1 320", workflow)
         self.assertIn("ffprobe", workflow)
         self.assertIn("actions/upload-artifact@v4", workflow)
