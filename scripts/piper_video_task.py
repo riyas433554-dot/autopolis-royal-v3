@@ -34,8 +34,6 @@ def main() -> None:
     )
     (out / "narration.txt").write_text(narration_text, encoding="utf-8")
     wav = out / "narration.wav"
-    run([a.piper, "--model", a.model, "--output_file", str(wav)],
-        out / "piper.log", timeout=300) if False else None
     # Piper CLI reads text from stdin.
     p = subprocess.run([a.piper, "--model", a.model, "--output_file", str(wav)],
                        input=narration_text, text=True, stdout=subprocess.PIPE,
@@ -118,7 +116,7 @@ bpy.ops.render.render(animation=True)
          "-i", str(wav), "-t", "10", "-vf",
          "eq=contrast=1.08:saturation=1.15:brightness=-0.015,format=yuv420p",
          "-c:v", "libx264", "-preset", "medium", "-crf", "19",
-         "-c:a", "aac", "-b:a", "192k", "-shortest", str(video)],
+         "-af", "apad", "-c:a", "aac", "-b:a", "192k", str(video)],
         out / "ffmpeg-assemble.log", timeout=900)
     probe = json.loads(run(["ffprobe", "-v", "error", "-show_streams",
                             "-show_format", "-of", "json", str(video)],
