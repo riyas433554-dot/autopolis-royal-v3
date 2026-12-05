@@ -14,7 +14,7 @@ The API router resolves each video task to one specialist lane before dispatch:
 - `editing` → FFmpeg
 - Unspecified generic video → cinematic Blender recipe
 
-A task may set `video_pipeline` explicitly to one of: `anime`, `cinematic`, `3d`, `explainer`, `talking-head`, `motion-graphics`, or `editing`. Explicit selection takes precedence over keyword detection.
+Keep the task deliverable type as `video`, `reel`, `anime`, or `movie` so the existing render dispatch lifecycle is used. Set `video_pipeline` explicitly on the task to one of: `anime`, `cinematic`, `3d`, `explainer`, `talking-head`, `motion-graphics`, or `editing`. Explicit selection takes precedence over keyword detection.
 
 **Provider policy is fail-closed:** every render payload sets `provider_policy=free_self_hosted_only` and `allow_paid_providers=false`. The render service must return `provider_mode=free` or `provider_mode=self-hosted`; missing/unknown mode or a `paid_provider_used=true` flag rejects the job. Paid API providers are not eligible by default.
 
