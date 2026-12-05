@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import supabase from './db-client.js';
 import { buildFinalizationMessages } from '../agent-finalizer.js';
-import { hasCodeDeliverableEvidence, isExplicitlyIncomplete } from '../agent-completion.js';
+import { buildDeterministicFallback, getCurrentRunArtifactFiles, hasCodeDeliverableEvidence, isExplicitlyIncomplete } from '../agent-completion.js';
 import { buildCompanyOutput } from './company-output.js';
 import { getLlmConfig, callChatCompletion, responseText } from './llm-runtime.js';
 import { executeAgentTool } from './agent-tools.js';
@@ -385,7 +385,6 @@ export default async function handler(req, res) {
       );
       output = responseText(finalPayload);
     }
-    if (!output) throw new Error('Agent did not produce a final deliverable after finalization attempt');
     let fileManifest = [];
     if (profile.lifecycle_status === 'company') {
       const manifestRpc = task.deliverable_type === 'code' ? 'get_company_artifact_files_for_task' : 'list_company_artifact_files_for_task';
@@ -393,6 +392,14 @@ export default async function handler(req, res) {
       if (manifestError) throw manifestError;
       fileManifest = Array.isArray(manifest) ? manifest : [];
     }
+    const currentFileManifest = profile.lifecycle_status === 'company'
+      ? getCurrentRunArtifactFiles({ messages, fileManifest })
+      : [];
+    if (!output || isExplicitlyIncomplete(output)) {
+      const fallback = buildDeterministicFallback({ task, messages, fileManifest });
+      if (fallback) output = fallback;
+    }
+    if (!output) throw new Error('Agent did not produce a final deliverable after finalization attempt');
     if (isExplicitlyIncomplete(output)) {
       const partialWrite = await supabase.from('tasks').update({
         result: output.slice(0, MAX_OUTPUT_CHARS),
@@ -400,19 +407,19 @@ export default async function handler(req, res) {
       if (partialWrite.error) throw partialWrite.error;
       throw new Error('Agent explicitly reported an incomplete deliverable; team failure detector will reassign it');
     }
-    if (profile.lifecycle_status === 'company' && !hasCodeDeliverableEvidence({ task, output, fileManifest })) {
+    if (profile.lifecycle_status === 'company' && !hasCodeDeliverableEvidence({ task, output, fileManifest: currentFileManifest })) {
       const partialWrite = await supabase.from('tasks').update({
         result: output.slice(0, MAX_OUTPUT_CHARS),
       }).eq('id', taskId).eq('status', 'running').eq('claimed_agent_id', agentId).eq('lease_token', leaseToken);
       if (partialWrite.error) throw partialWrite.error;
-      throw new Error('Company code task produced no repository source patch, code artifact, or verified commit; team failure detector will reassign it');
+      throw new Error('Company code task produced no current-run source and regression-test artifacts; team failure detector will reassign it');
     }
     let result = output.slice(0, MAX_OUTPUT_CHARS);
     if (previewEvidence) result += '\n\nAUTOPOLIS_PREVIEW:' + previewEvidence.kind + '|' + previewEvidence.url;
     let outputRecord = null;
-    if (fileManifest.length) {
-      result += '\n\nPrivate source files created (' + fileManifest.length + '):\n' +
-        fileManifest.map(file => '- ' + file.path + ' · ' + file.size_bytes + ' bytes').join('\n') +
+    if (currentFileManifest.length) {
+      result += '\n\nPrivate source files created (' + currentFileManifest.length + '):\n' +
+        currentFileManifest.map(file => '- ' + file.path + ' · ' + file.size_bytes + ' bytes').join('\n') +
         '\n\nFiles remain private until the owner approves this draft.';
     }
     const companyOutput = buildCompanyOutput({ task, agent: agentRow, profile, result });
