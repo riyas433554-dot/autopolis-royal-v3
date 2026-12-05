@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildDeterministicFallback, hasCodeDeliverableEvidence, isExplicitlyIncomplete } from '../agent-completion.js';
+import { buildDeterministicFallback, hasCodeDeliverableEvidence, hasRequiredReportEvidence, isExplicitlyIncomplete } from '../agent-completion.js';
 
 test('explicit partial, incomplete and blocked statuses are not accepted as complete', () => {
   assert.equal(isExplicitlyIncomplete('Completion status: PARTIAL\nSome work remains.'), true);
@@ -224,4 +224,25 @@ test('report fallback refuses to mark a required report artifact complete when n
     { role: 'tool', tool_call_id: 'write', content: JSON.stringify({ ok: true, path: 'reports/vyom-repair/failure-root-cause.md' }) },
   ];
   assert.equal(buildDeterministicFallback({ task, messages, fileManifest: [] }), '');
+});
+
+
+test('report tasks requiring an artifact accept only a current-run reports file', () => {
+  const task = {
+    deliverable_type: 'report',
+    description: 'Save the report using write_artifact_file at reports/vyom-repair/failure-root-cause.md.',
+  };
+  assert.equal(hasRequiredReportEvidence({ task, fileManifest: [] }), false);
+  assert.equal(hasRequiredReportEvidence({
+    task,
+    fileManifest: [{ path: 'plans/failure-root-cause.md', size_bytes: 900 }],
+  }), false);
+  assert.equal(hasRequiredReportEvidence({
+    task,
+    fileManifest: [{ path: 'reports/vyom-repair/failure-root-cause.md', size_bytes: 900 }],
+  }), true);
+  assert.equal(hasRequiredReportEvidence({
+    task: { deliverable_type: 'report', description: 'Write a brief answer.' },
+    fileManifest: [],
+  }), true);
 });
