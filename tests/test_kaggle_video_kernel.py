@@ -24,6 +24,9 @@ class KaggleVideoKernelContractTests(unittest.TestCase):
     def test_notebook_is_kaggle_native_and_has_single_shot_acceptance_gates(self):
         nb = json.loads(NOTEBOOK.read_text(encoding="utf-8"))
         self.assertEqual(nb["nbformat"], 4)
+        for index, cell in enumerate(nb["cells"]):
+            if cell["cell_type"] == "code":
+                compile("".join(cell["source"]), f"notebook-cell-{index}", "exec")
         code = "\n".join(
             line
             for cell in nb["cells"] if cell["cell_type"] == "code"
