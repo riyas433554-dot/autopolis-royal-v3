@@ -83,7 +83,6 @@ export function isExplicitlyIncomplete(output) {
 
 export function hasCodeDeliverableEvidence({ task, output, fileManifest } = {}) {
   if (task?.deliverable_type !== 'code') return true;
-  const text = typeof output === 'string' ? output : '';
   const files = Array.isArray(fileManifest) ? fileManifest : [];
   const hasSource = files.some(file => hasRepositorySourceArtifact(task, file));
   const hasTest = files.some(file => hasTestFileArtifact(task, file));
