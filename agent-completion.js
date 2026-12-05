@@ -165,6 +165,8 @@ export function buildDeterministicFallback({ task, messages, fileManifest } = {}
   const { operations } = inspectToolResults(messages);
   const files = getCurrentRunArtifactFiles({ messages, fileManifest });
 
+  if (task?.deliverable_type === 'report' && !hasRequiredReportEvidence({ task, fileManifest: files })) return '';
+
   if (task?.deliverable_type === 'code') {
     if (!hasCodeDeliverableEvidence({ task, output: '', fileManifest: files })) return '';
     return [
