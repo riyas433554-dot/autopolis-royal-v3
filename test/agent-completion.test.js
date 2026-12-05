@@ -76,20 +76,20 @@ test('Android unified patches must contain both source and regression-test chang
     task, output: 'Patch created.',
     fileManifest: [{ path: patchPath, size_bytes: 1500, content: [
       '--- a/app/src/main/MainActivity.kt', '+++ b/app/src/main/MainActivity.kt', '+class MainActivity',
-    ].join('\\n') }],
+    ].join('\n') }],
   }), false);
   assert.equal(hasCodeDeliverableEvidence({
     task, output: 'Patch includes only a test.',
     fileManifest: [{ path: patchPath, size_bytes: 1500, content: [
       '--- a/app/src/test/java/QueueTest.kt', '+++ b/app/src/test/java/QueueTest.kt', '+@Test fun rapidSendsAreQueued() { assertTrue(true) }',
-    ].join('\\n') }],
+    ].join('\n') }],
   }), false);
   assert.equal(hasCodeDeliverableEvidence({
     task, output: 'Patch includes implementation and regression test.',
     fileManifest: [{ path: patchPath, size_bytes: 1900, content: [
       '--- a/app/src/main/MainActivity.kt', '+++ b/app/src/main/MainActivity.kt', '+class MainActivity { fun send() {} }',
       '--- a/app/src/test/java/QueueTest.kt', '+++ b/app/src/test/java/QueueTest.kt', '+@Test fun rapidSendsAreQueued() { assertTrue(true) }',
-    ].join('\\n') }],
+    ].join('\n') }],
   }), true);
 });
 
@@ -117,14 +117,14 @@ test('Autopolis unified patches must contain both source and regression-test cha
     task, output: 'Patch created.',
     fileManifest: [{ path: patchPath, size_bytes: 1200, content: [
       '--- a/task-runner.js', '+++ b/task-runner.js', '+return true;',
-    ].join('\\n') }],
+    ].join('\n') }],
   }), false);
   assert.equal(hasCodeDeliverableEvidence({
     task, output: 'Patch includes implementation and regression test.',
     fileManifest: [{ path: patchPath, size_bytes: 1600, content: [
       '--- a/task-runner.js', '+++ b/task-runner.js', '+return true;',
       '--- a/test/task-runner.test.js', '+++ b/test/task-runner.test.js', "+test('retry', () => assert.ok(true));",
-    ].join('\\n') }],
+    ].join('\n') }],
   }), true);
 });
 
