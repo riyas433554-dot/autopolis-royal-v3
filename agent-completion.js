@@ -91,7 +91,7 @@ export function hasCodeDeliverableEvidence({ task, output, fileManifest } = {}) 
 }
 
 
-export function buildDeterministicFallback({ task, messages, fileManifest } = {}) {
+function inspectToolResults(messages) {
   const toolNames = new Map();
   for (const message of Array.isArray(messages) ? messages : []) {
     if (message?.role !== 'assistant' || !Array.isArray(message.tool_calls)) continue;
@@ -124,9 +124,18 @@ export function buildDeterministicFallback({ task, messages, fileManifest } = {}
       });
     }
   }
+  return { operations, writtenPaths };
+}
 
-  const files = (Array.isArray(fileManifest) ? fileManifest : [])
+export function getCurrentRunArtifactFiles({ messages, fileManifest } = {}) {
+  const { writtenPaths } = inspectToolResults(messages);
+  return (Array.isArray(fileManifest) ? fileManifest : [])
     .filter(file => writtenPaths.has(file?.path));
+}
+
+export function buildDeterministicFallback({ task, messages, fileManifest } = {}) {
+  const { operations } = inspectToolResults(messages);
+  const files = getCurrentRunArtifactFiles({ messages, fileManifest });
 
   if (task?.deliverable_type === 'code') {
     if (!hasCodeDeliverableEvidence({ task, output: '', fileManifest: files })) return '';
