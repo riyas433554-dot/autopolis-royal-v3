@@ -18,12 +18,12 @@ export function resolveVideoTaskInputs(task, request = {}) {
 
 
 const VIDEO_PIPELINES = Object.freeze({
-  anime: { pipeline: 'anime', engine: 'comfyui-wan', recipe: 'anime-wan21' },
-  cinematic: { pipeline: 'cinematic', engine: 'blender', recipe: 'cinematic-blender' },
+  anime: { pipeline: 'anime', engine: 'wan-zerogpu', recipe: 'anime-wan-zerogpu' },
+  cinematic: { pipeline: 'cinematic', engine: 'wan-zerogpu', recipe: 'cinematic-wan-zerogpu' },
   '3d': { pipeline: '3d', engine: 'blender', recipe: '3d-blender' },
-  explainer: { pipeline: 'explainer', engine: 'manim', recipe: 'explainer-manim' },
+  explainer: { pipeline: 'explainer', engine: 'ffmpeg-motion-graphics', recipe: 'explainer-motion-graphics' },
   'talking-head': { pipeline: 'talking-head', engine: 'liveportrait', recipe: 'talking-head-liveportrait' },
-  'motion-graphics': { pipeline: 'motion-graphics', engine: 'manim', recipe: 'motion-graphics-manim' },
+  'motion-graphics': { pipeline: 'motion-graphics', engine: 'ffmpeg-motion-graphics', recipe: 'motion-graphics-ffmpeg' },
   editing: { pipeline: 'editing', engine: 'ffmpeg', recipe: 'editing-ffmpeg' },
 });
 
