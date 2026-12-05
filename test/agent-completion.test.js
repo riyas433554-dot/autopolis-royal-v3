@@ -207,3 +207,8 @@ test('source patch plus a separate current-run regression test file is valid cod
   assert.equal(hasCodeDeliverableEvidence({ task, fileManifest: manifest }), true);
   assert.equal(hasCodeDeliverableEvidence({ task, fileManifest: [manifest[0]] }), false);
 });
+
+
+test('diagnostic statements promising to produce a report are still incomplete', () => {
+  assert.equal(isExplicitlyIncomplete('Looking at the evidence I can gather, let me produce the diagnostic report.'), true);
+});
