@@ -1,6 +1,7 @@
 name: Kaggle Video Company P3
 
 on:
+  workflow_call:
   push:
     branches:
       - feat/piper-1080p-video-batch-20261205
@@ -26,7 +27,7 @@ concurrency:
 
 jobs:
   run-kaggle-kernel:
-    if: github.event_name == 'repository_dispatch' || github.event_name == 'push' || inputs.confirm_gpu_run == true
+    if: github.event_name == 'repository_dispatch' || github.event_name == 'workflow_call' || github.event_name == 'push' || inputs.confirm_gpu_run == true
     runs-on: ubuntu-latest
     timeout-minutes: 360
     env:
