@@ -19,7 +19,7 @@ test('finalizer preserves tool results and asks for a complete deliverable', () 
   assert.match(messages.at(-1).content, /tool results/i);
   assert.match(messages.at(-1).content, /complete final deliverable/i);
   assert.match(messages.at(-1).content, /plan, review/i);
-  assert.match(messages.at(-1).content, /verified commit SHA/i);
+  assert.match(messages.at(-1).content, /unified patch containing both changes/i);
 });
 
 test('finalizer does not mutate the original message history', () => {
