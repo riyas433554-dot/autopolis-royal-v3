@@ -2,6 +2,24 @@
 
 **Purpose:** One standard tool lane per deliverable. Every job saves source assets, final MP4, ffprobe JSON receipt and byte sizes.
 
+
+## Runtime routing and provider policy
+
+The API router resolves each video task to one specialist lane before dispatch:
+- `anime` → ComfyUI + Wan
+- `3d` / `blender` / `cgi` → Blender
+- `explainer` → Manim
+- `talking-head` → LivePortrait
+- `motion-graphics` → Manim
+- `editing` → FFmpeg
+- Unspecified generic video → cinematic Blender recipe
+
+A task may set `video_pipeline` explicitly to one of: `anime`, `cinematic`, `3d`, `explainer`, `talking-head`, `motion-graphics`, or `editing`. Explicit selection takes precedence over keyword detection.
+
+**Provider policy is fail-closed:** every render payload sets `provider_policy=free_self_hosted_only` and `allow_paid_providers=false`. The render service must return `provider_mode=free` or `provider_mode=self-hosted`; missing/unknown mode or a `paid_provider_used=true` flag rejects the job. Paid API providers are not eligible by default.
+
+This is routing and an integration contract, not proof that all engines are installed. The external renderer must implement each named engine/recipe and return a truthful provider mode. Until then, a lane is blocked rather than silently falling back to a paid service or pretending a browser preview is a native render.
+
 ## Anime — ComfyUI + Wan2.1 Fun Control 1.3B
 **Lane:** Keyframe image → Wan2.1 Fun Control I2V/control → 3 clips → FFmpeg concat → Real-ESRGAN → Piper + original music → FFmpeg mux.
 
