@@ -1,25 +1,26 @@
 name: Free media toolchain smoke
-
 on:
+  push:
+    branches:
+      - "feat/piper-1080p-video-batch-20261205"
   pull_request:
     paths:
       - "scripts/free_media_smoke.py"
+      - "scripts/piper_video_task.py"
       - ".github/workflows/free-media-smoke.yml"
       - "render-worker/**"
       - "docs/free-video-agent-workbench-2026-12-01.md"
+      - "docs/video-company-10s-shot-brief.md"
+      - "docs/free-gpu-video-feasibility-2026-12-05.md"
   workflow_dispatch:
-
 permissions:
   contents: read
-
 jobs:
   cpu-media-smoke:
-    # Public-repository standard GitHub-hosted runner; no GPU or paid provider.
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-
       - name: Install free CPU tools
         run: |
           sudo apt-get update
@@ -27,31 +28,46 @@ jobs:
           blender --version | head -n 2
           ffmpeg -version | head -n 1
           ffprobe -version | head -n 1
-          espeak-ng --version
-
+      - name: Install Python and Piper TTS
+        run: |
+          python3 -m venv /tmp/piper-venv
+          /tmp/piper-venv/bin/python -m pip install --upgrade pip
+          /tmp/piper-venv/bin/python -m pip install piper-tts
+          /tmp/piper-venv/bin/python -m pip show piper-tts
+      - name: Download one Piper voice model
+        run: |
+          mkdir -p /tmp/piper-model
+          curl --fail --location --retry 3 https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/medium/en_US-lessac-medium.onnx --output /tmp/piper-model/en_US-lessac-medium.onnx
+          curl --fail --location --retry 3 https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/medium/en_US-lessac-medium.onnx.json --output /tmp/piper-model/en_US-lessac-medium.onnx.json
+          test -s /tmp/piper-model/en_US-lessac-medium.onnx
+          test -s /tmp/piper-model/en_US-lessac-medium.onnx.json
       - name: Install Godot 4.4.1 headless
         run: |
-          curl --fail --location --retry 3 \
-            https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip \
-            --output /tmp/godot.zip
+          curl --fail --location --retry 3 https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip --output /tmp/godot.zip
           unzip -q /tmp/godot.zip -d /tmp/godot
           chmod +x /tmp/godot/Godot_v4.4.1-stable_linux.x86_64
           /tmp/godot/Godot_v4.4.1-stable_linux.x86_64 --headless --version
-
-      - name: Validate smoke script syntax
-        run: python3 -m py_compile scripts/free_media_smoke.py
-
-      - name: Run CPU media smoke tests
+      - name: Validate scripts
+        run: python3 -m py_compile scripts/free_media_smoke.py scripts/piper_video_task.py
+      - name: Run Blender, Piper, FFmpeg and Godot CPU batch
         run: |
-          python3 scripts/free_media_smoke.py \
-            --godot /tmp/godot/Godot_v4.4.1-stable_linux.x86_64 \
-            --output /tmp/autopolis-media-smoke
-
-      - name: Upload smoke evidence
-        if: always()
+          python3 scripts/free_media_smoke.py --godot /tmp/godot/Godot_v4.4.1-stable_linux.x86_64 --output /tmp/autopolis-media-smoke
+          /tmp/piper-venv/bin/python scripts/piper_video_task.py --blender "$(command -v blender)" --piper /tmp/piper-venv/bin/piper --model /tmp/piper-model/en_US-lessac-medium.onnx --output /tmp/autopolis-video-task
+      - name: Verify final video metadata and non-empty WAV
+        run: |
+          test -s /tmp/autopolis-video-task/narration.wav
+          test -s /tmp/autopolis-video-task/video-company-shot-10s-1080p.mp4
+          ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height -of csv=p=0 /tmp/autopolis-video-task/video-company-shot-10s-1080p.mp4 | grep -qx 'h264,1920,1080'
+          ffprobe -v error -select_streams a:0 -show_entries stream=codec_name -of csv=p=0 /tmp/autopolis-video-task/video-company-shot-10s-1080p.mp4 | grep -qx 'aac'
+          ffprobe -v error -show_entries format=duration -of csv=p=0 /tmp/autopolis-video-task/video-company-shot-10s-1080p.mp4 | awk '{ if ($1 < 9.95 || $1 > 10.05) exit 1 }'
+      - name: Upload slim deliverables only
+        if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: free-media-smoke-evidence
-          path: /tmp/autopolis-media-smoke/
-          if-no-files-found: warn
+          name: autopolis-piper-blender-1080p-evidence
+          path: |
+            /tmp/autopolis-video-task/video-company-shot-10s-1080p.mp4
+            /tmp/autopolis-video-task/narration.wav
+            /tmp/autopolis-video-task/video-receipt.json
+          if-no-files-found: error
           retention-days: 7
