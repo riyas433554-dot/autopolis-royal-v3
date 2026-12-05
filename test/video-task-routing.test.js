@@ -44,7 +44,7 @@ import { resolveVideoPipeline } from '../api/video-task-routing.js';
 test('routes anime tasks to the Wan/ComfyUI lane', () => {
   const route = resolveVideoPipeline({ deliverable_type: 'anime', title: 'Anime short' });
   assert.equal(route.pipeline, 'anime');
-  assert.equal(route.engine, 'comfyui-wan');
+  assert.equal(route.engine, 'wan-zerogpu');
   assert.equal(route.provider_policy, 'free_self_hosted_only');
   assert.equal(route.allow_paid_providers, false);
 });
@@ -56,7 +56,7 @@ test('routes 3D and Blender tasks to Blender instead of the anime lane', () => {
 });
 
 test('routes explainer and talking-head briefs to their specialist lanes', () => {
-  assert.equal(resolveVideoPipeline({ deliverable_type: 'video', title: 'Animated explainer with diagrams' }).engine, 'manim');
+  assert.equal(resolveVideoPipeline({ deliverable_type: 'video', title: 'Animated explainer with diagrams' }).engine, 'ffmpeg-motion-graphics');
   assert.equal(resolveVideoPipeline({ deliverable_type: 'video', title: 'Talking head presenter' }).engine, 'liveportrait');
 });
 
