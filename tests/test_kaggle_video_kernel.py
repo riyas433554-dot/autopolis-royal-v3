@@ -36,7 +36,7 @@ class KaggleVideoKernelContractTests(unittest.TestCase):
         self.assertIn("EmptyHunyuanLatentVideo", code)
         self.assertIn("KSampler", code)
         self.assertIn("SaveVideo", code)
-        self.assertIn("1920, 1080", code)
+        self.assertIn("(1920,1080)", code)
         self.assertIn("ffprobe", code)
         self.assertIn("receipt.json", code)
         self.assertRegex(code, r"3\.0\s*<=\s*duration\s*<=\s*5\.0")
