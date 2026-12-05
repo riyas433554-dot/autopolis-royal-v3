@@ -89,3 +89,62 @@ export function hasCodeDeliverableEvidence({ task, output, fileManifest } = {}) 
   const hasPatch = files.some(file => hasPatchArtifact(task, file));
   return (hasSource && hasTest) || hasPatch;
 }
+
+
+export function buildDeterministicFallback({ task, messages, fileManifest } = {}) {
+  const toolNames = new Map();
+  for (const message of Array.isArray(messages) ? messages : []) {
+    if (message?.role !== 'assistant' || !Array.isArray(message.tool_calls)) continue;
+    for (const call of message.tool_calls) {
+      if (call?.id && call?.function?.name) toolNames.set(call.id, call.function.name);
+    }
+  }
+
+  const operations = [];
+  const writtenPaths = new Set();
+  for (const message of Array.isArray(messages) ? messages : []) {
+    if (message?.role !== 'tool') continue;
+    const toolName = toolNames.get(message.tool_call_id) || 'tool';
+    let result;
+    try {
+      result = JSON.parse(String(message.content || '{}'));
+    } catch {
+      result = { ok: false, error: 'Tool returned a non-JSON result' };
+    }
+    if (result?.ok === true) {
+      if (toolName === 'write_artifact_file' && typeof result.path === 'string') {
+        writtenPaths.add(result.path);
+      }
+      operations.push({ toolName, status: 'succeeded', path: typeof result.path === 'string' ? result.path : '' });
+    } else {
+      operations.push({
+        toolName,
+        status: 'failed',
+        error: String(result?.error || 'Tool operation failed').slice(0, 240),
+      });
+    }
+  }
+
+  const files = (Array.isArray(fileManifest) ? fileManifest : [])
+    .filter(file => writtenPaths.has(file?.path));
+
+  if (task?.deliverable_type === 'code') {
+    if (!hasCodeDeliverableEvidence({ task, output: '', fileManifest: files })) return '';
+    return [
+      '## Recorded implementation artifacts',
+      'The model returned no usable final summary. This deterministic handoff was generated from successful artifact-write tool results.',
+      ...files.map(file => '- ' + file.path + ' (' + file.size_bytes + ' bytes)'),
+      'Source and regression-test evidence is present in these private task artifacts. No test or build execution is claimed by this fallback.',
+    ].join('\n');
+  }
+
+  if (!operations.length) return '';
+  return [
+    '## Recorded execution evidence',
+    'The model returned no usable final summary. This deterministic handoff lists tool operations actually recorded during this run.',
+    ...operations.map(operation => operation.status === 'succeeded'
+      ? '- ' + operation.toolName + ': succeeded' + (operation.path ? ' — ' + operation.path : '')
+      : '- ' + operation.toolName + ': failed — ' + operation.error),
+    'This summary does not claim tests, builds, repository commits, or outcomes that are not present in the tool results.',
+  ].join('\n');
+}
