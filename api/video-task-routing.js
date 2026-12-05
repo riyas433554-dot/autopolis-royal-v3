@@ -15,3 +15,46 @@ export function resolveVideoTaskInputs(task, request = {}) {
     ready: !isVideo || privateRenderOnly || Boolean(youtubeAccountId && (!referenceRequired || referenceUrl)),
   };
 }
+
+
+const VIDEO_PIPELINES = Object.freeze({
+  anime: { pipeline: 'anime', engine: 'comfyui-wan', recipe: 'anime-wan21' },
+  cinematic: { pipeline: 'cinematic', engine: 'blender', recipe: 'cinematic-blender' },
+  '3d': { pipeline: '3d', engine: 'blender', recipe: '3d-blender' },
+  explainer: { pipeline: 'explainer', engine: 'manim', recipe: 'explainer-manim' },
+  'talking-head': { pipeline: 'talking-head', engine: 'liveportrait', recipe: 'talking-head-liveportrait' },
+  'motion-graphics': { pipeline: 'motion-graphics', engine: 'manim', recipe: 'motion-graphics-manim' },
+  editing: { pipeline: 'editing', engine: 'ffmpeg', recipe: 'editing-ffmpeg' },
+});
+
+function normalizedText(task) {
+  return [task?.title, task?.description, task?.style, task?.video_style]
+    .filter(value => typeof value === 'string')
+    .join(' ')
+    .toLowerCase();
+}
+
+export function resolveVideoPipeline(task = {}) {
+  const explicit = String(task.video_pipeline || task.video_style || '').trim().toLowerCase();
+  const text = normalizedText(task);
+  const type = String(task.deliverable_type || '').trim().toLowerCase();
+  let selected = VIDEO_PIPELINES[explicit] || null;
+
+  if (!selected) {
+    if (type === 'anime' || /\banime\b|\bmanga\b/.test(text)) selected = VIDEO_PIPELINES.anime;
+    else if (type === '3d' || type === 'blender' || type === 'cgi' ||
+      /\bblender\b|\b3d\b|\bcgi\b|\bproduct turntable\b/.test(text)) selected = VIDEO_PIPELINES['3d'];
+    else if (/\btalking[ -]?head\b|\blip[ -]?sync\b|\bvirtual presenter\b/.test(text)) selected = VIDEO_PIPELINES['talking-head'];
+    else if (/\bexplainer\b|\beducational animation\b|\bdiagram(s)?\b/.test(text)) selected = VIDEO_PIPELINES.explainer;
+    else if (/\bmotion graphics?\b|\bkinetic typography\b/.test(text)) selected = VIDEO_PIPELINES['motion-graphics'];
+    else if (/\bedit(ing|orial)\b|\bassemble existing clips\b/.test(text)) selected = VIDEO_PIPELINES.editing;
+    else selected = VIDEO_PIPELINES.cinematic;
+  }
+
+  return {
+    ...selected,
+    provider_policy: 'free_self_hosted_only',
+    allow_paid_providers: false,
+    requires_engine_capability: selected.engine,
+  };
+}
