@@ -81,7 +81,7 @@ export function isExplicitlyIncomplete(output) {
     || PENDING_ACTION.test(output);
 }
 
-export function hasCodeDeliverableEvidence({ task, output, fileManifest } = {}) {
+export function hasCodeDeliverableEvidence({ task, fileManifest } = {}) {
   if (task?.deliverable_type !== 'code') return true;
   const files = Array.isArray(fileManifest) ? fileManifest : [];
   const hasSource = files.some(file => hasRepositorySourceArtifact(task, file));
