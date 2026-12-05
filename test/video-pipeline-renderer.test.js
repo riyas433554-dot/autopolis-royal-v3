@@ -4,7 +4,7 @@ import { buildVideoRenderPayload, dispatchVideoRender } from '../api/video-rende
 
 test('render payload carries the selected specialist engine and blocks paid providers', () => {
   const payload = buildVideoRenderPayload({
-    task: { id: 42, deliverable_type: '3d', title: 'Product turntable', description: 'Render a 3D product turntable' },
+    task: { id: 42, deliverable_type: 'video', video_pipeline: '3d', title: 'Product turntable', description: 'Render a 3D product turntable' },
     result: 'A rotating product on a clean studio background',
   });
   assert.equal(payload.video_pipeline, '3d');
