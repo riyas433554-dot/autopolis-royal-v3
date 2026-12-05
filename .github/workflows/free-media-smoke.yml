@@ -1,6 +1,9 @@
 name: Free media toolchain smoke
 
 on:
+  push:
+    branches:
+      - "feat/piper-1080p-video-batch-20261205"
   pull_request:
     paths:
       - "scripts/free_media_smoke.py"
@@ -9,6 +12,7 @@ on:
       - "render-worker/**"
       - "docs/free-video-agent-workbench-2026-12-01.md"
       - "docs/video-company-10s-shot-brief.md"
+      - "docs/free-gpu-video-feasibility-2026-12-05.md"
   workflow_dispatch:
 
 permissions:
