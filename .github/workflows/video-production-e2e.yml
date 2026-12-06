@@ -5,6 +5,11 @@ concurrency:
   cancel-in-progress: true
 
 on:
+  push:
+    branches:
+      - feat/video-llm-scene-artists-fog-20261206
+    paths:
+      - "workflow-dispatch/PR162-one-shot.txt"
   workflow_dispatch:
 
 permissions:
