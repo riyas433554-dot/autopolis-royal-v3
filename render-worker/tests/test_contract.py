@@ -297,8 +297,8 @@ def test_render_request_accepts_explicit_free_pipeline_contract():
         deliverable_type="video",
         script="A short anime scene",
         video_pipeline="anime",
-        render_engine="wan-zerogpu",
-        recipe="anime-wan-zerogpu",
+        render_engine="colab-manual-gpu-wan21",
+        recipe="wan21-colab-manual",
         provider_policy="free_self_hosted_only",
         allow_paid_providers=False,
         callback_url="https://autopolis.example/callback",
@@ -330,7 +330,7 @@ def test_render_provider_for_payload_routes_motion_graphics_without_paid_service
     assert main._provider_mode_for_provider("motion_graphics") == "self-hosted"
 
 
-def test_render_provider_for_payload_blocks_unimplemented_3d_and_talking_head_lanes():
+def test_render_provider_for_payload_routes_integrated_adapters_and_blocks_liveportrait():
     base = {"provider_policy": "free_self_hosted_only", "allow_paid_providers": False}
     assert main._render_provider_for_payload({**base, "video_pipeline": "3d", "render_engine": "blender"}) == "blender"
     assert main._render_provider_for_payload({**base, "video_pipeline": "editing", "render_engine": "ffmpeg-editor"}) == "ffmpeg_editor"
