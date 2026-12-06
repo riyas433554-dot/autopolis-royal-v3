@@ -44,7 +44,7 @@ import { resolveVideoPipeline } from '../api/video-task-routing.js';
 test('routes anime tasks to the Wan ZeroGPU lane', () => {
   const route = resolveVideoPipeline({ deliverable_type: 'anime', title: 'Anime short' });
   assert.equal(route.pipeline, 'anime');
-  assert.equal(route.engine, 'wan-zerogpu');
+  assert.equal(route.engine, 'colab-manual-gpu-wan21');
   assert.equal(route.provider_policy, 'free_self_hosted_only');
   assert.equal(route.allow_paid_providers, false);
 });
@@ -83,5 +83,5 @@ test('routes existing-footage editing requests to FFmpeg', () => {
     description: 'Assemble existing clips into a finished video',
   });
   assert.equal(route.pipeline, 'editing');
-  assert.equal(route.engine, 'ffmpeg-source-editor-not-yet-integrated');
+  assert.equal(route.engine, 'ffmpeg-editor');
 });
