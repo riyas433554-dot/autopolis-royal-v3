@@ -40,6 +40,8 @@ jobs:
 
       - name: Verify Poly Haven asset helper tests
         run: timeout 30s python -m pytest -q tests/test_video_asset_download.py
+      - name: Verify local FreeLLMAPI worker unit tests
+        run: timeout 30s node --test tests/local-video-agent-worker.test.mjs
 
       - name: Verify Blender scene contracts and pipeline unit tests
         run: timeout 30s python -m pytest -q tests/test_video_production_pipeline.py -k 'not post_filtergraph_executes_in_ffmpeg_lavfi'
