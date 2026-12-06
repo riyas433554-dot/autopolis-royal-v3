@@ -62,7 +62,7 @@ scene.render.filepath=r'""" + str(frames/"frame_") + r"""'; scene.render.use_fil
 """,encoding="utf-8")
     run([a.blender,"--background","--factory-startup","--python",str(blend)],out/"blender-render.log",2400)
     video=out/"video-company-shot-10s-1080p.mp4"
-    run(["ffmpeg","-y","-hide_banner","-loglevel","error","-framerate","24","-i",str(frames/"frame_%04d.png"),"-i",str(wav),"-t","10","-vf","eq=contrast=1.08:saturation=1.15:brightness=-0.015,format=yuv420p","-c:v","libx264","-preset","medium","-crf","19","-af","apad","-c:a","aac","-b:a","192k",str(video)],out/"ffmpeg-assemble.log",900)
+    run(["ffmpeg","-y","-hide_banner","-loglevel","error","-framerate","24","-start_number","1","-i",str(frames/"frame_%04d.png"),"-i",str(wav),"-t","10","-vf","eq=contrast=1.08:saturation=1.15:brightness=-0.015,format=yuv420p","-c:v","libx264","-preset","medium","-crf","19","-af","apad","-c:a","aac","-b:a","192k",str(video)],out/"ffmpeg-assemble.log",900)
     probe=json.loads(run(["ffprobe","-v","error","-show_streams","-show_format","-of","json",str(video)],out/"ffprobe.log",120))
     vs=next(s for s in probe["streams"] if s["codec_type"]=="video")
     aud=next(s for s in probe["streams"] if s["codec_type"]=="audio")
