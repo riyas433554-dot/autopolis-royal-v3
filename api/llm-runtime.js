@@ -25,7 +25,9 @@ export function getLlmConfig() {
   try {
     const parsed = new URL(endpoint);
     localHttp = parsed.protocol === 'http:' && ['localhost', '127.0.0.1', '::1'].includes(parsed.hostname);
-  } catch {}
+  } catch {
+    localHttp = false;
+  }
   const provider = customKey ? 'custom' : nvidiaKey ? 'nvidia' : localHttp ? 'local' : '';
   const requestedConcurrency = Number(process.env.AUTOPOLIS_LLM_MAX_CONCURRENCY || 2);
   return {
