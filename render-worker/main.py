@@ -98,7 +98,7 @@ class RenderJobRequest(BaseModel):
     @classmethod
     def require_enabled_high_resolution_provider(cls, value: str, info: ValidationInfo) -> str:
         pipeline = info.data.get("video_pipeline", "cinematic")
-        if pipeline in {"motion-graphics", "explainer"}:
+        if pipeline in {"motion-graphics", "explainer", "3d", "editing", "anime"}:
             return value
         provider = "hf_zerogpu" if pipeline == "anime" else os.getenv("VIDEO_RENDER_PROVIDER", "hf_zerogpu").strip().lower()
         ltx_enabled = os.getenv("LTX_ZEROGPU_ENABLED", "false").strip().lower() in {"1", "true", "yes"}
@@ -1461,19 +1461,19 @@ def render_and_callback(job_id: str):
             try:
                 _generate_voice_studio_audio(script, voice_audio)
             except Exception as voice_error:
-            if not _hf_tts_fallback_enabled():
-                raise RuntimeError(
-                    "VoiceStudio TTS failed; HF Kokoro fallback is disabled: "
-                    + str(voice_error)[:400]
-                ) from voice_error
-            try:
-                _generate_kokoro_hf_audio(script, voice_audio)
-                voice_provider = "Kokoro-HF-fallback"
-            except Exception as fallback_error:
-                raise RuntimeError(
-                    "VoiceStudio TTS failed and Kokoro fallback failed: "
-                    + str(voice_error)[:250] + " | " + str(fallback_error)[:250]
-                ) from fallback_error
+                if not _hf_tts_fallback_enabled():
+                    raise RuntimeError(
+                        "VoiceStudio TTS failed; HF Kokoro fallback is disabled: "
+                        + str(voice_error)[:400]
+                    ) from voice_error
+                try:
+                    _generate_kokoro_hf_audio(script, voice_audio)
+                    voice_provider = "Kokoro-HF-fallback"
+                except Exception as fallback_error:
+                    raise RuntimeError(
+                        "VoiceStudio TTS failed and Kokoro fallback failed: "
+                        + str(voice_error)[:250] + " | " + str(fallback_error)[:250]
+                    ) from fallback_error
         voice_duration = _probe_audio_duration(voice_audio)
         subtitle_path = None
         caption_error = None
