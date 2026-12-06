@@ -58,7 +58,7 @@ def make_candidate(root: Path, license_name="CC0-1.0", placeholder_count=0):
                     "size_bytes": asset_file.stat().st_size,
                 }],
             })
-    manifest = {"provider": "Poly Haven", "license": license_name, **assets}
+    manifest = {"provider": "Poly Haven", "license": license_name, "license_source": "https://polyhaven.com/license", **assets}
     _write(asset_root / "asset-manifest.json", json.dumps(manifest).encode())
     return root
 
