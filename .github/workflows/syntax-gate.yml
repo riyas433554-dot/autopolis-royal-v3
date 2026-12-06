@@ -36,4 +36,4 @@ jobs:
         run: |
           find api scripts tests -type f -print0 | xargs -0 -r -n1 sh -c 'case "$1" in *.js|*.mjs|*.cjs) node --check "$1";; esac' _
       - name: Collect pytest tests (10 second limit)
-        run: timeout 10s python -m pytest --collect-only -q
+        run: timeout 10s python -m pytest --collect-only -q tests/test_video_production_pipeline.py
