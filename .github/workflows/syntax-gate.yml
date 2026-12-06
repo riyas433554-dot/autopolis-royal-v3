@@ -34,6 +34,9 @@ jobs:
       - name: Check Node syntax
         shell: bash
         run: |
-          find api scripts tests -type f \\( -name '*.js' -o -name '*.mjs' -o -name '*.cjs' \\) -print0 | xargs -0 -r -n1 node --check
+          find api scripts tests -type f | grep -E '\\.(js|mjs|cjs)
+      - name: Collect pytest tests (10 second limit)
+        run: timeout 10s python -m pytest --collect-only -q
+ | xargs -r -n1 node --check
       - name: Collect pytest tests (10 second limit)
         run: timeout 10s python -m pytest --collect-only -q
