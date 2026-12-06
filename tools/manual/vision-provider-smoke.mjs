@@ -33,6 +33,16 @@ const result = await callChatCompletion(config, [{
 
 const answer = responseText(result);
 if (!answer) throw new Error('Provider returned HTTP success but no text answer; image-input capability is NOT verified.');
+const cannotInspect = [
+  /cannot (?:see|view|inspect|access) (?:the )?image/i,
+  /can't (?:see|view|inspect|access) (?:the )?image/i,
+  /unable to (?:see|view|inspect|access) (?:the )?image/i,
+  /image (?:is not|isn't) (?:available|accessible)/i,
+  /no image (?:was|is) (?:provided|attached|available)/i,
+];
+if (cannotInspect.some(pattern => pattern.test(answer))) {
+  throw new Error('Provider returned text but did not demonstrate image understanding; vision capability is NOT verified.');
+}
 
 console.log(JSON.stringify({
   test: 'vision-image-input',
