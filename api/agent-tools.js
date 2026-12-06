@@ -5,6 +5,7 @@ import { allowedPreviewKinds, requiresPreviewReview } from './media-acceptance.j
 import { prepareGamePreviewHtml, prepareInteractivePreviewHtml } from './game-preview.js';
 import { getTeamRepository, listRepositoryFiles, readRepositoryFile, writeTeamRepositoryFile, openTeamRepositoryPullRequest } from './repository-access.js';
 import { formatCachedRepositoryFiles, formatCachedRepositoryFile } from './repository-cache.js';
+import { dispatchAndReadVideoPipeline } from './video-pipeline-dispatch.js';
 
 const DELIVERABLE_TYPES = new Set(['app','website','automation','game','ad','video','reel','anime','movie','proposal','report','design','code','other','audio','blender','vfx','cgi','3d']);
 const PRIORITIES = new Set(['low','medium','high','critical']);
@@ -256,5 +257,17 @@ export async function executeAgentTool(name, args = {}, context) {
     return { ok: true, followup_task: data, note: 'Created as a queued internal task only. No client was contacted and no external action was taken.' };
   }
 
+
+  if (name === 'dispatch_video_pipeline') {
+    requireCompanyContext(task, profile);
+    if (!['video','reel','anime','movie'].includes(String(task.deliverable_type || '').toLowerCase())) throw new Error('Video pipeline dispatch is restricted to video deliverable tasks');
+    const identity = [task.agent_name, context.agent?.name, context.agent?.role, context.agent?.title].filter(Boolean).join(' ');
+    if (!/producer/i.test(identity)) throw new Error('Only the assigned Video Producer agent may dispatch the production workflow');
+    const token = String(process.env.AUTOPOLIS_GITHUB_TOKEN || '').trim();
+    const repository = String(process.env.AUTOPOLIS_VIDEO_PIPELINE_REPOSITORY || 'riyas433554-dot/autopolis-royal-v3').trim();
+    const ref = String(process.env.AUTOPOLIS_VIDEO_PIPELINE_REF || 'feat/piper-1080p-video-batch-20261205').trim();
+    const brief = requiredText(args.brief || task.description, 'brief', 2000);
+    return await dispatchAndReadVideoPipeline({ token, repository, ref, brief, workflowFile: '.github/workflows/video-production-e2e.yml' });
+  }
   throw new Error('Unknown agent tool: ' + String(name));
 }
