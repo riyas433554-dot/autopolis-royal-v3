@@ -53,7 +53,7 @@ def run_blender_adapter(task: dict, output_dir: str, *, script_path: str | None 
     if not brief:
         raise RuntimeError("Blender task brief is empty")
     _run([
-        piper and os.getenv("PYTHON_BIN", "python3"), str(script),
+        os.getenv("PYTHON_BIN", "python3"), str(script),
         "--blender", blender, "--piper", piper, "--model", model,
         "--output", str(output), "--brief", brief,
     ], timeout=int(os.getenv("BLENDER_TASK_TIMEOUT_SECONDS", "14400")))
