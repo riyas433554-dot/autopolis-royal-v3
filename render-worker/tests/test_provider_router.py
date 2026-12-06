@@ -64,3 +64,8 @@ def test_unknown_provider_and_resolution_fail_before_render():
 def test_motion_graphics_provider_is_available_without_external_credentials():
     for resolution in ("source", "720p", "1080p", "1440p"):
         assert resolve("motion_graphics", resolution) == "motion_graphics"
+
+
+def test_local_blender_and_ffmpeg_editor_providers_are_registered():
+    assert resolve_render_provider("blender", "1080p") == "blender"
+    assert resolve_render_provider("ffmpeg_editor", "1080p") == "ffmpeg_editor"
