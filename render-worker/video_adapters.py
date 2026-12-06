@@ -42,7 +42,9 @@ def run_blender_adapter(task: dict, output_dir: str, *, script_path: str | None 
     model = os.getenv("PIPER_MODEL_PATH", "").strip()
     if not model or not Path(model).is_file():
         raise RuntimeError("PIPER_MODEL_PATH must point to an installed Piper voice model")
-    script = Path(script_path) if script_path else Path(__file__).resolve().parents[1] / "scripts" / "piper_video_task.py"
+    script = Path(script_path) if script_path else Path(__file__).resolve().parent / "scripts" / "piper_video_task.py"
+    if not script.is_file() and script_path is None:
+        script = Path(__file__).resolve().parents[1] / "scripts" / "piper_video_task.py"
     if not script.is_file():
         raise RuntimeError(f"Existing Blender/Piper task script not found: {script}")
     output = Path(output_dir).resolve()
