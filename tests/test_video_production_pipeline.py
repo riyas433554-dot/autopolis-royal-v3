@@ -35,14 +35,17 @@ def test_task_record_rejects_unknown_executor():
         pipeline.task_record("run-1",1,"Stage",{},"out","done",{"passed":True},executor="pretend_agent")
 
 
-def test_blender_cinematic_effects_are_opt_in_and_cpu_budgeted(tmp_path):
-    scene = tmp_path / "scene.py"
+def test_blender_cinematic_effects_are_removed_from_scene_render():
+    import tempfile
+    scene = Path(tempfile.gettempdir()) / "autopolis-city-scene-no-compositor.py"
     pipeline.make_blender_scene(scene, 1)
     source = scene.read_text()
-    assert 'os.environ.get("AUTOPOLIS_CINEMATIC_EFFECTS","0")=="1"' in source
-    assert 'sky.sky_type="NISHITA"' in source
-    assert 'glare.glare_type="FOG_GLOW"' in source
-    assert 'taa_render_samples=8' in source or 'taa_render_samples=8' in source.replace(" ", "")
+    assert "NISHITA" not in source
+    assert "CompositorNodeGlare" not in source
+    assert "ShaderNodeTexSky" not in source
+    assert 'scene.render.fps=12' in source
+    assert 'scene.render.resolution_x=854 if mode=="preview" else 960' in source
+
 
 def test_command_timeout_writes_partial_log(tmp_path, monkeypatch):
     import subprocess
@@ -55,3 +58,26 @@ def test_command_timeout_writes_partial_log(tmp_path, monkeypatch):
         pipeline.run(["blender"], log, timeout=3)
     assert "partial blender output" in log.read_text()
     assert "AUTOPOLIS_TIMEOUT_SECONDS=3" in log.read_text()
+
+
+def test_alley_scene_profile_uses_cheap_preview_and_low_resolution_animation():
+    import tempfile
+    scene = Path(tempfile.gettempdir()) / "autopolis-city-scene-test.py"
+    pipeline.make_blender_scene(scene, 1)
+    source = scene.read_text()
+    assert 'resolution_x=854 if mode=="preview" else 960' in source
+    assert 'resolution_y=480 if mode=="preview" else 540' in source
+    assert 'scene.render.fps=12' in source and 'scene.frame_end=72' in source
+    for token in ("wet road", "left pavement", "parked car body", "lamp post", "Thin warm alley haze", "Dusk gradient sky"):
+        assert token in source
+    assert 'bpy.ops.render.render(write_still=True)' in source
+
+def test_ffmpeg_grade_is_in_postprocess_and_upload_excludes_frames():
+    root = Path(__file__).resolve().parents[1]
+    code = (root / "scripts/video_production_pipeline.py").read_text()
+    workflow = (root / ".github/workflows/video-production-e2e.yml").read_text()
+    for token in ("gblur=sigma=14", "blend=all_mode=screen", "noise=alls=4", "vignette=PI/5", "drawbox"):
+        assert token in code
+    assert "scale=1920:1080:flags=lanczos,fps=24" in code
+    assert "artifacts/video-production/**" not in workflow
+    assert "publish-package/**" in workflow and "frames/**" not in workflow

@@ -66,6 +66,8 @@ jobs:
           timing=json.loads(Path(r["stage_timing_receipt"]).read_text())
           assert len(timing["stages"]) == 8 and all(s["duration_seconds"] >= 0 for s in timing["stages"])
           assert r["final_package_bytes"] < 50 * 1024 * 1024
+          assert not list(root.rglob("frame_*.png"))
+          assert all(p.suffix.lower() not in {".png", ".exr"} for p in Path(r["publish_manifest"]).parent.iterdir() if p.is_file())
           assert all(p.stat().st_size < 50 * 1024 * 1024 for p in Path(r["publish_manifest"]).parent.iterdir() if p.is_file())
           assert json.loads(Path(r["anime_handoff"]).read_text())["status"] == "awaiting_manual_gpu"
           PY
@@ -74,6 +76,14 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: autopolis-full-video-production-proof
-          path: artifacts/video-production/**
+          path: |
+            artifacts/video-production/run-start.json
+            artifacts/video-production/final-receipt.json
+            artifacts/video-production/task-records.json
+            artifacts/video-production/stages/**/*.json
+            artifacts/video-production/stages/**/*.log
+            artifacts/video-production/publish-package/**
+            artifacts/video-production/anime-manual-gpu/**
+            artifacts/video-production/*.log
           if-no-files-found: warn
           retention-days: 14
