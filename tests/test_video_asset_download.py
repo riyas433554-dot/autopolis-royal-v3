@@ -54,6 +54,6 @@ def test_provenance_record_contains_cc0_source_and_checksum():
         "assets/street_lamp_01/lamp.gltf",
     )
     assert record["license"] == "CC0-1.0"
-    assert record["author"] == "Josh Dean"
+    assert record["author"] == "Josh Dean: All"
     assert record["md5"] == "abc123"
     assert record["local_path"] == "assets/street_lamp_01/lamp.gltf"
