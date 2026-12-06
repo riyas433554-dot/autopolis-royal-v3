@@ -26,7 +26,7 @@ def main() -> None:
 import bpy, math
 from mathutils import Vector
 bpy.ops.object.select_all(action='SELECT'); bpy.ops.object.delete(use_global=False)
-scene=bpy.context.scene; scene.render.engine='BLENDER_EEVEE'
+scene=bpy.context.scene\nengine_ids={item.identifier for item in bpy.types.RenderSettings.bl_rna.properties['engine'].enum_items}\nscene.render.engine='BLENDER_EEVEE_NEXT' if 'BLENDER_EEVEE_NEXT' in engine_ids else 'BLENDER_EEVEE'
 scene.render.resolution_x=1920; scene.render.resolution_y=1080; scene.render.resolution_percentage=100
 scene.render.fps=24; scene.frame_start=1; scene.frame_end=240; scene.render.image_settings.file_format='PNG'
 scene.render.filepath=r'""" + str(frames/"frame_") + r"""'
@@ -34,7 +34,7 @@ scene.world.color=(0.012,0.022,0.06)
 def mat(name,color,metal=0.0,em=0.0):
  m=bpy.data.materials.new(name); m.diffuse_color=(*color,1); m.use_nodes=True; bs=m.node_tree.nodes.get('Principled BSDF')
  bs.inputs['Base Color'].default_value=(*color,1); bs.inputs['Metallic'].default_value=metal
- bs.inputs['Emission Color'].default_value=(*color,1); bs.inputs['Emission Strength'].default_value=em; return m
+ emission=bs.inputs.get('Emission Color') or bs.inputs.get('Emission')\n if emission: emission.default_value=(*color,1)\n strength=bs.inputs.get('Emission Strength')\n if strength: strength.default_value=em\n return m
 navy=mat('Midnight glass',(0.018,0.06,0.13),0.7); cyan=mat('Neon cyan',(0.02,0.65,0.95),0.25,3.0)
 gold=mat('Sunrise gold',(1.0,0.36,0.08),0.1,2.0); ground=mat('Reflective plaza',(0.025,0.045,0.08),0.55)
 bpy.ops.mesh.primitive_plane_add(size=200,location=(0,0,-0.15)); bpy.context.object.data.materials.append(ground)
