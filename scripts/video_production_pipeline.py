@@ -2,6 +2,7 @@
 """Eight-role, evidence-first short-video pipeline; draft-only, never uploads."""
 from __future__ import annotations
 import argparse, ast, json, math, subprocess, sys, uuid, wave, time, os, shutil
+import download_video_assets as asset_downloader
 from pathlib import Path
 _STAGE_CLOCK = time.perf_counter()
 STAGES=[("brief_reference_analyst","Brief + Reference Analyst"),("scriptwriter","Scriptwriter"),("storyboard_shot_planner","Storyboard / Shot Planner"),("generation","Generation"),("voice_music_sfx","Voice / Music / SFX"),("editor","Editor"),("colorist_qc_chief","Colorist + QC Chief"),("publish_agent","Publish Agent")]
@@ -48,6 +49,7 @@ def validate_scene_artist_source(source):
   if isinstance(node,ast.Call) and isinstance(node.func,ast.Name) and node.func.id in {"eval","exec","compile","__import__"}: raise RuntimeError("Scene Artist source uses a forbidden dynamic execution call")
  if not any(isinstance(node,ast.Import) and any(alias.name=="bpy" for alias in node.names) for node in tree.body): raise RuntimeError("Scene Artist source must import bpy")
  if "step=sys.argv" not in source or "mist.hide_render" not in source: raise RuntimeError("Scene Artist source must preserve progressive render-step CLI contract")
+ if "AUTOPOLIS_ASSET_MANIFEST" not in source or "bpy.ops.import_scene.gltf" not in source: raise RuntimeError("Scene Artist source must import the verified Poly Haven model bundle")
  return source
 def invoke_scene_agent(payload, output_dir, label):
  output_dir.mkdir(parents=True,exist_ok=True); inp=output_dir/(label+".input.json"); out=output_dir/(label+".output.json")
@@ -65,6 +67,10 @@ def make_blender_scene(path,shot,exposure=0.0,duration=3):
 import bpy,sys,json,os,math
 from mathutils import Vector
 args=sys.argv[sys.argv.index("--")+1:]; shot=int(args[0]); output=args[1]; mode=args[2] if len(args)>2 else "full"; step=args[3] if len(args)>3 else "post"; duration=int(args[4]) if len(args)>4 else 3
+asset_manifest_path=os.environ.get("AUTOPOLIS_ASSET_MANIFEST")
+if not asset_manifest_path or not os.path.isfile(asset_manifest_path): raise RuntimeError("verified Poly Haven asset manifest missing")
+with open(asset_manifest_path,encoding="utf-8") as asset_file: asset_manifest=json.load(asset_file)
+if asset_manifest.get("license")!="CC0-1.0" or len(asset_manifest.get("models",[]))<3 or len(asset_manifest.get("hdris",[]))!=1 or len(asset_manifest.get("textures",[]))!=2: raise RuntimeError("Poly Haven asset manifest is incomplete or unlicensed")
 scene=bpy.context.scene; bpy.ops.object.select_all(action="SELECT"); bpy.ops.object.delete(use_global=False)
 ids={x.identifier for x in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items}; scene.render.engine="BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in ids else "BLENDER_EEVEE"
 scene.render.resolution_x=854 if mode=="preview" else 960; scene.render.resolution_y=480 if mode=="preview" else 540; scene.render.resolution_percentage=100; scene.render.fps=12; scene.frame_start=1; scene.frame_end=SHOT_DURATION_FRAMES; scene.render.image_settings.file_format="PNG"; scene.render.image_settings.color_mode="RGB"; scene.render.image_settings.compression=25; scene.render.filepath=output
@@ -192,6 +198,9 @@ def motion_score(first,last):
 def main():
  ap=argparse.ArgumentParser(); ap.add_argument("--output",default="artifacts/video-production"); ap.add_argument("--blender",default="blender"); ap.add_argument("--ffmpeg",default="ffmpeg"); ap.add_argument("--ffprobe",default="ffprobe"); ap.add_argument("--piper",default="piper"); ap.add_argument("--model",required=True); ap.add_argument("--brief",default="A cinematic 3D journey through a futuristic city at sunrise."); a=ap.parse_args()
  root=Path(a.output).resolve(); root.mkdir(parents=True,exist_ok=True); run_id="vp-"+uuid.uuid4().hex[:12]; tasks=[]
+ asset_manifest_path=asset_downloader.prepare_assets(root/"assets"/"polyhaven")
+ os.environ["AUTOPOLIS_ASSET_MANIFEST"]=str(asset_manifest_path)
+ asset_manifest=json.loads(asset_manifest_path.read_text(encoding="utf-8"))
  write_json(root/"run-start.json",{"run_id":run_id,"status":"running","cpu_render_budget_seconds":1500,"cinematic_effects_enabled":os.environ.get("AUTOPOLIS_CINEMATIC_EFFECTS","0")=="1"})
  brief={"title":"The City Wakes","brief":a.brief,"target_duration_seconds":18,"style":"cinematic rainy urban alley; brick facades, wet asphalt, warm lamps, blue-hour dusk gradient","reference_source":"user-uploaded City video v2 visual reference; 720x1280, 24fps, 25.366s","publish_mode":"draft"}
  # Stage 1
