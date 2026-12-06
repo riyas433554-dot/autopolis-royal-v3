@@ -34,7 +34,11 @@ scene.world.color=(0.012,0.022,0.06)
 def mat(name,color,metal=0.0,em=0.0):
  m=bpy.data.materials.new(name); m.diffuse_color=(*color,1); m.use_nodes=True; bs=m.node_tree.nodes.get('Principled BSDF')
  bs.inputs['Base Color'].default_value=(*color,1); bs.inputs['Metallic'].default_value=metal
- emission=bs.inputs.get('Emission Color') or bs.inputs.get('Emission')\n if emission: emission.default_value=(*color,1)\n strength=bs.inputs.get('Emission Strength')\n if strength: strength.default_value=em\n return m
+ emission=bs.inputs.get('Emission Color') or bs.inputs.get('Emission')
+ if emission: emission.default_value=(*color,1)
+ strength=bs.inputs.get('Emission Strength')
+ if strength: strength.default_value=em
+ return m
 navy=mat('Midnight glass',(0.018,0.06,0.13),0.7); cyan=mat('Neon cyan',(0.02,0.65,0.95),0.25,3.0)
 gold=mat('Sunrise gold',(1.0,0.36,0.08),0.1,2.0); ground=mat('Reflective plaza',(0.025,0.045,0.08),0.55)
 bpy.ops.mesh.primitive_plane_add(size=200,location=(0,0,-0.15)); bpy.context.object.data.materials.append(ground)
