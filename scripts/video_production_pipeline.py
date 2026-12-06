@@ -119,7 +119,7 @@ def import_asset_group(asset, location, target_width=None, target_height=None, r
  group.rotation_euler=rotation; group.scale=(scale,scale,scale)
  group.location=Vector(location)-(rotation.to_matrix() @ (center*scale))
  bpy.context.view_layer.update()
- return len(meshes)
+ return 1
 
 models=asset_manifest["models"]; hdri_asset=asset_manifest["hdris"][0]; texture_assets=asset_manifest["textures"]
 model_count=0
@@ -349,7 +349,7 @@ def main():
  run([a.ffmpeg,"-y","-hide_banner","-loglevel","error","-i",str(horizontal),"-c","copy",str(h)],package/"copy-horizontal.log",300)
  v=package/"the-city-wakes-9x16.mp4"; run([a.ffmpeg,"-y","-hide_banner","-loglevel","error","-i",str(horizontal),"-vf","crop=607:1080:(iw-607)/2:0,scale=1080:1920,setsar=1","-c:v","libx264","-preset","veryfast","-crf","20","-c:a","aac","-b:a","192k","-movflags","+faststart",str(v)],package/"vertical-export.log",900)
  thumb=package/"thumbnail.jpg"; run([a.ffmpeg,"-y","-hide_banner","-loglevel","error","-ss","3","-i",str(horizontal),"-frames:v","1","-q:v","2",str(thumb)],package/"thumbnail.log",120)
- manifest={"publish_mode":"draft","uploaded":False,"upload_attempted":False,"title":"The City Wakes | A Cinematic 3D Sunrise","description":"An original cinematic journey through a futuristic city at sunrise. Blender animation, Piper narration and FFmpeg edit. Music: original procedural composition released CC0-1.0.","tags":["cinematic","3D animation","Blender","futuristic city","sunrise","original animation"],"thumbnail_path":str(thumb),"exports":{"16:9":{"path":str(h),"metadata":probe(a.ffprobe,h)},"9:16":{"path":str(v),"metadata":probe(a.ffprobe,v)}},"source_master":str(horizontal),"qc_report":str(qcdir/"qc-report.json")}
+ manifest={"publish_mode":"draft","uploaded":False,"upload_attempted":False,"title":"The City Wakes | A Cinematic 3D Sunrise","description":"An original cinematic journey through a futuristic city at sunrise. Blender animation, Piper narration and FFmpeg edit. 3D assets: Poly Haven (CC0). Music: original procedural composition released CC0-1.0.","asset_credits":["3D models and textures: Poly Haven (CC0)"],"tags":["cinematic","3D animation","Blender","futuristic city","sunrise","original animation"],"thumbnail_path":str(thumb),"exports":{"16:9":{"path":str(h),"metadata":probe(a.ffprobe,h)},"9:16":{"path":str(v),"metadata":probe(a.ffprobe,v)}},"source_master":str(horizontal),"qc_report":str(qcdir/"qc-report.json")}
  write_json(package/"publish-manifest.json",manifest); tasks.append(task_record(run_id,8,STAGES[7][1],{"qc":str(qcdir/"qc-report.json"),"publish_mode":"draft"},str(package),"done",{"passed":True,"uploaded":False,"manifest":str(package/"publish-manifest.json")}))
  # Compact timing and audit receipts are part of the final package; raw frames/logs stay out of the uploaded artifact.
  timing={"run_id":run_id,"unit":"seconds","stages":[{"stage":t["agent_role"],"executor":t["executor"],"task_id":t["task_id"],"duration_seconds":t["stage_duration_seconds"],"status":t["status"]} for t in tasks],"total_measured_seconds":round(sum(t["stage_duration_seconds"] for t in tasks),3)}

@@ -28,7 +28,7 @@ jobs:
         with:
           node-version: "22"
       - name: Install pytest
-        run: python -m pip install --disable-pip-version-check pytest
+        run: python -m pip install --disable-pip-version-check pytest pillow
       - name: Compile Python
         run: python -m py_compile scripts/*.py
       - name: Check Node syntax
@@ -40,3 +40,6 @@ jobs:
 
       - name: Verify Poly Haven asset helper tests
         run: timeout 30s python -m pytest -q tests/test_video_asset_download.py
+
+      - name: Verify Blender scene contracts and pipeline unit tests
+        run: timeout 30s python -m pytest -q tests/test_video_production_pipeline.py -k 'not post_filtergraph_executes_in_ffmpeg_lavfi'
