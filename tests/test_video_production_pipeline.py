@@ -140,4 +140,4 @@ def test_scene_uses_volume_scatter_and_sun_bounce():
     assert 'ShaderNodeVolumePrincipled' in source
     assert 'cube("thin fog layer"' not in source
     assert 'sun glow bounce' in source
-    assert 'step=sys.argv' in source
+    assert 'step=args[3]' in source

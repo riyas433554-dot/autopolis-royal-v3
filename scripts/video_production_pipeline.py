@@ -48,7 +48,7 @@ def validate_scene_artist_source(source):
   if isinstance(node,ast.ImportFrom) and (node.module or "").split(".")[0] in forbidden: raise RuntimeError("Scene Artist source imports a forbidden module")
   if isinstance(node,ast.Call) and isinstance(node.func,ast.Name) and node.func.id in {"eval","exec","compile","__import__"}: raise RuntimeError("Scene Artist source uses a forbidden dynamic execution call")
  if not any(isinstance(node,ast.Import) and any(alias.name=="bpy" for alias in node.names) for node in tree.body): raise RuntimeError("Scene Artist source must import bpy")
- if "step=sys.argv" not in source or "mist.hide_render" not in source: raise RuntimeError("Scene Artist source must preserve progressive render-step CLI contract")
+ if not ("step=args[" in source or "step=sys.argv" in source) or "mist.hide_render" not in source: raise RuntimeError("Scene Artist source must preserve progressive render-step CLI contract")
  if "AUTOPOLIS_ASSET_MANIFEST" not in source or "bpy.ops.import_scene.gltf" not in source: raise RuntimeError("Scene Artist source must import the verified Poly Haven model bundle")
  return source
 def invoke_scene_agent(payload, output_dir, label):
