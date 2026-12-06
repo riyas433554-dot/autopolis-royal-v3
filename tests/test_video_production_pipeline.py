@@ -81,3 +81,26 @@ def test_ffmpeg_grade_is_in_postprocess_and_upload_excludes_frames():
     assert "scale=1920:1080:flags=lanczos,fps=24" in code
     assert "artifacts/video-production/**" not in workflow
     assert "publish-package/**" in workflow and "frames/**" not in workflow
+
+
+def test_subtitle_filter_path_escaping():
+    assert pipeline.escape_subtitle_filter_path(r"C:\video's:final.srt") == "C\\:\\\\video\\'s\\:final.srt"
+
+def test_post_filtergraph_executes_in_ffmpeg_lavfi(tmp_path):
+    import shutil, subprocess
+    import pytest
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        pytest.skip("FFmpeg is required for the filtergraph integration test")
+    subtitle = tmp_path / "captions.srt"
+    subtitle.write_text("1\n00:00:00,000 --> 00:00:01,000\nFilter graph test\n", encoding="utf-8")
+    graph = tmp_path / "post.ffgraph"
+    graph.write_text(pipeline.build_post_filtergraph(subtitle, include_audio=False), encoding="utf-8")
+    result = subprocess.run(
+        [ffmpeg, "-hide_banner", "-loglevel", "error", "-f", "lavfi",
+         "-i", "testsrc=size=320x180:rate=24", "-filter_complex_script",
+         str(graph), "-map", "[v]", "-t", "1", "-f", "null", "-"],
+        text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        timeout=45, check=False,
+    )
+    assert result.returncode == 0, result.stdout

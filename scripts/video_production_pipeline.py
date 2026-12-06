@@ -102,6 +102,29 @@ else: bpy.ops.render.render(animation=True)
  source=source.replace("EXPOSURE_VALUE",str(float(exposure)))
  path.write_text(source,encoding="utf-8")
 
+
+def escape_subtitle_filter_path(path):
+ """Escape a subtitle filename for FFmpeg's quoted filter-option syntax."""
+ value=str(path).replace("\\", "\\\\")
+ value=value.replace("'", "\\'").replace(":", "\\:")
+ return value
+
+def build_post_filtergraph(subtitle_path, include_audio=True):
+ """Build FFmpeg finishing graph; Blender renders clean source frames."""
+ subtitle=escape_subtitle_filter_path(subtitle_path)
+ graph=f"""[0:v]scale=1920:1080:flags=lanczos,fps=24,split[base][glow];
+[glow]gblur=sigma=14[soft];
+[base][soft]blend=all_mode=screen:all_opacity=0.18,noise=alls=4:allf=t,
+vignette=PI/5,eq=contrast=1.10:saturation=1.12:brightness=-0.01,
+drawbox=x=0:y=0:w=iw:h=ih*0.045:color=black:t=fill,
+drawbox=x=0:y=ih*0.955:w=iw:h=ih*0.045:color=black:t=fill,
+subtitles='{subtitle}'[v]"""
+ if include_audio:
+  graph += """
+[1:a]volume=1.0[vo];[2:a]volume=0.10[mu];[3:a]volume=0.06[fx];
+[vo][mu][fx]amix=inputs=3:duration=longest:dropout_transition=2[a]"""
+ return graph
+
 def make_procedural_audio(path,seconds,kind="music",rate=48000):
  notes=[110,164.81,220,164.81] if kind=="music" else [220,330,440,660]
  with wave.open(str(path),"wb") as out:
@@ -177,7 +200,9 @@ def main():
  edit=root/"stages/06-editor"; edit.mkdir(parents=True,exist_ok=True); concat=edit/"shots.txt"; concat.write_text("".join("file '"+x["path"]+"'\n" for x in generated),encoding="utf-8"); joined=edit/"picture.mp4"
  run([a.ffmpeg,"-y","-hide_banner","-loglevel","error","-f","concat","-safe","0","-i",str(concat),"-c","copy",str(joined)],edit/"concat.log",600)
  horizontal=edit/"master-16x9.mp4"
- run([a.ffmpeg,"-y","-hide_banner","-loglevel","error","-i",str(joined),"-i",str(voice),"-i",str(music),"-i",str(sfx),"-filter_complex","[0:v]scale=1920:1080:flags=lanczos,fps=24,split[base][glow];[glow]gblur=sigma=14[soft];[base][soft]blend=all_mode=screen:all_opacity=0.18,noise=alls=4:allf=t,vignette=PI/5,eq=contrast=1.10:saturation=1.12:brightness=-0.01,drawbox=x=0:y=0:w=iw:h=ih*0.045:color=black:t=fill,drawbox=x=0:y=ih*0.955:w=iw:h=ih*0.045:color=black:t=fill,subtitles=\x27"+str(srt).replace(":","\\:")+"\x27[v];[1:a]volume=1.0[vo];[2:a]volume=0.10[mu];[3:a]volume=0.06[fx];[vo][mu][fx]amix=inputs=3:duration=longest:dropout_transition=2[a]"","-map","[v]","-map","[a]","-t","18","-c:v","libx264","-preset","veryfast","-crf","19","-pix_fmt","yuv420p","-c:a","aac","-b:a","192k","-movflags","+faststart",str(horizontal)],edit/"assemble.log",1200)
+ post_graph=edit/"post.ffgraph"
+ post_graph.write_text(build_post_filtergraph(srt),encoding="utf-8")
+ run([a.ffmpeg,"-y","-hide_banner","-loglevel","error","-i",str(joined),"-i",str(voice),"-i",str(music),"-i",str(sfx),"-filter_complex_script",str(post_graph),"-map","[v]","-map","[a]","-t","18","-c:v","libx264","-preset","veryfast","-crf","19","-pix_fmt","yuv420p","-c:a","aac","-b:a","192k","-movflags","+faststart",str(horizontal)],edit/"assemble.log",1200)
  tasks.append(task_record(run_id,6,STAGES[5][1],{"shots":[x["path"] for x in generated],"voice":str(voice),"subtitles":str(srt)},str(horizontal),"done",{"passed":True,"subtitles_burned":True,"audio_mix":["Piper","CC0 music","procedural SFX"]}))
  # Stage 7 QC
  qcdir=root/"stages/07-qc"; qcdir.mkdir(parents=True,exist_ok=True); meta=probe(a.ffprobe,horizontal); failures=[]
