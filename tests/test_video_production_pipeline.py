@@ -132,6 +132,12 @@ def test_scene_requires_poly_haven_asset_manifest_and_no_placeholder_facade_boxe
     assert 'cube("brick alley facade"' not in source
     assert 'cube("parked car body"' not in source
 
+def test_pipeline_requires_llm_reviewer_and_writes_review_receipt():
+    code=(Path(__file__).resolve().parents[1]/"scripts/video_production_pipeline.py").read_text()
+    assert "LLM Scene Artist/Reviewer credentials are required" in code
+    assert 'write_json(final_review_path' in code
+    assert '"review_status":"llm_approved"' in code
+
 def test_scene_uses_volume_scatter_and_sun_bounce():
     import tempfile
     scene=Path(tempfile.gettempdir())/'volume-fog-scene.py'

@@ -50,6 +50,20 @@ jobs:
         run: |
           python -m pytest -q tests/test_video_production_pipeline.py
           node --test tests/video_scene_agents.test.mjs
+      - name: Preflight Scene Artist and Reviewer credentials
+        env:
+          AUTOPOLIS_LLM_API_KEY: ${{ secrets.AUTOPOLIS_LLM_API_KEY }}
+          AUTOPOLIS_LLM_MODEL: ${{ vars.AUTOPOLIS_LLM_MODEL }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+        run: |
+          if [[ -n "$NVIDIA_API_KEY" ]]; then
+            echo "Scene agent runtime: NVIDIA configured"
+          elif [[ -n "$AUTOPOLIS_LLM_API_KEY" && -n "$AUTOPOLIS_LLM_MODEL" ]]; then
+            echo "Scene agent runtime: custom endpoint configured"
+          else
+            echo "::error::LLM Scene Artist/Reviewer is not configured; no render will start."
+            exit 1
+          fi
       - name: Execute all eight stages and prepare anime handoff
         env:
           AUTOPOLIS_LLM_API_KEY: ${{ secrets.AUTOPOLIS_LLM_API_KEY }}
@@ -71,12 +85,17 @@ jobs:
           assert len(assets["models"]) == 3 and len(assets["hdris"]) == 1 and len(assets["textures"]) == 2
           assert r["asset_provenance_count"] >= 6
           assert any("Poly Haven (CC0)" in credit for credit in m["asset_credits"])
+          review_files=list(root.glob("stages/04-generation/shot-*/review.json"))
+          assert len(review_files) == 6
+          assert all(json.loads(p.read_text())["review_status"] == "llm_approved" and json.loads(p.read_text())["approved"] is True for p in review_files)
           assert r["status"] == "passed"
           assert r["resolution"] == "1920x1080" and 15 <= r["duration_seconds"] <= 20
           assert r["video_codec"] == "h264" and r["audio_codec"] == "aac"
           assert r["uploaded"] is False and m["upload_attempted"] is False
           tasks=json.loads(Path(r["stage_task_records"]).read_text())["tasks"]
           assert len(tasks) == 8 and all(t["executor"] in {"script", "llm_agent"} for t in tasks)
+          assert tasks[3]["qc_result"]["review_json_count"] == 6
+          assert tasks[3]["qc_result"]["review_pending_shots"] == 0
           timing=json.loads(Path(r["stage_timing_receipt"]).read_text())
           assert len(timing["stages"]) == 8 and all(s["duration_seconds"] >= 0 for s in timing["stages"])
           assert r["final_package_bytes"] < 50 * 1024 * 1024
