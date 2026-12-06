@@ -28,6 +28,7 @@ from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field, HttpUrl, ValidationInfo, field_validator
 from provider_router import resolve_render_provider
 from durable_queue import DurableQueueClient
+from video_adapters import run_blender_adapter, run_ffmpeg_editor_adapter
 
 DB_PATH = os.getenv("RENDER_WORKER_DB", "/data/render-worker.sqlite")
 AI_STUDIO_URL = os.getenv("AI_VIDEO_STUDIO_URL", "http://127.0.0.1:7860").rstrip("/")
@@ -53,6 +54,11 @@ class RenderJobRequest(BaseModel):
     recipe: str = Field(default="cinematic-wan-zerogpu", max_length=120)
     provider_policy: Literal["free_self_hosted_only"] = "free_self_hosted_only"
     allow_paid_providers: bool = False
+    source_media: list[str] = Field(default_factory=list, max_length=20)
+    clips: list[dict] = Field(default_factory=list, max_length=20)
+    subtitles_path: str | None = Field(default=None, max_length=500)
+    audio_mix_path: str | None = Field(default=None, max_length=500)
+    audio_mix_volume: float = Field(default=0.2, ge=0, le=1)
 
     @field_validator("allow_paid_providers")
     @classmethod
@@ -1331,19 +1337,27 @@ def _render_provider_for_payload(payload: dict) -> str:
         raise RuntimeError("Paid providers are disabled by the free-only policy")
 
     pipeline = str(payload.get("video_pipeline") or "cinematic").strip().lower()
+    engine = str(payload.get("render_engine") or "").strip().lower()
     if pipeline in {"motion-graphics", "explainer"}:
         return "motion_graphics"
-    if pipeline in {"3d", "talking-head", "editing"}:
-        engine = {"3d": "Blender", "talking-head": "LivePortrait", "editing": "source-media FFmpeg editor"}[pipeline]
-        raise RuntimeError(f"Required {engine} engine is not installed/integrated in this render worker")
+    if pipeline == "3d" and engine == "blender":
+        return "blender"
+    if pipeline == "editing" and engine == "ffmpeg-editor":
+        return "ffmpeg_editor"
+    if pipeline == "talking-head":
+        raise RuntimeError("LivePortrait is intentionally not integrated in this phase")
+    if pipeline == "anime":
+        if engine != "colab-manual-gpu-wan21":
+            raise RuntimeError("Anime must use the registered Colab manual-GPU Wan 2.1 lane")
+        if os.getenv("WAN_ZEROGPU_FALLBACK_ENABLED", "false").strip().lower() in {"1", "true", "yes"}:
+            return "hf_zerogpu"
+        return "manual_gpu_wan"
 
     configured = os.getenv("VIDEO_RENDER_PROVIDER", "hf_zerogpu").strip().lower()
     if configured == "agnes_video":
         raise RuntimeError("Agnes paid or hosted provider is disabled by the free-only policy")
     if configured not in {"hf_zerogpu", "ai_video_studio", "ltx_zerogpu"}:
         raise RuntimeError("Configured provider is not allowed by the free-only policy")
-    if pipeline == "anime":
-        return "hf_zerogpu"
     return configured
 
 
@@ -1351,8 +1365,10 @@ def _provider_mode_for_provider(provider: str) -> str:
     provider = str(provider or "").strip().lower()
     if provider in {"hf_zerogpu", "ltx_zerogpu"}:
         return "free"
-    if provider in {"ai_video_studio", "motion_graphics"}:
+    if provider in {"ai_video_studio", "motion_graphics", "blender", "ffmpeg_editor"}:
         return "self-hosted"
+    if provider == "manual_gpu_wan":
+        return "manual"
     raise RuntimeError("Renderer cannot certify this provider as free or self-hosted")
 
 
@@ -1414,7 +1430,17 @@ def render_and_callback(job_id: str):
         source = os.path.join(temp, "studio-output.mp4")
         voice_audio = os.path.join(temp, "voicestudio-narration.wav")
         final = os.path.join(temp, "autopolis-final.mp4")
-        if render_source == "hf_zerogpu":
+        if render_source == "blender":
+            blender_result = run_blender_adapter(payload, temp)
+            source = blender_result["video"]
+            voice_audio = blender_result["narration_wav"]
+            voice_provider = "Piper"
+        elif render_source == "ffmpeg_editor":
+            editor_result = run_ffmpeg_editor_adapter(payload, temp)
+            source = editor_result["video"]
+            voice_audio = source
+            voice_provider = "FFmpeg editor audio mix"
+        elif render_source == "hf_zerogpu":
             source = _render_with_hf_zerogpu(visual_script, payload["title"], payload["deliverable_type"], temp, reference_frames)
         elif render_source == "agnes_video":
             source = _render_with_agnes_video(script, payload["title"], payload["deliverable_type"], temp)
@@ -1430,10 +1456,11 @@ def render_and_callback(job_id: str):
             _download_studio_video(project_id, source)
         source_qc = _probe(source, require_audio=False)
         _validate_resolution_qc(source_qc, resolution, payload["deliverable_type"])
-        voice_provider = "VoiceStudio"
-        try:
-            _generate_voice_studio_audio(script, voice_audio)
-        except Exception as voice_error:
+        if render_source not in {"blender", "ffmpeg_editor"}:
+            voice_provider = "VoiceStudio"
+            try:
+                _generate_voice_studio_audio(script, voice_audio)
+            except Exception as voice_error:
             if not _hf_tts_fallback_enabled():
                 raise RuntimeError(
                     "VoiceStudio TTS failed; HF Kokoro fallback is disabled: "
@@ -1744,6 +1771,11 @@ def create_job(body: RenderJobRequest, authorization: str | None = Header(defaul
     payload["callback_url"] = callback
     try:
         configured_provider = _render_provider_for_payload(payload)
+        if configured_provider == "manual_gpu_wan":
+            manual_id = "manual-wan-" + hashlib.sha256(idempotency_key.encode("utf-8")).hexdigest()[:24]
+            return {"job_id": manual_id, "status": "awaiting_manual_gpu", "provider": "colab-wan21-manual",
+                    "provider_mode": "manual", "notebook": "notebooks/Autopolis_Wan21_Anime_Colab.ipynb",
+                    "receipt_required": True}
         resolved_provider = _select_render_source(configured_provider, body.resolution)
         provider_mode = _provider_mode_for_provider(resolved_provider)
     except RuntimeError as exc:
