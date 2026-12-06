@@ -29,6 +29,13 @@ def test_motion_score_distinguishes_changed_frames(tmp_path):
     assert pipeline.motion_score(a,b)>1.0
 
 
+def test_shot_plan_has_six_three_second_varied_camera_shots():
+    shots = pipeline.build_shot_plan("blender")
+    assert len(shots) == 6
+    assert sum(s["duration_seconds"] for s in shots) == 18
+    assert len({s["camera"] for s in shots}) == 6
+    assert all(s["lens_mm"] > 0 and s["angle"] for s in shots)
+
 def test_task_record_rejects_unknown_executor():
     import pytest
     with pytest.raises(ValueError, match="executor must be script or llm_agent"):
@@ -67,7 +74,7 @@ def test_alley_scene_profile_uses_cheap_preview_and_low_resolution_animation():
     source = scene.read_text()
     assert 'resolution_x=854 if mode=="preview" else 960' in source
     assert 'resolution_y=480 if mode=="preview" else 540' in source
-    assert 'scene.render.fps=12' in source and 'scene.frame_end=72' in source
+    assert 'scene.render.fps=12' in source and 'scene.frame_end=36' in source
     for token in ("wet road", "left pavement", "parked car body", "lamp post", "Low-density volumetric alley mist", "Dusk gradient sky"):
         assert token in source
     assert 'bpy.ops.render.render(write_still=True)' in source

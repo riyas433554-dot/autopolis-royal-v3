@@ -5,6 +5,17 @@ import argparse, ast, json, math, subprocess, sys, uuid, wave, time, os, shutil
 from pathlib import Path
 _STAGE_CLOCK = time.perf_counter()
 STAGES=[("brief_reference_analyst","Brief + Reference Analyst"),("scriptwriter","Scriptwriter"),("storyboard_shot_planner","Storyboard / Shot Planner"),("generation","Generation"),("voice_music_sfx","Voice / Music / SFX"),("editor","Editor"),("colorist_qc_chief","Colorist + QC Chief"),("publish_agent","Publish Agent")]
+def build_shot_plan(engine):
+ specs=[
+  ("wide establishing dolly",24,"eye-level, 0 degrees","rainy alley establishes layered brick facades"),
+  ("medium tracking",35,"low angle, -8 degrees","camera tracks warm windows and wet asphalt"),
+  ("close detail push-in",65,"low close-up, +4 degrees","close view of rain and reflective puddles"),
+  ("low angle glide",28,"ground-level, -12 degrees","camera glides past parked vehicles and street lamps"),
+  ("upward tilt",50,"worm-eye, +18 degrees","camera tilts to lamps and volumetric mist"),
+  ("wide reveal",24,"high angle, +10 degrees","wide reveal toward warm horizon"),
+ ]
+ return [{"shot_id":f"shot-{i:02d}","duration_seconds":3,"lane":engine,"camera":camera,"lens_mm":lens,"angle":angle,"visual":visual} for i,(camera,lens,angle,visual) in enumerate(specs,1)]
+
 def write_json(path,data):
  path.parent.mkdir(parents=True,exist_ok=True); path.write_text(json.dumps(data,indent=2,ensure_ascii=False)+"\n",encoding="utf-8")
 def run(cmd,log,timeout=3600,input_text=None):
@@ -120,11 +131,15 @@ mist.dimensions=(7.0,34.0,5.0); bpy.ops.object.transform_apply(location=False,ro
 bpy.ops.object.light_add(type="AREA",location=(0,24.5,7.0)); sun_bounce=bpy.context.object
 sun_bounce.name="sun glow bounce"; sun_bounce.data.energy=520; sun_bounce.data.shape="DISK"; sun_bounce.data.size=7.5; sun_bounce.data.color=(1,.24,.08)
 # Three camera moves through foreground, middle and distant alley.
-starts=[(0,-16,5.2),(-1.2,-10,3.5),(1,-7,2.2)]; ends=[(0,-7,4.6),(.8,-3,3.2),(-.3,0,2)]; targets=[(0,12,3.2),(0,13,4),(0,15,3)]; shot_index=(shot-1)%3
-bpy.ops.object.camera_add(location=starts[shot_index]); cam=bpy.context.object; cam.rotation_euler=(Vector(targets[shot_index])-cam.location).to_track_quat("-Z","Y").to_euler(); scene.camera=cam; cam.data.lens=[34,48,40][shot_index]; cam.keyframe_insert(data_path="location",frame=1); cam.keyframe_insert(data_path="rotation_euler",frame=1); cam.location=ends[shot-1]; cam.rotation_euler=(Vector(targets[shot-1])+Vector((1.2,0,.2))-cam.location).to_track_quat("-Z","Y").to_euler(); cam.keyframe_insert(data_path="location",frame=scene.frame_end); cam.keyframe_insert(data_path="rotation_euler",frame=scene.frame_end)
+starts=[(0,-16,5.2),(-1.2,-10,3.5),(1,-7,2.2),(-1.5,-12,1.5),(0,-5,2.0),(0,-18,7.0)]; ends=[(0,-7,4.6),(.8,-3,3.2),(-.3,0,2),(0,-4,1.4),(0,2,3),(0,-6,5)]; targets=[(0,12,3.2),(0,13,4),(0,15,3),(0,10,1.2),(0,18,8),(0,22,4)]; lenses=[24,35,65,28,50,24]; shot_index=(shot-1)%6
+bpy.ops.object.camera_add(location=starts[shot_index]); cam=bpy.context.object; cam.rotation_euler=(Vector(targets[shot_index])-cam.location).to_track_quat("-Z","Y").to_euler(); scene.camera=cam; cam.data.lens=lenses[shot_index]; cam.keyframe_insert(data_path="location",frame=1); cam.keyframe_insert(data_path="rotation_euler",frame=1); cam.location=ends[shot_index]; cam.rotation_euler=(Vector(targets[shot_index])+Vector((1.2,0,.2))-cam.location).to_track_quat("-Z","Y").to_euler(); cam.keyframe_insert(data_path="location",frame=scene.frame_end); cam.keyframe_insert(data_path="rotation_euler",frame=scene.frame_end)
 rain=mat("Rain streaks",(.35,.55,.78),0,.25,.35)
 for i in range(46):
  x=((i*17)%67)/10-3.3; y=-8+(i*11)%31; z=1.2+(i*7)%7; r=cube("rain streak",(x,y,z),(.012,.012,.28),rain); r.rotation_euler.x=.12
+for obj in scene.objects:
+ if obj.type=="LIGHT" and step in ("base_colour","shading"): obj.hide_render=True
+ if step=="base_colour" and (obj.name.startswith("warm lit window") or obj.name.startswith("glowing street lamp") or obj.name.startswith("reflective puddle") or obj.name.startswith("rain streak")): obj.hide_render=True
+mist.hide_render = step not in ("fog","post")
 print("AUTOPOLIS_SCENE_QC="+json.dumps({"text_objects":sum(1 for o in scene.objects if o.type=="FONT"),"mesh_objects":sum(1 for o in scene.objects if o.type=="MESH"),"fog_layers":2,"area_lights":2,"lamp_posts":4,"parked_cars":3}))
 if mode=="preview":
  scene.frame_set(36); scene.render.filepath=output; bpy.ops.render.render(write_still=True)
@@ -180,7 +195,7 @@ def main():
  write_json(root/"run-start.json",{"run_id":run_id,"status":"running","cpu_render_budget_seconds":1500,"cinematic_effects_enabled":os.environ.get("AUTOPOLIS_CINEMATIC_EFFECTS","0")=="1"})
  brief={"title":"The City Wakes","brief":a.brief,"target_duration_seconds":18,"style":"cinematic rainy urban alley; brick facades, wet asphalt, warm lamps, blue-hour dusk gradient","reference_source":"user-uploaded City video v2 visual reference; 720x1280, 24fps, 25.366s","publish_mode":"draft"}
  # Stage 1
- analysis={"style":brief["style"],"shot_length_seconds":[6,6,6],"camera":["wide establishing dolly","medium architectural tracking","low forward glide"],"grade":{"contrast":"moderately high","palette":["midnight blue","cyan","sunrise gold"],"saturation":"moderate"},"reference_source":brief["reference_source"],"reference_match_claimed":True}
+ analysis={"style":brief["style"],"shot_length_seconds":[3,3,3,3,3,3],"camera":["wide","medium","close-up","low angle","worm-eye","high angle"],"grade":{"contrast":"moderately high","palette":["midnight blue","cyan","sunrise gold"],"saturation":"moderate"},"reference_source":brief["reference_source"],"reference_match_claimed":True}
  p1=root/"stages/01-brief-reference-analyst/analysis.json"; write_json(p1,analysis); tasks.append(task_record(run_id,1,STAGES[0][1],brief,str(p1),"done",{"passed":True,"external_reference":"user-uploaded City video v2; visual target only"}))
  # Stage 2
  narration="A new day begins where bold ideas meet bright horizons. Across the skyline, every light marks a possibility. And with every step forward, tomorrow takes shape."
@@ -189,7 +204,7 @@ def main():
  route=json.loads(route_text.strip().splitlines()[-1])
  if route.get("engine")!="blender" or route.get("pipeline")!="3d": raise RuntimeError("Router did not select Blender: "+str(route))
  # Stage 3
- shots=[{"shot_id":f"shot-0{i}","duration_seconds":3,"lane":route["engine"],"camera":cam,"visual":vis} for i,(cam,vis) in enumerate([("wide establishing dolly","rainy alley establishes layered brick facades"),("medium tracking","camera tracks warm windows and wet asphalt"),("close detail push-in","close view of rain and reflective puddles"),("low angle glide","low camera glides past parked cars"),("upward tilt","camera tilts to lamps and volumetric mist"),("wide reveal","wide reveal toward warm horizon")],1)]
+ shots=build_shot_plan(route["engine"])
  p3=root/"stages/03-storyboard/shot-plan.json"; write_json(p3,{"total_duration_seconds":18,"shots":shots,"lane_router":{"source":"api/video-task-routing.js","pipeline":route["pipeline"],"engine":route["engine"],"recipe":route["recipe"]}}); tasks.append(task_record(run_id,3,STAGES[2][1],{"script":str(p2),"analysis":str(p1)},str(p3),"done",{"passed":True,"shot_count":6,"all_shots_2_to_3_seconds":True,"lane":"blender"}))
  # Stage 4
  generated=[]; generation_executor="script"; gen=root/"stages/04-generation"; temp_root=Path(os.environ.get("RUNNER_TEMP","/tmp"))/"autopolis-video-renders"/run_id
@@ -201,6 +216,7 @@ def main():
    d=gen/shot["shot_id"]; d.mkdir(parents=True,exist_ok=True); scene=d/"scene.py"; preview_dir=temp_root/shot["shot_id"]; preview_dir.mkdir(parents=True,exist_ok=True); preview=preview_dir/"preview.png"; attempts=[]
    scene_agent_used=False; review_iterations=[]; step_stills=[]
    if llm_runtime_configured():
+    if not scene.exists(): make_blender_scene(scene,i,0.0,shot["duration_seconds"])
     scene_source=scene.read_text(encoding="utf-8")
     artist=invoke_scene_agent({"action":"scene_artist","task":{"brief":brief["brief"],"stage":"Generation"},"shot":shot,"reference_breakdown":analysis,"current_scene_py":scene_source},d/"agent-logs","scene-artist-initial")
     scene.write_text(validate_scene_artist_source(artist["source"]),encoding="utf-8"); scene_agent_used=True
@@ -251,7 +267,7 @@ def main():
    sq=json.loads(line); mp4=temp_root/shot["shot_id"]/"shot.mp4"
    run([a.ffmpeg,"-y","-hide_banner","-loglevel","error","-framerate","12","-start_number","1","-i",str(frames/"frame_%04d.png"),"-t",str(shot["duration_seconds"]),"-vf","format=yuv420p","-c:v","libx264","-preset","veryfast","-crf","21","-an",str(mp4)],d/"encode.log",600)
    meta=probe(a.ffprobe,mp4); ff=sorted(frames.glob("frame_*.png")); score=motion_score(ff[0],ff[-1]) if len(ff)>1 else 0
-   if meta["resolution"]!="960x540" or not (shot["duration_seconds"]-0.1)<=meta["duration_seconds"]<=(shot["duration_seconds"]+0.1) or len(ff)<(shot["duration_seconds"]*12-2) or score<=1 or sq["text_objects"]!=0 or sq["mesh_objects"]<40: raise RuntimeError("Per-shot motion/scene QC failed for "+shot["shot_id"])
+   if meta["resolution"]!="960x540" or abs(meta["duration_seconds"]-shot["duration_seconds"])>0.1 or len(ff)<(shot["duration_seconds"]*12-2) or score<=1 or sq["text_objects"]!=0 or sq["mesh_objects"]<40: raise RuntimeError("Per-shot motion/scene QC failed for "+shot["shot_id"])
    if scene_agent_used: generation_executor="llm_agent"
    generated.append({"shot_id":shot["shot_id"],"path":str(mp4),"frames":len(ff),"motion_score":score,"preview_iterations":attempts,"scene_artist_reviewer_used":scene_agent_used,"review_iterations":review_iterations,"reference_step_stills":step_stills,"metadata":{k:v for k,v in meta.items() if k!="ffprobe"},"text_objects_in_scene":sq["text_objects"],"mesh_objects":sq["mesh_objects"],"fog_layers":sq["fog_layers"],"area_lights":sq["area_lights"],"lamp_posts":sq["lamp_posts"],"parked_cars":sq["parked_cars"]})
  except Exception as exc:
@@ -277,7 +293,7 @@ def main():
  if meta["video_codec"]!="h264" or meta["audio_codec"]!="aac": failures.append("final codecs must be h264+aac")
  if not 15<=meta["duration_seconds"]<=20: failures.append("final duration must be 15-20 seconds")
  if meta["av_sync_delta_seconds"]>0.5: failures.append("audio/video stream sync duration tolerance exceeded")
- per=[{"shot_id":x["shot_id"],"passed":x["metadata"]["resolution"]=="960x540" and 5.9<=x["metadata"]["duration_seconds"]<=6.1 and x["frames"]>=70 and x["motion_score"]>1.0 and x["text_objects_in_scene"]==0,"frames":x["frames"],"motion_score":x["motion_score"],"text_objects_in_scene":x["text_objects_in_scene"]} for x in generated]
+ per=[{"shot_id":x["shot_id"],"passed":x["metadata"]["resolution"]=="960x540" and 2.9<=x["metadata"]["duration_seconds"]<=3.1 and x["frames"]>=34 and x["motion_score"]>1.0 and x["text_objects_in_scene"]==0,"frames":x["frames"],"motion_score":x["motion_score"],"text_objects_in_scene":x["text_objects_in_scene"]} for x in generated]
  if not all(x["passed"] for x in per): failures.append("per-shot motion/render QC failed")
  qc={"passed":not failures,"resolution":meta["resolution"],"duration_seconds":meta["duration_seconds"],"video_codec":meta["video_codec"],"audio_codec":meta["audio_codec"],"per_shot":per,"audio_video_sync_delta_seconds":meta["av_sync_delta_seconds"],"text_card_rejected":True,"slideshow_rejected":True,"reject_rules":["no text objects in generated Blender scenes","each shot must contain at least 70 rendered animation frames","reject missing narration","reject non-1080p or non-H264/AAC final"],"failures":failures,"measured":{k:v for k,v in meta.items() if k!="ffprobe"}}
  write_json(qcdir/"qc-report.json",qc)
