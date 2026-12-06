@@ -18,8 +18,10 @@ if (!bytes.length || bytes.length > 5 * 1024 * 1024) {
 }
 
 const config = getLlmConfig();
-if (!config.provider || !config.apiKey || !config.model) {
-  throw new Error('LLM runtime is not configured. Set AUTOPOLIS_LLM_API_KEY (or NVIDIA_API_KEY) and AUTOPOLIS_LLM_MODEL.');
+const endpoint = new URL(config.endpoint);
+const localHttp = endpoint.protocol === 'http:' && ['localhost', '127.0.0.1', '::1'].includes(endpoint.hostname);
+if (!config.provider || (!config.apiKey && !localHttp) || !config.model) {
+  throw new Error('LLM runtime is not configured. Set AUTOPOLIS_LLM_MODEL and configure an API key unless the endpoint is local HTTP.');
 }
 
 const imageUrl = 'data:' + mime + ';base64,' + bytes.toString('base64');
