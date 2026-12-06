@@ -13,6 +13,7 @@ on:
       - ".github/workflows/video-production-e2e.yml"
       - "api/video-task-routing.js"
       - "notebooks/Autopolis_Wan21_Anime_Colab.ipynb"
+      - "notebooks/Autopolis_Wan21_Anime_Colab_v2_I2V.ipynb"
   workflow_dispatch:
 
 permissions:
@@ -60,7 +61,12 @@ jobs:
           assert r["resolution"] == "1920x1080" and 15 <= r["duration_seconds"] <= 20
           assert r["video_codec"] == "h264" and r["audio_codec"] == "aac"
           assert r["uploaded"] is False and m["upload_attempted"] is False
-          assert len(json.loads(Path(r["stage_task_records"]).read_text())["tasks"]) == 8
+          tasks=json.loads(Path(r["stage_task_records"]).read_text())["tasks"]
+          assert len(tasks) == 8 and all(t["executor"] == "script" for t in tasks)
+          timing=json.loads(Path(r["stage_timing_receipt"]).read_text())
+          assert len(timing["stages"]) == 8 and all(s["duration_seconds"] >= 0 for s in timing["stages"])
+          assert r["final_package_bytes"] < 50 * 1024 * 1024
+          assert all(p.stat().st_size < 50 * 1024 * 1024 for p in Path(r["publish_manifest"]).parent.iterdir() if p.is_file())
           assert json.loads(Path(r["anime_handoff"]).read_text())["status"] == "awaiting_manual_gpu"
           PY
       - name: Upload evidence and failure diagnostics
@@ -68,6 +74,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: autopolis-full-video-production-proof
-          path: artifacts/video-production/
-          if-no-files-found: warn
+          path: artifacts/video-production/publish-package/
+          if-no-files-found: error
           retention-days: 14

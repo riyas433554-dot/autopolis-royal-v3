@@ -7,6 +7,7 @@ def test_task_record_has_auditable_owner_input_output_and_qc():
     r=pipeline.task_record("run-1",1,"Brief + Reference Analyst",{"brief":"test"},"stages/01/analysis.json","done",{"passed":True})
     assert r["task_id"].startswith("run-1-01-")
     assert r["agent_role"]=="Brief + Reference Analyst" and r["input"]=={"brief":"test"}
+    assert r["executor"]=="script" and r["stage_duration_seconds"]>=0
     assert r["output_path"]=="stages/01/analysis.json" and r["qc_result"]["passed"] is True and r["errors"]==[]
 
 def test_task_record_preserves_failure_reason():
@@ -26,3 +27,9 @@ def test_motion_score_distinguishes_changed_frames(tmp_path):
     a=tmp_path/"a.png"; b=tmp_path/"b.png"
     Image.new("RGB",(32,32),(0,0,0)).save(a); Image.new("RGB",(32,32),(255,255,255)).save(b)
     assert pipeline.motion_score(a,b)>1.0
+
+
+def test_task_record_rejects_unknown_executor():
+    import pytest
+    with pytest.raises(ValueError, match="executor must be script or llm_agent"):
+        pipeline.task_record("run-1",1,"Stage",{},"out","done",{"passed":True},executor="pretend_agent")
