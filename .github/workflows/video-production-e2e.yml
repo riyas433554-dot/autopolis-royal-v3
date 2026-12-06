@@ -36,6 +36,11 @@ jobs:
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
+      - name: Compile Python and check Node syntax
+        run: |
+          python -m py_compile scripts/*.py
+          node --check api/agent-run.js
+          node --check scripts/video_scene_agents.mjs
       - name: Compile Python scripts before installing render dependencies
         run: python -m py_compile scripts/*.py
       - uses: actions/setup-node@v4
