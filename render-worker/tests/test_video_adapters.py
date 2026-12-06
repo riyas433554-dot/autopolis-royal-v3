@@ -25,11 +25,13 @@ def test_blender_adapter_reuses_piper_video_task_and_reads_real_receipt(monkeypa
     monkeypatch.setattr(adapters.subprocess, "run", fake_run)
     monkeypatch.setenv("BLENDER_BIN", "/usr/bin/blender")
     monkeypatch.setenv("PIPER_BIN", "/usr/bin/piper")
-    monkeypatch.setenv("PIPER_MODEL_PATH", "/models/en_US-lessac-medium.onnx")
+    model = tmp_path / "voice.onnx"; model.write_bytes(b"model")
+    script = tmp_path / "piper_video_task.py"; script.write_text("# adapter test")
+    monkeypatch.setenv("PIPER_MODEL_PATH", str(model))
     result = adapters.run_blender_adapter(
         {"video_pipeline": "3d", "render_engine": "blender", "title": "Sunrise city", "script": "A sunrise city"},
         str(tmp_path),
-        script_path="/repo/scripts/piper_video_task.py",
+        script_path=str(script),
     )
     assert result["resolution"] == "1920x1080"
     assert result["duration_seconds"] == 10.0
