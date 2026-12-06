@@ -94,6 +94,9 @@ def test_create_review_packet_copies_stills_scene_and_cc0_provenance(tmp_path):
     assert (packet / "provenance" / "asset-manifest.json").is_file()
     assert (packet / "rubric-template.json").is_file()
     assert (packet / "review.json").is_file()
+    provenance = json.loads((packet / "provenance" / "asset-files.json").read_text())
+    assert len(provenance) >= 6
+    assert all(item["sha256"] and (packet / item["packet_path"]).is_file() for item in provenance)
 
 
 def test_missing_cc0_license_is_automatic_failure(tmp_path):

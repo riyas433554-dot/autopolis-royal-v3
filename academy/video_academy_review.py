@@ -65,6 +65,8 @@ def _copy_asset_provenance(candidate_root: Path, packet_root: Path, manifest_pat
     source = _read_json(manifest_path)
     if source.get("license") != "CC0-1.0":
         failures.append("Missing or invalid top-level CC0-1.0 license.")
+    if not str(source.get("license_source") or "").startswith("https://"):
+        failures.append("Missing HTTPS license evidence URL.")
     output = copy.deepcopy(source)
     file_receipts = []
     destination_root = packet_root / "provenance" / "assets"
@@ -91,10 +93,17 @@ def _copy_asset_provenance(candidate_root: Path, packet_root: Path, manifest_pat
                 md5 = hashlib.md5(original.read_bytes()).hexdigest()
                 if expected_md5 and md5.lower() != str(expected_md5).lower():
                     failures.append("Asset MD5 mismatch: " + asset_id + "/" + original.name)
-                relative = Path(asset_id) / original.relative_to(original.parents[len(original.parts) - 1 - list(original.parts).index(asset_id)]) if asset_id in original.parts else Path(asset_id) / original.name
+                asset_root = candidate_root / "assets" / "polyhaven"
+                try:
+                    relative = original.relative_to(asset_root)
+                except ValueError:
+                    relative = Path(asset_id) / original.name
                 destination = destination_root / relative
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(original, destination)
+                if destination.stat().st_size == 0:
+                    failures.append("Empty asset file: " + asset_id + "/" + original.name)
+                    continue
                 sha = _sha256(destination)
                 record["packet_path"] = str(destination.relative_to(packet_root))
                 record["sha256"] = sha
@@ -145,7 +154,13 @@ def create_review_packet(candidate_dir, output_dir, candidate_id, shot_id):
     for name in ("task-records.json", "final-receipt.json"):
         _copy_if_file(candidate_root / name, packet_root / "scene-bundle" / name, failures, name)
     llm_review = shot_root / "review.json"
-    _copy_if_file(llm_review, packet_root / "scene-bundle" / "llm-review.json", failures, "LLM review.json")
+    if _copy_if_file(llm_review, packet_root / "scene-bundle" / "llm-review.json", failures, "LLM review.json"):
+        try:
+            llm_record = _read_json(llm_review)
+            if llm_record.get("approved") is not True or llm_record.get("review_status") != "llm_approved":
+                failures.append("Independent LLM visual review is not approved.")
+        except Exception as exc:
+            failures.append("Invalid LLM review.json: " + str(exc))
     loops = shot_root / "review-loops"
     if loops.is_dir():
         shutil.copytree(loops, packet_root / "scene-bundle" / "review-loops", dirs_exist_ok=True)

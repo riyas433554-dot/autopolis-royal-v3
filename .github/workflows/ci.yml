@@ -32,6 +32,8 @@ jobs:
         run: |
           pip install -r render-worker/requirements-dev.txt
           PYTHONPATH=render-worker:voice-studio-api pytest -q render-worker/tests
+      - name: Video Academy review packet tests
+        run: pytest -q tests/test_video_academy_review.py
       - name: Lint changed JavaScript/TypeScript files
         shell: bash
         run: |

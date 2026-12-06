@@ -31,7 +31,7 @@ Prefer world volume or a bounded low-density volume with correct scale. Use dens
 FFmpeg post may apply restrained glow, grain and grade; compare before/after and avoid clipping. Pacing reference target: average shot duration 1.6–10 seconds; plan 6–8 shots for an 18-second video, with deliberate variation rather than identical cuts. Use motion continuity, motivated transitions, audio beats and readable holds.
 
 ### 8. QC rubric (100 points)
-Composition 15; lighting 15; materials/shading 15; colour 10; fog/depth 10; camera/lens 10; reference fidelity 10; asset authenticity/no placeholders 10; technical render reproducibility 5. Pass >=70. Any placeholder/blockout geometry, missing source/rights metadata, or missing visual evidence is an automatic fail regardless of numeric score.
+Composition 15; lighting 15; materials/shading 15; colour 10; fog/depth 10; camera/lens 10; reference fidelity 10; asset authenticity/no placeholders 10; technical render reproducibility 5. Pass >=70. Any placeholder/blockout geometry, missing source/rights metadata, or missing visual evidence is an automatic fail regardless of numeric score. Missing CC0 licence evidence or asset-file provenance is also an automatic fail.
 
 ## Practical exam
 1. Candidate receives one reference still and a shot brief.
@@ -39,7 +39,7 @@ Composition 15; lighting 15; materials/shading 15; colour 10; fog/depth 10; came
 3. Reviewer inspects the actual still image (not just logs or textual descriptions), writes a rubric with per-category evidence, score, issues and pass/fail.
 4. Up to three fix/review loops. Save `loop-1/still.png`, `loop-1/review.json` etc. Final package includes every still and review.
 5. Reviewer must be independent from the candidate's submission model/provider, using the separate Academy evaluator configuration and no evaluator failover.
-6. If the evaluator cannot receive image input, mark `vision_blocked`; do not issue a score or pass. Human image review is the only permitted fallback until a vision provider is configured.
+6. Human review is recorded separately from automated vision. If the evaluator cannot receive image input, mark `vision_blocked`; a human score alone must never set `passed=true` or graduate the candidate. Graduation requires both an independent human score of at least 70/100 and a matching automated vision-pass receipt for all five stills.
 
 ## CC0 asset workflow
 Use Poly Haven and ambientCG assets only after checking the asset page and licence metadata. Store source URL, asset ID, licence, download timestamp and SHA-256 alongside each file. Do not use placeholder cubes as final exam assets. The Blender helper can append .blend objects or pack downloaded texture images; it does not silently download unknown assets or infer a licence.
