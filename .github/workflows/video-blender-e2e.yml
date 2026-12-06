@@ -1,15 +1,10 @@
 name: Blender routed end-to-end video task
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
-  push:
-    branches:
-      - feat/piper-1080p-video-batch-20261205
-    paths:
-      - 'api/video-task-routing.js'
-      - 'render-worker/video_adapters.py'
-      - 'scripts/piper_video_task.py'
-      - 'render-worker/tests/test_video_adapters.py'
-      - '.github/workflows/video-blender-e2e.yml'
   workflow_dispatch:
 
 permissions:

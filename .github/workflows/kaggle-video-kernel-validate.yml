@@ -1,4 +1,8 @@
 name: Validate Kaggle Video Kernel
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 # One-shot P3 launch requested for this feature-branch push.
 
 on:
