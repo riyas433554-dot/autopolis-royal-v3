@@ -95,12 +95,20 @@ def test_post_filtergraph_executes_in_ffmpeg_lavfi(tmp_path):
     subtitle = tmp_path / "captions.srt"
     subtitle.write_text("1\n00:00:00,000 --> 00:00:01,000\nFilter graph test\n", encoding="utf-8")
     graph = tmp_path / "post.ffgraph"
-    graph.write_text(pipeline.build_post_filtergraph(subtitle, include_audio=False), encoding="utf-8")
+    graph.write_text(pipeline.build_post_filtergraph(subtitle, include_audio=True), encoding="utf-8")
     result = subprocess.run(
-        [ffmpeg, "-hide_banner", "-loglevel", "error", "-f", "lavfi",
-         "-i", "testsrc=size=320x180:rate=24", "-filter_complex_script",
-         str(graph), "-map", "[v]", "-t", "1", "-f", "null", "-"],
+        [ffmpeg, "-hide_banner", "-loglevel", "error",
+         "-f", "lavfi", "-i", "testsrc=size=320x180:rate=24:duration=1",
+         "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=1",
+         "-f", "lavfi", "-i", "sine=frequency=220:sample_rate=48000:duration=1",
+         "-f", "lavfi", "-i", "sine=frequency=660:sample_rate=48000:duration=1",
+         "-filter_complex_script", str(graph), "-map", "[v]", "-map", "[a]",
+         "-t", "1", "-f", "null", "-"],
         text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         timeout=45, check=False,
     )
     assert result.returncode == 0, result.stdout
+
+def test_post_filtergraph_separates_video_and_audio_chains():
+    graph = pipeline.build_post_filtergraph("captions.srt", include_audio=True)
+    assert "[v];\n[1:a]volume=1.0[vo]" in graph

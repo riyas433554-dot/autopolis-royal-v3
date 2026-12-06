@@ -120,7 +120,9 @@ drawbox=x=0:y=0:w=iw:h=ih*0.045:color=black:t=fill,
 drawbox=x=0:y=ih*0.955:w=iw:h=ih*0.045:color=black:t=fill,
 subtitles='{subtitle}'[v]"""
  if include_audio:
-  graph += """
+  # FFmpeg filter_complex scripts require an explicit semicolon between
+  # the completed video chain and the following audio filterchains.
+  graph += """;
 [1:a]volume=1.0[vo];[2:a]volume=0.10[mu];[3:a]volume=0.06[fx];
 [vo][mu][fx]amix=inputs=3:duration=longest:dropout_transition=2[a]"""
  return graph
