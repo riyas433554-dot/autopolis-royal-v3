@@ -14,9 +14,9 @@ def run(cmd: list[str], log: Path, timeout: int = 1800) -> str:
 def main() -> None:
     ap=argparse.ArgumentParser()
     ap.add_argument("--blender",required=True); ap.add_argument("--piper",required=True)
-    ap.add_argument("--model",required=True); ap.add_argument("--output",required=True)
+    ap.add_argument("--model",required=True); ap.add_argument("--output",required=True); ap.add_argument("--brief",default="A cinematic sunrise over a futuristic city skyline.")
     a=ap.parse_args(); out=Path(a.output).resolve(); frames=out/"frames"; frames.mkdir(parents=True,exist_ok=True)
-    narration_text="At the edge of a quiet future city, the first light touches the skyline. A new world of ideas is beginning."
+    narration_text=" ".join(a.brief.split())[:4000]
     wav=out/"narration.wav"
     p=subprocess.run([a.piper,"--model",a.model,"--output_file",str(wav)],input=narration_text,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=300,check=False)
     (out/"piper.log").write_text(p.stdout,encoding="utf-8")
