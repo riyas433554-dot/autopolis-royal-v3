@@ -333,7 +333,6 @@ export default async function handler(req, res) {
       description: 'Only for the assigned Video Producer agent on a video/reel/anime/movie company task. Dispatch the configured GitHub Actions video workflow, poll the exact run, download its proof artifact, and return the final receipt. Requires Actions read/write and Contents read token permissions.',
       parameters: { type: 'object', properties: { brief: { type: 'string', minLength: 1, maxLength: 2000 } }, required: ['brief'], additionalProperties: false },
     }};
-    const isVideoTask = ['video','reel','anime','movie'].includes(String(task.deliverable_type || '').toLowerCase());
     const isVideoProducer = /producer/i.test([task.agent_name, agentRow?.name, agentRow?.role, agentRow?.title].filter(Boolean).join(' '));
     const tools = profile.lifecycle_status === 'company' ? (isVideoTask && isVideoProducer ? [...companyTools, videoProducerTool] : companyTools) : [searchTool];
     const messages = [
