@@ -1,0 +1,45 @@
+name: syntax-gate
+
+on:
+  push:
+    paths:
+      - "scripts/**"
+      - "tests/**"
+      - "api/**"
+      - ".github/workflows/**"
+  pull_request:
+    paths:
+      - "scripts/**"
+      - "tests/**"
+      - "api/**"
+      - ".github/workflows/**"
+
+concurrency:
+  group: syntax-gate-${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  syntax:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install pytest
+        run: python -m pip install --disable-pip-version-check pytest
+      - name: Compile Python
+        run: python -m py_compile scripts/*.py
+      - name: Check Node syntax
+        shell: bash
+        run: |
+          find api scripts tests -type f \\( -name '*.js' -o -name '*.mjs' -o -name '*.cjs' \\) -print0 | xargs -0 -r -n1 node --check
+      - name: Collect pytest tests (10 second limit)
+        run: timeout 10s python -m pytest --collect-only -q
