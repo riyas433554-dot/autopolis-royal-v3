@@ -54,12 +54,21 @@ jobs:
         env:
           AUTOPOLIS_LLM_API_KEY: ${{ secrets.AUTOPOLIS_LLM_API_KEY }}
           AUTOPOLIS_LLM_MODEL: ${{ vars.AUTOPOLIS_LLM_MODEL }}
+          AUTOPOLIS_LLM_BASE_URL: ${{ vars.AUTOPOLIS_LLM_BASE_URL }}
           NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
         run: |
-          if [[ -n "$NVIDIA_API_KEY" ]]; then
+          if [[ -n "$AUTOPOLIS_LLM_API_KEY" ]]; then
+            if [[ -z "$AUTOPOLIS_LLM_MODEL" ]]; then
+              echo "::error::Custom LLM key exists but AUTOPOLIS_LLM_MODEL is missing."
+              exit 1
+            fi
+            if [[ -n "$AUTOPOLIS_LLM_BASE_URL" && "$AUTOPOLIS_LLM_BASE_URL" != https://* ]]; then
+              echo "::error::GitHub-hosted runner cannot reach a local HTTP/freellmapi endpoint; use an HTTPS endpoint or leave the custom key unset."
+              exit 1
+            fi
+            echo "Scene agent runtime: custom HTTPS endpoint configured"
+          elif [[ -n "$NVIDIA_API_KEY" ]]; then
             echo "Scene agent runtime: NVIDIA configured"
-          elif [[ -n "$AUTOPOLIS_LLM_API_KEY" && -n "$AUTOPOLIS_LLM_MODEL" ]]; then
-            echo "Scene agent runtime: custom endpoint configured"
           else
             echo "::error::LLM Scene Artist/Reviewer is not configured; no render will start."
             exit 1
