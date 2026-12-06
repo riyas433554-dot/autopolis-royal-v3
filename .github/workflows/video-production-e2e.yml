@@ -61,6 +61,11 @@ jobs:
           root=Path("artifacts/video-production")
           r=json.loads((root/"final-receipt.json").read_text())
           m=json.loads(Path(r["publish_manifest"]).read_text())
+          assets=json.loads(Path(r["asset_manifest"]).read_text())
+          assert assets["license"] == "CC0-1.0"
+          assert len(assets["models"]) == 3 and len(assets["hdris"]) == 1 and len(assets["textures"]) == 2
+          assert r["asset_provenance_count"] >= 6
+          assert any("Poly Haven (CC0)" in credit for credit in m["asset_credits"])
           assert r["status"] == "passed"
           assert r["resolution"] == "1920x1080" and 15 <= r["duration_seconds"] <= 20
           assert r["video_codec"] == "h264" and r["audio_codec"] == "aac"
@@ -81,7 +86,8 @@ jobs:
         with:
           name: autopolis-full-video-production-proof
           path: |
-            artifacts/video-production/assets/polyhaven/asset-manifest.json\n            artifacts/video-production/run-start.json
+            artifacts/video-production/assets/polyhaven/asset-manifest.json
+            artifacts/video-production/run-start.json
             artifacts/video-production/final-receipt.json
             artifacts/video-production/task-records.json
             artifacts/video-production/stages/**/*.json
