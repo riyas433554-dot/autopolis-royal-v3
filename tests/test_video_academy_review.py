@@ -134,7 +134,7 @@ def test_manual_review_requires_independent_reviewer_and_category_evidence(tmp_p
         record_human_review(packet, review_response(reviewer_id="candidate-01"))
     bad = review_response()
     bad["evidence"]["lighting"] = ""
-    with pytest.raises(ValueError, match="evidence"):
+    with pytest.raises(ValueError, match="(?i)evidence"):
         record_human_review(packet, bad)
 
 

@@ -294,6 +294,7 @@ def record_human_review(packet_dir, response, vision_receipt=None):
         vision_pass = _validate_vision_receipt(vision_receipt, packet.get("stills") or {})
         status = "graduated" if vision_pass else "failed"
         (packet_root / "vision-receipt.json").write_text(json.dumps(vision_receipt, indent=2) + "\n", encoding="utf-8")
+    review["automated_vision_pass"] = vision_pass
     review["automated_vision"] = {
         "status": "passed" if vision_pass else ("blocked" if vision_receipt is None else "failed"),
         "passed": vision_pass,
