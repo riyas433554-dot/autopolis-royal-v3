@@ -20,7 +20,7 @@ test('renderer dispatch accepts only an explicit free/self-hosted provider confi
     env: { VIDEO_RENDERER_URL: 'https://renderer.example', VIDEO_RENDERER_TOKEN: 'test-token' },
     fetchImpl: async (_url, options) => {
       const payload = JSON.parse(options.body);
-      assert.equal(payload.render_engine, 'comfyui-wan');
+      assert.equal(payload.render_engine, 'colab-manual-gpu-wan21');
       assert.equal(payload.allow_paid_providers, false);
       return { ok: true, json: async () => ({ job_id: 'job-43', status: 'queued', provider: 'ComfyUI-Wan', provider_mode: 'self-hosted' }) };
     },
