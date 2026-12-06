@@ -81,7 +81,7 @@ jobs:
         with:
           name: autopolis-full-video-production-proof
           path: |
-            artifacts/video-production/run-start.json
+            artifacts/video-production/assets/polyhaven/asset-manifest.json\n            artifacts/video-production/run-start.json
             artifacts/video-production/final-receipt.json
             artifacts/video-production/task-records.json
             artifacts/video-production/stages/**/*.json

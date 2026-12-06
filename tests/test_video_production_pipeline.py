@@ -75,7 +75,7 @@ def test_alley_scene_profile_uses_cheap_preview_and_low_resolution_animation():
     assert 'resolution_x=854 if mode=="preview" else 960' in source
     assert 'resolution_y=480 if mode=="preview" else 540' in source
     assert 'scene.render.fps=12' in source and 'scene.frame_end=36' in source
-    for token in ("wet road", "left pavement", "parked car body", "lamp post", "Low-density volumetric alley mist", "Dusk gradient sky"):
+    for token in ("wet road", "left pavement", "Poly Haven asset group", "covered_car", "street_lamp_01", "Low-density volumetric alley mist", "Poly Haven city dusk HDRI"):
         assert token in source
     assert 'bpy.ops.render.render(write_still=True)' in source
 
@@ -119,6 +119,18 @@ def test_post_filtergraph_executes_in_ffmpeg_lavfi(tmp_path):
 def test_post_filtergraph_separates_video_and_audio_chains():
     graph = pipeline.build_post_filtergraph("captions.srt", include_audio=True)
     assert "[v];\n[1:a]volume=1.0[vo]" in graph
+
+def test_scene_requires_poly_haven_asset_manifest_and_no_placeholder_facade_boxes():
+    import tempfile
+    scene=Path(tempfile.gettempdir())/'polyhaven-scene-contract.py'
+    pipeline.make_blender_scene(scene,1)
+    source=scene.read_text()
+    assert 'AUTOPOLIS_ASSET_MANIFEST' in source
+    assert 'bpy.ops.import_scene.gltf' in source
+    assert 'append_asset_material' in source
+    assert 'ShaderNodeTexEnvironment' in source
+    assert 'cube("brick alley facade"' not in source
+    assert 'cube("parked car body"' not in source
 
 def test_scene_uses_volume_scatter_and_sun_bounce():
     import tempfile
