@@ -1,12 +1,6 @@
 name: syntax-gate
 
 on:
-  push:
-    paths:
-      - "scripts/**"
-      - "tests/**"
-      - "api/**"
-      - ".github/workflows/**"
   pull_request:
     paths:
       - "scripts/**"
