@@ -5,21 +5,21 @@
 
 ## Runtime routing and provider policy
 
-The API router resolves each video task to one specialist lane before dispatch:
-- `anime` → Wan ZeroGPU Space (free hosted generation; not the separate Kaggle ComfyUI/Wan 2.1 notebook)
-- `cinematic` → configured free provider (Wan ZeroGPU by default; AI Video Studio only when configured on a self-hosted GPU host)
-- `explainer` / `motion-graphics` → local FFmpeg animated-graphics renderer
-- `3d` → Blender (route is defined, but the Blender renderer is not integrated in this worker yet)
-- `talking-head` → LivePortrait (not integrated yet)
-- `editing` → source-media FFmpeg editor (not integrated yet)
+The API router resolves each video task to one specialist lane:
+- `anime` → **manual GPU lane:** the previously verified Colab Wan 2.1 notebook at `notebooks/Autopolis_Wan21_Anime_Colab.ipynb`. The API returns `awaiting_manual_gpu` and the notebook path; it does not silently submit to ZeroGPU. Optional ZeroGPU fallback requires the explicit `WAN_ZEROGPU_FALLBACK_ENABLED=true` setting.
+- `3d` → **Blender adapter:** reuses the existing `scripts/piper_video_task.py` for Blender + Piper + FFmpeg.
+- `editing` → **FFmpeg editor adapter:** trims source clips, normalizes/concatenates them, burns supplied subtitles, and optionally mixes supplied audio.
+- `explainer` / `motion-graphics` → existing local FFmpeg motion-graphics renderer.
+- `cinematic` → configured free provider.
+- `talking-head` → intentionally not integrated in this scope.
 
-The worker rejects the unintegrated Blender, LivePortrait and source-editing lanes with an explicit error. It does not silently substitute an unrelated pipeline. The current motion-graphics renderer is FFmpeg-based; it is not Manim.
+The Blender adapter requires Blender, Piper CLI and a mounted voice model at `PIPER_MODEL_PATH`. The FFmpeg editor accepts only source files under `VIDEO_SOURCE_DIR` (default `/data/source-media`); task-supplied paths outside that directory are rejected.
 
 Keep the task deliverable type as `video`, `reel`, `anime`, or `movie` so the existing render dispatch lifecycle is used. Set `video_pipeline` explicitly on the task to one of: `anime`, `cinematic`, `3d`, `explainer`, `talking-head`, `motion-graphics`, or `editing`. Explicit selection takes precedence over keyword detection.
 
 **Provider policy is fail-closed:** every render payload sets `provider_policy=free_self_hosted_only` and `allow_paid_providers=false`. The render service must return `provider_mode=free` or `provider_mode=self-hosted`; missing/unknown mode or a `paid_provider_used=true` flag rejects the job. Paid API providers are not eligible by default.
 
-This routing is partly implemented. The Wan ZeroGPU and FFmpeg motion-graphics lanes are connected to the worker. Blender, LivePortrait and source-media editing remain blocked until their actual render adapters are installed and tested. No lane may be marked complete without a verified MP4 and receipt.
+Configured is not the same as verified. Each lane remains **Configured, not verified** until a real task dispatched through the router produces an MP4 whose path, byte size, resolution and duration are checked from ffprobe/receipt. The previous Colab Wan P3 receipt and MP4 were verified separately; the runtime manual handoff is being registered here.
 
 ## Anime — ComfyUI + Wan2.1 Fun Control 1.3B
 **Lane:** Keyframe image → Wan2.1 Fun Control I2V/control → 3 clips → FFmpeg concat → Real-ESRGAN → Piper + original music → FFmpeg mux.
