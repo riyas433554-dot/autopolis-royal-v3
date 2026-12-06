@@ -131,6 +131,9 @@ def test_scene_requires_poly_haven_asset_manifest_and_no_placeholder_facade_boxe
     assert 'ShaderNodeTexEnvironment' in source
     assert 'cube("brick alley facade"' not in source
     assert 'cube("parked car body"' not in source
+    assert 'cube("wet road"' not in source
+    assert 'cube("left pavement"' not in source
+    assert 'bpy.ops.preferences.addon_enable(module="io_scene_gltf2")' in source
 
 def test_pipeline_requires_llm_reviewer_and_writes_review_receipt():
     code=(Path(__file__).resolve().parents[1]/"scripts/video_production_pipeline.py").read_text()

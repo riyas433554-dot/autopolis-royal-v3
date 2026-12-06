@@ -91,9 +91,9 @@ def cube(n,loc,dim,ma,bev=0):
  return o
 brick=mat("Rain-dark brick",(.075,.035,.032),.08,.8); blue=mat("Blue-hour walls",(.025,.055,.105),.12,.65); road=mat("Wet asphalt",(.018,.026,.042),.42,.16); walk=mat("Footpath stone",(.12,.14,.17),.08,.48); glass=mat("Dark windows",(.006,.018,.035),.35,.2); warm=mat("Warm windows",(1,.29,.075),0,.25,3.5); lampmat=mat("Lamp emissive",(1,.55,.2),0,.2,5); metal=mat("Street metal",(.075,.11,.15),.72,.32); car=mat("Parked car",(.018,.075,.13),.55,.22); puddle=mat("Puddle sheen",(.045,.12,.16),.65,.08)
 # Ground surfaces are stage geometry; all architecture and hero props are imported licensed meshes.
-road_obj=cube("wet road",(0,5,-.13),(7.4,42,.24),road)
-left_walk=cube("left pavement",(-4.25,5,.02),(1.1,42,.34),walk)
-right_walk=cube("right pavement",(4.25,5,.02),(1.1,42,.34),walk)
+bpy.ops.mesh.primitive_plane_add(size=1,location=(0,5,0)); road_obj=bpy.context.object; road_obj.name="wet road"; road_obj.scale=(3.7,21,1); road_obj.data.materials.append(road)
+bpy.ops.mesh.primitive_plane_add(size=1,location=(-4.25,5,.02)); left_walk=bpy.context.object; left_walk.name="left pavement"; left_walk.scale=(.55,21,1); left_walk.data.materials.append(walk)
+bpy.ops.mesh.primitive_plane_add(size=1,location=(4.25,5,.02)); right_walk=bpy.context.object; right_walk.name="right pavement"; right_walk.scale=(.55,21,1); right_walk.data.materials.append(walk)
 
 def asset_by_id(asset_id, collection):
  return next((item for item in collection if item.get("id")==asset_id),None)
@@ -101,6 +101,10 @@ def asset_by_id(asset_id, collection):
 def import_asset_group(asset, location, target_width=None, target_height=None, rotation_z=0.0):
  if not asset or not os.path.isfile(asset.get("entrypoint","")): raise RuntimeError("Poly Haven model file missing: "+str(asset))
  before=set(bpy.data.objects)
+ if not hasattr(bpy.ops.import_scene,"gltf"):
+  try: bpy.ops.preferences.addon_enable(module="io_scene_gltf2")
+  except Exception as exc: raise RuntimeError("Blender glTF importer could not be enabled") from exc
+ if not hasattr(bpy.ops.import_scene,"gltf"): raise RuntimeError("Blender glTF importer is unavailable")
  bpy.ops.import_scene.gltf(filepath=asset["entrypoint"])
  imported=[obj for obj in bpy.data.objects if obj not in before]
  meshes=[obj for obj in imported if obj.type=="MESH"]
