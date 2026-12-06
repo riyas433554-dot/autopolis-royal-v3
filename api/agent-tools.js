@@ -263,7 +263,7 @@ export async function executeAgentTool(name, args = {}, context) {
     if (!['video','reel','anime','movie'].includes(String(task.deliverable_type || '').toLowerCase())) throw new Error('Video pipeline dispatch is restricted to video deliverable tasks');
     const identity = [task.agent_name, context.agent?.name, context.agent?.role, context.agent?.title].filter(Boolean).join(' ');
     if (!/producer/i.test(identity)) throw new Error('Only the assigned Video Producer agent may dispatch the production workflow');
-    const token = String(process.env.AUTOPOLIS_GITHUB_TOKEN || '').trim();
+    const token = String(process.env.GITHUB_TOKEN || process.env.AUTOPOLIS_GITHUB_TOKEN || '').trim();
     const repository = String(process.env.AUTOPOLIS_VIDEO_PIPELINE_REPOSITORY || 'riyas433554-dot/autopolis-royal-v3').trim();
     const ref = String(process.env.AUTOPOLIS_VIDEO_PIPELINE_REF || 'feat/piper-1080p-video-batch-20261205').trim();
     const brief = requiredText(args.brief || task.description, 'brief', 2000);

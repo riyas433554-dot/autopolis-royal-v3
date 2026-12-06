@@ -1,12 +1,13 @@
-Video Producer GitHub token
+Video Producer GitHub authentication
 
-Use one fine-grained personal access token stored only as AUTOPOLIS_GITHUB_TOKEN. Restrict it to the single selected repository riyas433554-dot/autopolis-royal-v3; do not grant all-repository or organization-wide access.
+The dispatch API accepts the built-in GITHUB_TOKEN when the tool runs inside a GitHub Actions job with Actions: write permission. No separate personal token is needed in that execution context.
 
-Required repository permissions:
-- Actions: Read and write. Dispatch workflow, poll workflow runs, and list/download proof artifacts.
-- Contents: Read-only. Read selected repository/workflow metadata.
+The Autopolis agent-run API normally runs outside GitHub Actions (for example, on Render), so GitHub does not inject GITHUB_TOKEN there. In that server context, workflow_dispatch cannot be anonymous: use a GitHub App installation token or a fine-grained token stored as AUTOPOLIS_GITHUB_TOKEN.
 
-No Contents write, Pull requests write, Administration, Secrets, or organization permissions are required. The tool does not commit, change branches, merge PRs, deploy services, or publish videos.
+Minimum permission:
+- Actions: Read and write. Write includes read and covers workflow dispatch, run polling, and proof artifact listing/download.
+
+No Contents write, Pull requests write, Administration, Secrets, or organization permissions are needed. The tool does not commit, change branches, merge PRs, deploy services, or publish videos.
 
 Optional runtime configuration: AUTOPOLIS_VIDEO_PIPELINE_REPOSITORY (defaults to riyas433554-dot/autopolis-royal-v3) and AUTOPOLIS_VIDEO_PIPELINE_REF (defaults to feat/piper-1080p-video-batch-20261205).
 

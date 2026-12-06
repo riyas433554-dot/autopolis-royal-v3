@@ -15,14 +15,6 @@ on:
       - "api/video-task-routing.js"
       - "notebooks/Autopolis_Wan21_Anime_Colab.ipynb"
       - "notebooks/Autopolis_Wan21_Anime_Colab_v2_I2V.ipynb"
-  pull_request:
-    branches: [feat/piper-1080p-video-batch-20261205]
-    paths:
-      - "api/agent-run.js"
-      - "api/agent-tools.js"
-      - "api/video-pipeline-dispatch.js"
-      - "tests/video-pipeline-dispatch.test.js"
-      - ".github/workflows/video-production-e2e.yml"
   workflow_dispatch:
     inputs:
       dispatch_id:

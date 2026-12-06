@@ -53,10 +53,10 @@ def test_ffmpeg_editor_trims_concatenates_subtitles_and_mixes_audio(monkeypatch,
     def fake_run(command, **kwargs):
         calls.append(command)
         if command[0] == "ffprobe":
-            return type("Completed", (), {"stdout": json.dumps({"format":{"duration":"2.0"}, "streams":[{"codec_type":"video","codec_name":"h264","width":1920,"height":1080},{"codec_type":"audio","codec_name":"aac"}]}), "stderr": ""})()
+            return type("Completed", (), {"returncode": 0, "stdout": json.dumps({"format":{"duration":"2.0"}, "streams":[{"codec_type":"video","codec_name":"h264","width":1920,"height":1080},{"codec_type":"audio","codec_name":"aac"}]}), "stderr": ""})()
         target = Path(command[-1])
         target.write_bytes(b"rendered")
-        return type("Completed", (), {"stdout":"", "stderr":""})()
+        return type("Completed", (), {"returncode": 0, "stdout":"", "stderr":""})()
     monkeypatch.setattr(adapters.subprocess, "run", fake_run)
     result = adapters.run_ffmpeg_editor_adapter({
         "source_media": [str(source), str(source2)],
