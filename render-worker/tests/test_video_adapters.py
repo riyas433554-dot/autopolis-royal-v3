@@ -10,13 +10,16 @@ def test_blender_adapter_reuses_piper_video_task_and_reads_real_receipt(monkeypa
     calls = []
     def fake_run(command, **kwargs):
         calls.append(command)
+        if command[0] == "ffprobe":
+            return type("Completed", (), {"returncode": 0, "stdout": json.dumps({"format":{"duration":"10.0"}, "streams":[{"codec_type":"video","codec_name":"h264","width":1920,"height":1080},{"codec_type":"audio","codec_name":"aac"}]}), "stderr": ""})()
         output = Path(command[command.index("--output") + 1])
         output.mkdir(parents=True, exist_ok=True)
         video = output / "video-company-shot-10s-1080p.mp4"
         video.write_bytes(b"mp4-data")
+        (output / "narration.wav").write_bytes(b"wav-data")
         (output / "video-receipt.json").write_text(json.dumps({
             "status": "passed", "video": str(video), "video_bytes": 8,
-            "resolution": "1920x1080", "duration_seconds": 10.0,
+            "resolution": "1920x1080", "duration_seconds": 10.0, "narration_wav": str(output / "narration.wav"),
         }))
         return type("Completed", (), {"returncode": 0, "stdout": "rendered", "stderr": ""})()
     monkeypatch.setattr(adapters.subprocess, "run", fake_run)
