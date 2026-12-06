@@ -516,7 +516,9 @@ export default async function handler(req, res) {
               updated_at: new Date().toISOString(),
             }).eq('id', renderRow.id);
             if (renderUpdateError) throw renderUpdateError;
-            videoRender = { status: 'submitted', job_id: dispatched.job_id, provider: dispatched.provider };
+            videoRender = dispatched.manual_action_required
+              ? { status: 'awaiting_manual_gpu', job_id: dispatched.job_id, provider: dispatched.provider, notebook: 'notebooks/Autopolis_Wan21_Anime_Colab.ipynb', receipt_required: true }
+              : { status: 'submitted', job_id: dispatched.job_id, provider: dispatched.provider };
           } catch (renderError) {
             const message = String(renderError?.message || renderError).slice(0, 500);
             if (renderRow) {
