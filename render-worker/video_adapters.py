@@ -129,7 +129,7 @@ def run_ffmpeg_editor_adapter(task: dict, output_dir: str, *, source_root: str |
     subtitle_path = task.get("subtitles_path")
     if subtitle_path:
         subtitles = _inside_root(str(subtitle_path), root)
-        filters.append("subtitles='" + str(subtitles).replace(":", r"\\:").replace("'", r"\\'") + "'")
+        filters.append("subtitles='" + str(subtitles).replace(":", r"\:").replace("'", r"\'") + "'")
     if audio_path:
         volume = min(1.0, max(0.0, float(task.get("audio_mix_volume", 0.2))))
         filters.append(f"[1:a]volume={volume}[mixed]")
