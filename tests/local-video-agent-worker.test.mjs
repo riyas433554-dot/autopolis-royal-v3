@@ -13,7 +13,7 @@ test('local worker accepts FreeLLMAPI localhost vision routing', () => {
 
 test('local worker rejects remote endpoint and non-auto model', () => {
   assert.throws(() => assertLocalRuntime({ ...config, endpoint: 'https://api.example.com/v1/chat/completions' }), /localhost:3001/);
-  assert.throws(() => assertLocalRuntime({ ...config, model: 'text-only' }), /model=auto/);
+  assert.throws(() => assertLocalRuntime({ ...config, model: 'text-only' }), /AUTOPOLIS_LLM_MODEL=auto/);
   assert.throws(() => assertLocalRuntime({ ...config, apiKey: '' }), /unified API key/);
 });
 
