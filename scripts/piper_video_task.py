@@ -8,7 +8,8 @@ def run(cmd: list[str], log: Path, timeout: int = 1800) -> str:
     p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=timeout, check=False)
     log.write_text(p.stdout, encoding="utf-8")
     if p.returncode:
-        raise RuntimeError(f"exit={p.returncode}: {' '.join(cmd)}; log={log}")
+        diagnostic = log.read_text(encoding="utf-8", errors="replace")[-6000:] if log.exists() else "(no diagnostic log)"
+        raise RuntimeError(f"exit={p.returncode}: {' '.join(cmd)}; log={log}; diagnostic_tail=\\n{diagnostic}")
     return p.stdout
 
 def main() -> None:
