@@ -332,9 +332,10 @@ def test_render_provider_for_payload_routes_motion_graphics_without_paid_service
 
 def test_render_provider_for_payload_blocks_unimplemented_3d_and_talking_head_lanes():
     base = {"provider_policy": "free_self_hosted_only", "allow_paid_providers": False}
-    for pipeline in ("3d", "talking-head", "editing"):
-        with pytest.raises(RuntimeError, match="not installed"):
-            main._render_provider_for_payload({**base, "video_pipeline": pipeline})
+    assert main._render_provider_for_payload({**base, "video_pipeline": "3d", "render_engine": "blender"}) == "blender"
+    assert main._render_provider_for_payload({**base, "video_pipeline": "editing", "render_engine": "ffmpeg-editor"}) == "ffmpeg_editor"
+    with pytest.raises(RuntimeError, match="LivePortrait"):
+        main._render_provider_for_payload({**base, "video_pipeline": "talking-head"})
 
 
 def test_render_provider_for_payload_blocks_paid_agnes_under_free_only_policy(monkeypatch):
