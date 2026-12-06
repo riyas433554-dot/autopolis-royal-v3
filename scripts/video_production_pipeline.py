@@ -49,14 +49,14 @@ def write_post_step_still(ffmpeg, source, target, log):
  graph=target.with_suffix(".ffgraph")
  graph.write_text("[0:v]split[base][glow];[glow]gblur=sigma=8[soft];[base][soft]blend=all_mode=screen:all_opacity=0.16,noise=alls=3:allf=t,eq=contrast=1.08:saturation=1.10[v]",encoding="utf-8")
  run([ffmpeg,"-y","-hide_banner","-loglevel","error","-i",str(source),"-filter_complex_script",str(graph),"-map","[v]","-frames:v","1",str(target)],log,180)
-def make_blender_scene(path,shot,exposure=0.0):
+def make_blender_scene(path,shot,exposure=0.0,duration=3):
  source=r'''
 import bpy,sys,json,os,math
 from mathutils import Vector
-args=sys.argv[sys.argv.index("--")+1:]; shot=int(args[0]); output=args[1]; mode=args[2] if len(args)>2 else "full"; step=args[3] if len(args)>3 else "post"
+args=sys.argv[sys.argv.index("--")+1:]; shot=int(args[0]); output=args[1]; mode=args[2] if len(args)>2 else "full"; step=args[3] if len(args)>3 else "post"; duration=int(args[4]) if len(args)>4 else 3
 scene=bpy.context.scene; bpy.ops.object.select_all(action="SELECT"); bpy.ops.object.delete(use_global=False)
 ids={x.identifier for x in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items}; scene.render.engine="BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in ids else "BLENDER_EEVEE"
-scene.render.resolution_x=854 if mode=="preview" else 960; scene.render.resolution_y=480 if mode=="preview" else 540; scene.render.resolution_percentage=100; scene.render.fps=12; scene.frame_start=1; scene.frame_end=72; scene.render.image_settings.file_format="PNG"; scene.render.image_settings.color_mode="RGB"; scene.render.image_settings.compression=25; scene.render.filepath=output
+scene.render.resolution_x=854 if mode=="preview" else 960; scene.render.resolution_y=480 if mode=="preview" else 540; scene.render.resolution_percentage=100; scene.render.fps=12; scene.frame_start=1; scene.frame_end=SHOT_DURATION_FRAMES; scene.render.image_settings.file_format="PNG"; scene.render.image_settings.color_mode="RGB"; scene.render.image_settings.compression=25; scene.render.filepath=output
 scene.render.threads_mode="FIXED"; scene.render.threads=max(1,min(8,os.cpu_count() or 2)); scene.view_settings.view_transform="Standard"; scene.view_settings.exposure=EXPOSURE_VALUE
 for en in ("eevee","eevee_next"):
  st=getattr(scene,en,None)
@@ -120,8 +120,8 @@ mist.dimensions=(7.0,34.0,5.0); bpy.ops.object.transform_apply(location=False,ro
 bpy.ops.object.light_add(type="AREA",location=(0,24.5,7.0)); sun_bounce=bpy.context.object
 sun_bounce.name="sun glow bounce"; sun_bounce.data.energy=520; sun_bounce.data.shape="DISK"; sun_bounce.data.size=7.5; sun_bounce.data.color=(1,.24,.08)
 # Three camera moves through foreground, middle and distant alley.
-starts=[(0,-16,5.2),(-1.2,-10,3.5),(1,-7,2.2)]; ends=[(0,-7,4.6),(.8,-3,3.2),(-.3,0,2)]; targets=[(0,12,3.2),(0,13,4),(0,15,3)]
-bpy.ops.object.camera_add(location=starts[shot-1]); cam=bpy.context.object; cam.rotation_euler=(Vector(targets[shot-1])-cam.location).to_track_quat("-Z","Y").to_euler(); scene.camera=cam; cam.data.lens=[34,48,40][shot-1]; cam.keyframe_insert(data_path="location",frame=1); cam.keyframe_insert(data_path="rotation_euler",frame=1); cam.location=ends[shot-1]; cam.rotation_euler=(Vector(targets[shot-1])+Vector((1.2,0,.2))-cam.location).to_track_quat("-Z","Y").to_euler(); cam.keyframe_insert(data_path="location",frame=72); cam.keyframe_insert(data_path="rotation_euler",frame=72)
+starts=[(0,-16,5.2),(-1.2,-10,3.5),(1,-7,2.2)]; ends=[(0,-7,4.6),(.8,-3,3.2),(-.3,0,2)]; targets=[(0,12,3.2),(0,13,4),(0,15,3)]; shot_index=(shot-1)%3
+bpy.ops.object.camera_add(location=starts[shot_index]); cam=bpy.context.object; cam.rotation_euler=(Vector(targets[shot_index])-cam.location).to_track_quat("-Z","Y").to_euler(); scene.camera=cam; cam.data.lens=[34,48,40][shot_index]; cam.keyframe_insert(data_path="location",frame=1); cam.keyframe_insert(data_path="rotation_euler",frame=1); cam.location=ends[shot-1]; cam.rotation_euler=(Vector(targets[shot-1])+Vector((1.2,0,.2))-cam.location).to_track_quat("-Z","Y").to_euler(); cam.keyframe_insert(data_path="location",frame=scene.frame_end); cam.keyframe_insert(data_path="rotation_euler",frame=scene.frame_end)
 rain=mat("Rain streaks",(.35,.55,.78),0,.25,.35)
 for i in range(46):
  x=((i*17)%67)/10-3.3; y=-8+(i*11)%31; z=1.2+(i*7)%7; r=cube("rain streak",(x,y,z),(.012,.012,.28),rain); r.rotation_euler.x=.12
@@ -130,7 +130,7 @@ if mode=="preview":
  scene.frame_set(36); scene.render.filepath=output; bpy.ops.render.render(write_still=True)
 else: bpy.ops.render.render(animation=True)
 '''
- source=source.replace("EXPOSURE_VALUE",str(float(exposure)))
+ source=source.replace("EXPOSURE_VALUE",str(float(exposure))).replace("SHOT_DURATION_FRAMES",str(int(duration*12)))
  path.write_text(source,encoding="utf-8")
 
 
@@ -189,8 +189,8 @@ def main():
  route=json.loads(route_text.strip().splitlines()[-1])
  if route.get("engine")!="blender" or route.get("pipeline")!="3d": raise RuntimeError("Router did not select Blender: "+str(route))
  # Stage 3
- shots=[{"shot_id":f"shot-0{i}","duration_seconds":6,"lane":route["engine"],"camera":cam,"visual":vis} for i,(cam,vis) in enumerate([("wide establishing dolly","rainy narrow alley reveals layered brick facades and reflective road"),("medium architectural tracking","camera tracks warm windows, lamp posts and parked cars through thin fog"),("low forward glide","low forward glide across puddles and rain toward a warm low sun")],1)]
- p3=root/"stages/03-storyboard/shot-plan.json"; write_json(p3,{"total_duration_seconds":18,"shots":shots,"lane_router":{"source":"api/video-task-routing.js","pipeline":route["pipeline"],"engine":route["engine"],"recipe":route["recipe"]}}); tasks.append(task_record(run_id,3,STAGES[2][1],{"script":str(p2),"analysis":str(p1)},str(p3),"done",{"passed":True,"shot_count":3,"all_shots_3_to_8_seconds":True,"lane":"blender"}))
+ shots=[{"shot_id":f"shot-0{i}","duration_seconds":3,"lane":route["engine"],"camera":cam,"visual":vis} for i,(cam,vis) in enumerate([("wide establishing dolly","rainy alley establishes layered brick facades"),("medium tracking","camera tracks warm windows and wet asphalt"),("close detail push-in","close view of rain and reflective puddles"),("low angle glide","low camera glides past parked cars"),("upward tilt","camera tilts to lamps and volumetric mist"),("wide reveal","wide reveal toward warm horizon")],1)]
+ p3=root/"stages/03-storyboard/shot-plan.json"; write_json(p3,{"total_duration_seconds":18,"shots":shots,"lane_router":{"source":"api/video-task-routing.js","pipeline":route["pipeline"],"engine":route["engine"],"recipe":route["recipe"]}}); tasks.append(task_record(run_id,3,STAGES[2][1],{"script":str(p2),"analysis":str(p1)},str(p3),"done",{"passed":True,"shot_count":6,"all_shots_2_to_3_seconds":True,"lane":"blender"}))
  # Stage 4
  generated=[]; generation_executor="script"; gen=root/"stages/04-generation"; temp_root=Path(os.environ.get("RUNNER_TEMP","/tmp"))/"autopolis-video-renders"/run_id
  try:
@@ -206,7 +206,7 @@ def main():
     scene.write_text(validate_scene_artist_source(artist["source"]),encoding="utf-8"); scene_agent_used=True
     approved=False; prior_feedback=None
     for iteration in range(1,4):
-     run([a.blender,"--background","--factory-startup","--python",str(scene),"--",str(i),str(preview),"preview","post"],d/f"preview-{iteration}.log",min(remaining,240))
+     run([a.blender,"--background","--factory-startup","--python",str(scene),"--",str(i),str(preview),"preview","post",str(shot["duration_seconds"])],d/f"preview-{iteration}.log",min(remaining,240))
      if not preview.is_file(): raise RuntimeError("480p still preview missing for "+shot["shot_id"])
      review_dir=d/"review-loops"/f"loop-{iteration}"; review_dir.mkdir(parents=True,exist_ok=True)
      still=review_dir/"still.png"; shutil.copy2(preview,still)
@@ -222,7 +222,7 @@ def main():
     attempts=[{"iteration":len(review_iterations),"exposure":"LLM-directed","dimensions":[854,480]}]
    else:
     for iteration,exposure in enumerate((0.0,.5,1.0),1):
-     make_blender_scene(scene,i,exposure)
+     make_blender_scene(scene,i,exposure,shot["duration_seconds"])
      run([a.blender,"--background","--factory-startup","--python",str(scene),"--",str(i),str(preview),"preview","post"],d/f"preview-{iteration}.log",min(remaining,240))
      if not preview.is_file(): raise RuntimeError("480p still preview missing for "+shot["shot_id"])
      from PIL import Image,ImageStat
@@ -237,24 +237,26 @@ def main():
    for step_name in steps:
     step_png=step_dir/(step_name+".png")
     raw_png=step_dir/(step_name+"-raw.png") if step_name=="post" else step_png
-    run([a.blender,"--background","--factory-startup","--python",str(scene),"--",str(i),str(raw_png),"preview",step_name],step_dir/(step_name+".log"),240)
+    run([a.blender,"--background","--factory-startup","--python",str(scene),"--",str(i),str(raw_png),"preview",step_name,str(shot["duration_seconds"])],step_dir/(step_name+".log"),240)
     if step_name=="post": write_post_step_still(a.ffmpeg,raw_png,step_png,step_dir/"post-ffmpeg.log"); raw_png.unlink(missing_ok=True)
     step_stills.append(str(step_png))
 
    remaining=render_budget-(time.monotonic()-render_started)
    if remaining<=0: raise RuntimeError(f"CPU Blender render budget exceeded ({render_budget}s) before full render {shot['shot_id']}")
-   frames=temp_root/shot["shot_id"]/"frames"; frames.mkdir(parents=True,exist_ok=True);\n   if not scene_agent_used: make_blender_scene(scene,i,attempts[-1]["exposure"])
-   render_log=run([a.blender,"--background","--factory-startup","--python",str(scene),"--",str(i),str(frames/"frame_"),"full"],d/"blender.log",int(remaining))
+   frames=temp_root/shot["shot_id"]/"frames"; frames.mkdir(parents=True,exist_ok=True);
+   if not scene_agent_used: make_blender_scene(scene,i,attempts[-1]["exposure"],shot["duration_seconds"])
+   render_log=run([a.blender,"--background","--factory-startup","--python",str(scene),"--",str(i),str(frames/"frame_"),"full","post",str(shot["duration_seconds"])],d/"blender.log",int(remaining))
    line=next((x.split("=",1)[1] for x in render_log.splitlines() if x.startswith("AUTOPOLIS_SCENE_QC=")),None)
    if not line: raise RuntimeError("Blender scene QC receipt missing for "+shot["shot_id"])
    sq=json.loads(line); mp4=temp_root/shot["shot_id"]/"shot.mp4"
-   run([a.ffmpeg,"-y","-hide_banner","-loglevel","error","-framerate","12","-start_number","1","-i",str(frames/"frame_%04d.png"),"-t","6","-vf","format=yuv420p","-c:v","libx264","-preset","veryfast","-crf","21","-an",str(mp4)],d/"encode.log",600)
+   run([a.ffmpeg,"-y","-hide_banner","-loglevel","error","-framerate","12","-start_number","1","-i",str(frames/"frame_%04d.png"),"-t",str(shot["duration_seconds"]),"-vf","format=yuv420p","-c:v","libx264","-preset","veryfast","-crf","21","-an",str(mp4)],d/"encode.log",600)
    meta=probe(a.ffprobe,mp4); ff=sorted(frames.glob("frame_*.png")); score=motion_score(ff[0],ff[-1]) if len(ff)>1 else 0
-   if meta["resolution"]!="960x540" or not 5.9<=meta["duration_seconds"]<=6.1 or len(ff)<70 or score<=1 or sq["text_objects"]!=0 or sq["mesh_objects"]<40: raise RuntimeError("Per-shot motion/scene QC failed for "+shot["shot_id"])
-   if scene_agent_used: generation_executor="llm_agent"\n   generated.append({"shot_id":shot["shot_id"],"path":str(mp4),"frames":len(ff),"motion_score":score,"preview_iterations":attempts,"scene_artist_reviewer_used":scene_agent_used,"review_iterations":review_iterations,"reference_step_stills":step_stills,"metadata":{k:v for k,v in meta.items() if k!="ffprobe"},"text_objects_in_scene":sq["text_objects"],"mesh_objects":sq["mesh_objects"],"fog_layers":sq["fog_layers"],"area_lights":sq["area_lights"],"lamp_posts":sq["lamp_posts"],"parked_cars":sq["parked_cars"]})
+   if meta["resolution"]!="960x540" or not (shot["duration_seconds"]-0.1)<=meta["duration_seconds"]<=(shot["duration_seconds"]+0.1) or len(ff)<(shot["duration_seconds"]*12-2) or score<=1 or sq["text_objects"]!=0 or sq["mesh_objects"]<40: raise RuntimeError("Per-shot motion/scene QC failed for "+shot["shot_id"])
+   if scene_agent_used: generation_executor="llm_agent"
+   generated.append({"shot_id":shot["shot_id"],"path":str(mp4),"frames":len(ff),"motion_score":score,"preview_iterations":attempts,"scene_artist_reviewer_used":scene_agent_used,"review_iterations":review_iterations,"reference_step_stills":step_stills,"metadata":{k:v for k,v in meta.items() if k!="ffprobe"},"text_objects_in_scene":sq["text_objects"],"mesh_objects":sq["mesh_objects"],"fog_layers":sq["fog_layers"],"area_lights":sq["area_lights"],"lamp_posts":sq["lamp_posts"],"parked_cars":sq["parked_cars"]})
  except Exception as exc:
   tasks.append(task_record(run_id,4,STAGES[3][1],{"shot_plan":str(p3),"lane":"blender"},str(gen),"error",{"passed":False},str(exc))); write_json(root/"task-records.json",{"run_id":run_id,"tasks":tasks,"errors":[str(exc)]}); raise
- tasks.append(task_record(run_id,4,STAGES[3][1],{"shot_plan":str(p3),"lane":"blender","render_profile":"960x540@12fps","still_preview_max_iterations":3,"review_max_iterations":3},str(gen),"done",{"passed":True,"generated_shots":3,"animated_frame_count":sum(x["frames"] for x in generated),"minimum_motion_score":min(x["motion_score"] for x in generated),"text_objects_in_scene":0,"volumetric_fog_per_shot":True,"fake_fog_planes":False,"reference_step_stills_per_shot":5,"llm_reviewed_shots":sum(1 for x in generated if x["scene_artist_reviewer_used"]),"review_iterations":[len(x["review_iterations"]) for x in generated]}),executor=generation_executor))
+ tasks.append(task_record(run_id,4,STAGES[3][1],{"shot_plan":str(p3),"lane":"blender","render_profile":"960x540@12fps","still_preview_max_iterations":3,"review_max_iterations":3},str(gen),"done",{"passed":True,"generated_shots":6,"animated_frame_count":sum(x["frames"] for x in generated),"minimum_motion_score":min(x["motion_score"] for x in generated),"text_objects_in_scene":0,"volumetric_fog_per_shot":True,"fake_fog_planes":False,"reference_step_stills_per_shot":5,"llm_reviewed_shots":sum(1 for x in generated if x["scene_artist_reviewer_used"]),"review_iterations":[len(x["review_iterations"]) for x in generated]}),executor=generation_executor))
  # Stage 5
  audio=root/"stages/05-audio"; audio.mkdir(parents=True,exist_ok=True); voice=audio/"narration.wav"; run([a.piper,"--model",a.model,"--output_file",str(voice)],audio/"piper.log",300,narration)
  if not voice.is_file() or voice.stat().st_size<1000: raise RuntimeError("Piper narration WAV missing/empty")
