@@ -13,7 +13,7 @@ test('render payload carries the selected specialist engine and blocks paid prov
   assert.equal(payload.allow_paid_providers, false);
 });
 
-test('renderer dispatch accepts only an explicit free/self-hosted provider confirmation', async () => {
+test('renderer dispatch accepts a manual GPU handoff only when explicitly confirmed', async () => {
   const result = await dispatchVideoRender({
     task: { id: 43, deliverable_type: 'anime', title: 'Anime shot', description: 'Private render' },
     result: 'An original anime scene',
@@ -22,10 +22,11 @@ test('renderer dispatch accepts only an explicit free/self-hosted provider confi
       const payload = JSON.parse(options.body);
       assert.equal(payload.render_engine, 'colab-manual-gpu-wan21');
       assert.equal(payload.allow_paid_providers, false);
-      return { ok: true, json: async () => ({ job_id: 'job-43', status: 'queued', provider: 'ComfyUI-Wan', provider_mode: 'self-hosted' }) };
+      return { ok: true, json: async () => ({ job_id: 'job-43', status: 'awaiting_manual_gpu', provider: 'colab-wan21-manual', provider_mode: 'manual' }) };
     },
   });
-  assert.equal(result.provider_mode, 'self-hosted');
+  assert.equal(result.provider_mode, 'manual');
+  assert.equal(result.manual_action_required, true);
 });
 
 test('renderer dispatch rejects missing provider mode instead of assuming it is free', async () => {
