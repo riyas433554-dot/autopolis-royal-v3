@@ -1,14 +1,22 @@
 #!/usr/bin/env python3
 """Eight-role, evidence-first short-video pipeline; draft-only, never uploads."""
 from __future__ import annotations
-import argparse, json, math, subprocess, sys, uuid, wave, time
+import argparse, json, math, subprocess, sys, uuid, wave, time, os
 from pathlib import Path
 _STAGE_CLOCK = time.perf_counter()
 STAGES=[("brief_reference_analyst","Brief + Reference Analyst"),("scriptwriter","Scriptwriter"),("storyboard_shot_planner","Storyboard / Shot Planner"),("generation","Generation"),("voice_music_sfx","Voice / Music / SFX"),("editor","Editor"),("colorist_qc_chief","Colorist + QC Chief"),("publish_agent","Publish Agent")]
 def write_json(path,data):
  path.parent.mkdir(parents=True,exist_ok=True); path.write_text(json.dumps(data,indent=2,ensure_ascii=False)+"\n",encoding="utf-8")
 def run(cmd,log,timeout=3600,input_text=None):
- log.parent.mkdir(parents=True,exist_ok=True); p=subprocess.run(cmd,input=input_text,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=timeout,check=False); log.write_text(p.stdout,encoding="utf-8")
+ log.parent.mkdir(parents=True,exist_ok=True)
+ try:
+  p=subprocess.run(cmd,input=input_text,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=timeout,check=False)
+ except subprocess.TimeoutExpired as exc:
+  captured=exc.stdout or b""
+  if isinstance(captured,bytes): captured=captured.decode("utf-8",errors="replace")
+  log.write_text(str(captured)+"\nAUTOPOLIS_TIMEOUT_SECONDS="+str(timeout)+"\n",encoding="utf-8")
+  raise RuntimeError(f"command timed out after {timeout}s: {' '.join(cmd)}; log={log}") from exc
+ log.write_text(p.stdout,encoding="utf-8")
  if p.returncode: raise RuntimeError(f"exit={p.returncode}: {' '.join(cmd)}; see {log}; output={p.stdout[-2500:]}")
  return p.stdout
 def task_record(run_id,index,role,input_data,output_path,status,qc,error=None,executor="script"):
@@ -18,12 +26,17 @@ def task_record(run_id,index,role,input_data,output_path,status,qc,error=None,ex
  return {"task_id":f"{run_id}-{index:02d}-{uuid.uuid5(uuid.NAMESPACE_URL,role+run_id).hex[:8]}","agent_role":role,"executor":executor,"input":input_data,"output_path":output_path,"status":status,"stage_duration_seconds":round(elapsed,3),"qc_result":qc,"errors":[error] if error else []}
 def make_blender_scene(path,shot):
  source=r'''
-import bpy,sys,json
+import bpy,sys,json,os
 from mathutils import Vector
 args=sys.argv[sys.argv.index("--")+1:]; shot=int(args[0]); output=args[1]
 scene=bpy.context.scene; bpy.ops.object.select_all(action="SELECT"); bpy.ops.object.delete(use_global=False)
 engine_ids={x.identifier for x in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items}; scene.render.engine="BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in engine_ids else "BLENDER_EEVEE"; scene.render.resolution_x=1920; scene.render.resolution_y=1080; scene.render.resolution_percentage=100; scene.render.fps=24; scene.frame_start=1; scene.frame_end=144
 scene.render.image_settings.file_format="PNG"; scene.render.image_settings.color_mode="RGB"; scene.render.filepath=output; scene.world.color=(0.008,0.018,0.045)
+# CPU-safe EEVEE sample count; keep 1920x1080 and all 144 frames.
+for engine_name in ("eevee","eevee_next"):
+ settings=getattr(scene,engine_name,None)
+ if settings is not None and hasattr(settings,"taa_render_samples"): settings.taa_render_samples=8
+scene.render.threads_mode="FIXED"; scene.render.threads=max(1,min(8,os.cpu_count() or 2))
 def mat(name,color,metal=0,em=0):
  m=bpy.data.materials.new(name); m.diffuse_color=(*color,1); m.use_nodes=True; b=m.node_tree.nodes.get("Principled BSDF"); b.inputs["Base Color"].default_value=(*color,1); b.inputs["Metallic"].default_value=metal
  e=b.inputs.get("Emission Color") or b.inputs.get("Emission")
@@ -45,12 +58,12 @@ for i in range(15):
 bpy.ops.mesh.primitive_uv_sphere_add(segments=48,ring_count=24,radius=1.25,location=(0,7,6)); sun=bpy.context.object; sun.data.materials.append(gold)
 bpy.ops.object.light_add(type="AREA",location=(0,-8,16)); key=bpy.context.object; key.data.energy=4200; key.data.shape="DISK"; key.data.size=14
 bpy.ops.object.light_add(type="AREA",location=(-10,4,8)); fill=bpy.context.object; fill.data.energy=1800; fill.data.color=(.08,.3,1); fill.data.size=10
-# A physically based sky texture creates a blue-to-warm horizon gradient instead of a flat grey world.
-world=bpy.data.worlds.new("Blue-hour to sunrise gradient"); scene.world=world; world.use_nodes=True
-wn=world.node_tree.nodes; wn.clear(); sky=wn.new("ShaderNodeTexSky"); sky.sky_type="NISHITA"; sky.sun_elevation=.22; sky.sun_rotation=2.2; sky.air_density=1.1; sky.dust_density=1.4
-bg=wn.new("ShaderNodeBackground"); bg.inputs["Strength"].default_value=.32; out=wn.new("ShaderNodeOutputWorld"); world.node_tree.links.new(sky.outputs["Color"],bg.inputs["Color"]); world.node_tree.links.new(bg.outputs["Background"],out.inputs["Surface"])
-# Subtle compositor fog glow blooms the emissive windows and sunrise orb.
-scene.use_nodes=True; cn=scene.node_tree.nodes; cn.clear(); rl=cn.new("CompositorNodeRLayers"); glare=cn.new("CompositorNodeGlare"); glare.glare_type="FOG_GLOW"; glare.quality="MEDIUM"; glare.threshold=1.2; glare.size=7; glare.mix=-.88; comp=cn.new("CompositorNodeComposite"); scene.node_tree.links.new(rl.outputs["Image"],glare.inputs["Image"]); scene.node_tree.links.new(glare.outputs["Image"],comp.inputs["Image"])
+# Expensive cinematic effects are opt-in; default keeps lightweight world, emissive windows, reflective plaza.
+if os.environ.get("AUTOPOLIS_CINEMATIC_EFFECTS","0")=="1":
+ world=bpy.data.worlds.new("Blue-hour to sunrise gradient"); scene.world=world; world.use_nodes=True
+ wn=world.node_tree.nodes; wn.clear(); sky=wn.new("ShaderNodeTexSky"); sky.sky_type="NISHITA"; sky.sun_elevation=.22; sky.sun_rotation=2.2; sky.air_density=1.1; sky.dust_density=1.4
+ bg=wn.new("ShaderNodeBackground"); bg.inputs["Strength"].default_value=.32; out=wn.new("ShaderNodeOutputWorld"); world.node_tree.links.new(sky.outputs["Color"],bg.inputs["Color"]); world.node_tree.links.new(bg.outputs["Background"],out.inputs["Surface"])
+ scene.use_nodes=True; cn=scene.node_tree.nodes; cn.clear(); rl=cn.new("CompositorNodeRLayers"); glare=cn.new("CompositorNodeGlare"); glare.glare_type="FOG_GLOW"; glare.quality="MEDIUM"; glare.threshold=1.2; glare.size=7; glare.mix=-.88; comp=cn.new("CompositorNodeComposite"); scene.node_tree.links.new(rl.outputs["Image"],glare.inputs["Image"]); scene.node_tree.links.new(glare.outputs["Image"],comp.inputs["Image"])
 starts=[(18,-30,13),(-10,-18,8),(1,-28,5)]; ends=[(12,-25,11),(-2,-13,7),(1,-16,4)]; targets=[(0,4,3.4),(0,5,4),(0,4,3)]
 bpy.ops.object.camera_add(location=starts[shot-1]); cam=bpy.context.object; cam.rotation_euler=(Vector(targets[shot-1])-cam.location).to_track_quat("-Z","Y").to_euler(); scene.camera=cam; cam.data.lens=[38,55,32][shot-1]
 cam.keyframe_insert(data_path="location",frame=1); cam.keyframe_insert(data_path="rotation_euler",frame=1)
@@ -80,6 +93,7 @@ def motion_score(first,last):
 def main():
  ap=argparse.ArgumentParser(); ap.add_argument("--output",default="artifacts/video-production"); ap.add_argument("--blender",default="blender"); ap.add_argument("--ffmpeg",default="ffmpeg"); ap.add_argument("--ffprobe",default="ffprobe"); ap.add_argument("--piper",default="piper"); ap.add_argument("--model",required=True); ap.add_argument("--brief",default="A cinematic 3D journey through a futuristic city at sunrise."); a=ap.parse_args()
  root=Path(a.output).resolve(); root.mkdir(parents=True,exist_ok=True); run_id="vp-"+uuid.uuid4().hex[:12]; tasks=[]
+ write_json(root/"run-start.json",{"run_id":run_id,"status":"running","cpu_render_budget_seconds":1500,"cinematic_effects_enabled":os.environ.get("AUTOPOLIS_CINEMATIC_EFFECTS","0")=="1"})
  brief={"title":"The City Wakes","brief":a.brief,"target_duration_seconds":18,"style":"cinematic 3D; midnight-blue architecture, cyan lights, warm sunrise","reference_source":"brief-only; no external reference supplied","publish_mode":"draft"}
  # Stage 1
  analysis={"style":brief["style"],"shot_length_seconds":[6,6,6],"camera":["wide establishing dolly","medium architectural tracking","low forward glide"],"grade":{"contrast":"moderately high","palette":["midnight blue","cyan","sunrise gold"],"saturation":"moderate"},"reference_source":brief["reference_source"],"reference_match_claimed":False}
@@ -96,8 +110,11 @@ def main():
  # Stage 4
  generated=[]; gen=root/"stages/04-generation"
  try:
+  render_started=time.monotonic(); render_budget=1500
   for i,shot in enumerate(shots,1):
-   d=gen/shot["shot_id"]; frames=d/"frames"; frames.mkdir(parents=True,exist_ok=True); scene=d/"scene.py"; make_blender_scene(scene,i); render_log=run([a.blender,"--background","--factory-startup","--python",str(scene),"--",str(i),str(frames/"frame_")],d/"blender.log",480)
+   remaining=render_budget-(time.monotonic()-render_started)
+   if remaining<=0: raise RuntimeError(f"CPU Blender render budget exceeded ({render_budget}s) before {shot['shot_id']}")
+   d=gen/shot["shot_id"]; frames=d/"frames"; frames.mkdir(parents=True,exist_ok=True); scene=d/"scene.py"; make_blender_scene(scene,i); render_log=run([a.blender,"--background","--factory-startup","--python",str(scene),"--",str(i),str(frames/"frame_")],d/"blender.log",int(remaining))
    qc_line=next((line.split("=",1)[1] for line in render_log.splitlines() if line.startswith("AUTOPOLIS_SCENE_QC=")),None)
    if not qc_line: raise RuntimeError("Blender scene QC receipt missing for "+shot["shot_id"])
    scene_qc=json.loads(qc_line)

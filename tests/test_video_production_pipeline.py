@@ -33,3 +33,25 @@ def test_task_record_rejects_unknown_executor():
     import pytest
     with pytest.raises(ValueError, match="executor must be script or llm_agent"):
         pipeline.task_record("run-1",1,"Stage",{},"out","done",{"passed":True},executor="pretend_agent")
+
+
+def test_blender_cinematic_effects_are_opt_in_and_cpu_budgeted(tmp_path):
+    scene = tmp_path / "scene.py"
+    pipeline.make_blender_scene(scene, 1)
+    source = scene.read_text()
+    assert 'os.environ.get("AUTOPOLIS_CINEMATIC_EFFECTS","0")=="1"' in source
+    assert 'sky.sky_type="NISHITA"' in source
+    assert 'glare.glare_type="FOG_GLOW"' in source
+    assert 'taa_render_samples=8' in source or 'taa_render_samples=8' in source.replace(" ", "")
+
+def test_command_timeout_writes_partial_log(tmp_path, monkeypatch):
+    import subprocess
+    def timeout(*args, **kwargs):
+        raise subprocess.TimeoutExpired(args[0], kwargs["timeout"], output=b"partial blender output")
+    monkeypatch.setattr(subprocess, "run", timeout)
+    log = tmp_path / "render.log"
+    import pytest
+    with pytest.raises(RuntimeError, match="timed out after 3s"):
+        pipeline.run(["blender"], log, timeout=3)
+    assert "partial blender output" in log.read_text()
+    assert "AUTOPOLIS_TIMEOUT_SECONDS=3" in log.read_text()
