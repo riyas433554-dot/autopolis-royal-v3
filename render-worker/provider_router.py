@@ -5,7 +5,7 @@ Pure routing logic: environment/config parsing belongs at the caller boundary.
 from __future__ import annotations
 
 SUPPORTED_RESOLUTIONS = {"source", "720p", "1080p", "1440p"}
-SUPPORTED_PROVIDERS = {"hf_zerogpu", "ai_video_studio", "ltx_zerogpu", "agnes_video", "motion_graphics", "auto"}
+SUPPORTED_PROVIDERS = {"hf_zerogpu", "ai_video_studio", "ltx_zerogpu", "agnes_video", "motion_graphics", "blender", "ffmpeg_editor", "auto"}
 
 
 def resolve_render_provider(
@@ -47,8 +47,8 @@ def resolve_render_provider(
                 "or enable a reviewed LTX provider"
             )
 
-    if provider == "motion_graphics":
-        return "motion_graphics"
+    if provider in {"motion_graphics", "blender", "ffmpeg_editor"}:
+        return provider
 
     if provider == "ltx_zerogpu":
         if not ltx_enabled:
