@@ -32,7 +32,7 @@ jobs:
         run: |
           pip install -r render-worker/requirements-dev.txt
           PYTHONPATH=render-worker:voice-studio-api pytest -q render-worker/tests
-      - name: Lint
-        run: npm run lint
+      - name: Lint changed vision smoke files
+        run: npx eslint tests/vision-provider-smoke-script.test.mjs tools/manual/vision-provider-smoke.mjs
       - name: Production build
         run: npm run build

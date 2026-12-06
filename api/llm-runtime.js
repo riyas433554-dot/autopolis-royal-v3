@@ -19,15 +19,23 @@ async function withLlmRequestSlot(operation, maxConcurrency) {
 export function getLlmConfig() {
   const customKey = process.env.AUTOPOLIS_LLM_API_KEY;
   const nvidiaKey = process.env.NVIDIA_API_KEY;
-  const provider = customKey ? 'custom' : nvidiaKey ? 'nvidia' : '';
+  const endpoint = process.env.AUTOPOLIS_LLM_BASE_URL ||
+    (nvidiaKey ? 'https://integrate.api.nvidia.com/v1/chat/completions' : 'https://api.openai.com/v1/chat/completions');
+  let localHttp = false;
+  try {
+    const parsed = new URL(endpoint);
+    localHttp = parsed.protocol === 'http:' && ['localhost', '127.0.0.1', '::1'].includes(parsed.hostname);
+  } catch {
+    localHttp = false;
+  }
+  const provider = customKey ? 'custom' : nvidiaKey ? 'nvidia' : localHttp ? 'local' : '';
   const requestedConcurrency = Number(process.env.AUTOPOLIS_LLM_MAX_CONCURRENCY || 2);
   return {
     provider,
     apiKey: customKey || nvidiaKey || '',
     model: process.env.AUTOPOLIS_LLM_MODEL ||
       (provider === 'nvidia' ? 'nvidia/nemotron-3.5-super-vl-120b-a12b' : ''),
-    endpoint: process.env.AUTOPOLIS_LLM_BASE_URL ||
-      (provider === 'nvidia' ? 'https://integrate.api.nvidia.com/v1/chat/completions' : 'https://api.openai.com/v1/chat/completions'),
+    endpoint,
     maxTokens: (() => {
       const value = Number(process.env.AUTOPOLIS_LLM_MAX_TOKENS || 8000);
       return Number.isInteger(value) && value >= 1024 && value <= 16000 ? value : 8000;
@@ -84,9 +92,9 @@ async function fetchWithRateLimitRetry(url, init, options = {}) {
 }
 
 export async function callChatCompletion(config, messages, maxTokens, options = {}) {
-  if (!config.apiKey || !config.model) throw new Error('LLM runtime is not configured');
   const endpoint = new URL(config.endpoint);
   const localHttp = endpoint.protocol === 'http:' && ['localhost', '127.0.0.1', '::1'].includes(endpoint.hostname);
+  if (!config.model || (!config.apiKey && !localHttp)) throw new Error('LLM runtime is not configured');
   if (endpoint.protocol !== 'https:' && !localHttp) throw new Error('LLM endpoint must use HTTPS (HTTP allowed only for localhost)');
   const isNvidia = config.provider === 'nvidia' || endpoint.hostname === 'integrate.api.nvidia.com';
   const body = {
@@ -105,7 +113,11 @@ export async function callChatCompletion(config, messages, maxTokens, options = 
   let response = await withLlmRequestSlot(
     () => fetchWithRateLimitRetry(endpoint, {
       method: 'POST',
-      headers: { Authorization: 'Bearer ' + config.apiKey, 'Content-Type': 'application/json', Accept: 'application/json' },
+      headers: {
+        ...(config.apiKey ? { Authorization: 'Bearer ' + config.apiKey } : {}),
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
       body: JSON.stringify(body),
     }, options),
     Number.isInteger(config.maxConcurrency) && config.maxConcurrency >= 1 && config.maxConcurrency <= 5
