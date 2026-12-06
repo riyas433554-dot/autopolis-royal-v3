@@ -6,13 +6,6 @@ concurrency:
 # One-shot P3 launch requested for this feature-branch push.
 
 on:
-  push:
-    branches: [feat/piper-1080p-video-batch-20261205]
-    paths:
-      - "kaggle/video-company-p3/**"
-      - "tests/test_kaggle_video_kernel.py"
-      - ".github/workflows/kaggle-video-company.yml"
-      - ".github/workflows/kaggle-video-kernel-validate.yml"
   pull_request:
     paths:
       - "kaggle/video-company-p3/**"

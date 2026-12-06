@@ -14,15 +14,6 @@ on:
       - ".github/workflows/video-render-worker-tests.yml"
       - "tests/video-renderer.test.js"
       - "supabase/migrations/*video_render*"
-  push:
-    branches: [main]
-    paths:
-      - "api/video-renderer.js"
-      - "api/agent-run.js"
-      - "api/video-render-callback.js"
-      - "render-worker/**"
-      - "tests/video-renderer.test.js"
-      - "supabase/migrations/*video_render*"
 jobs:
   tests:
     runs-on: ubuntu-latest

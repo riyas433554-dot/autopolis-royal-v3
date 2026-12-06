@@ -4,9 +4,6 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
   cancel-in-progress: true
 on:
-  push:
-    branches:
-      - "feat/piper-1080p-video-batch-20261205"
   pull_request:
     paths:
       - "scripts/free_media_smoke.py"

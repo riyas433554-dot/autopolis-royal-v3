@@ -5,6 +5,11 @@ concurrency:
   cancel-in-progress: true
 
 on:
+  push:
+    branches: [feat/piper-1080p-video-batch-20261205]
+    paths:
+      - ".github/workflows/video-blender-e2e.yml"
+      - "scripts/piper_video_task.py"
   workflow_dispatch:
 
 permissions:
