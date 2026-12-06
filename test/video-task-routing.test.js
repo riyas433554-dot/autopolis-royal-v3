@@ -41,7 +41,7 @@ test('keeps reference-matched public video requirements when an account is selec
 
 import { resolveVideoPipeline } from '../api/video-task-routing.js';
 
-test('routes anime tasks to the Wan ZeroGPU lane', () => {
+test('routes anime tasks to the Colab manual GPU Wan lane', () => {
   const route = resolveVideoPipeline({ deliverable_type: 'anime', title: 'Anime short' });
   assert.equal(route.pipeline, 'anime');
   assert.equal(route.engine, 'colab-manual-gpu-wan21');
