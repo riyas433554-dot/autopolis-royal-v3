@@ -1438,8 +1438,12 @@ def render_and_callback(job_id: str):
         elif render_source == "ffmpeg_editor":
             editor_result = run_ffmpeg_editor_adapter(payload, temp)
             source = editor_result["video"]
-            voice_audio = source
-            voice_provider = "FFmpeg editor audio mix"
+            if payload.get("audio_mix_path"):
+                voice_audio = source
+                voice_provider = "FFmpeg editor audio mix"
+            else:
+                voice_audio = os.path.join(temp, "voicestudio-narration.wav")
+                voice_provider = "VoiceStudio"
         elif render_source == "hf_zerogpu":
             source = _render_with_hf_zerogpu(visual_script, payload["title"], payload["deliverable_type"], temp, reference_frames)
         elif render_source == "agnes_video":
@@ -1456,7 +1460,7 @@ def render_and_callback(job_id: str):
             _download_studio_video(project_id, source)
         source_qc = _probe(source, require_audio=False)
         _validate_resolution_qc(source_qc, resolution, payload["deliverable_type"])
-        if render_source not in {"blender", "ffmpeg_editor"}:
+        if render_source != "blender" and not (render_source == "ffmpeg_editor" and payload.get("audio_mix_path")):
             voice_provider = "VoiceStudio"
             try:
                 _generate_voice_studio_audio(script, voice_audio)
