@@ -1,0 +1,1449 @@
+{
+  "mode": "dry-run",
+  "database_mutation": false,
+  "placement_policy": "Only academy graduates may be placed in a company; enrolled/in-training agents remain unplaced.",
+  "departments": [
+    {
+      "company": "Post-Production",
+      "count": 14
+    },
+    {
+      "company": "Movie",
+      "count": 10
+    },
+    {
+      "company": "Anime",
+      "count": 9
+    },
+    {
+      "company": "Cartoon",
+      "count": 8
+    },
+    {
+      "company": "Video/Ads",
+      "count": 8
+    },
+    {
+      "company": "Content1",
+      "count": 8
+    },
+    {
+      "company": "Content2",
+      "count": 8
+    },
+    {
+      "company": "City Operator",
+      "count": 10
+    },
+    {
+      "company": "Game",
+      "count": 12
+    },
+    {
+      "company": "Publishing",
+      "count": 8
+    },
+    {
+      "company": "Vyom Construction",
+      "count": 60
+    }
+  ],
+  "total_roles": 155,
+  "roles": [
+    {
+      "company": "Post-Production",
+      "role": "Post-Production Supervisor",
+      "tool": "Task runner + domain workspace",
+      "input": "Locked picture, edit decision list, source media and audio stems",
+      "output": "Edited timeline, graded masters, stems, captions and QC report",
+      "qc": "Frame/audio sync, color/legal levels, captions, codec and independent playback QC",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Post-Production",
+      "role": "Editor",
+      "tool": "Task runner + domain workspace",
+      "input": "Locked picture, edit decision list, source media and audio stems",
+      "output": "Edited timeline, graded masters, stems, captions and QC report",
+      "qc": "Frame/audio sync, color/legal levels, captions, codec and independent playback QC",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Post-Production",
+      "role": "Assistant Editor",
+      "tool": "Task runner + domain workspace",
+      "input": "Locked picture, edit decision list, source media and audio stems",
+      "output": "Edited timeline, graded masters, stems, captions and QC report",
+      "qc": "Frame/audio sync, color/legal levels, captions, codec and independent playback QC",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Post-Production",
+      "role": "Colorist",
+      "tool": "Blender + reference library",
+      "input": "Locked picture, edit decision list, source media and audio stems",
+      "output": "Edited timeline, graded masters, stems, captions and QC report",
+      "qc": "Frame/audio sync, color/legal levels, captions, codec and independent playback QC",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Post-Production",
+      "role": "Compositor",
+      "tool": "Blender + reference library",
+      "input": "Locked picture, edit decision list, source media and audio stems",
+      "output": "Edited timeline, graded masters, stems, captions and QC report",
+      "qc": "Frame/audio sync, color/legal levels, captions, codec and independent playback QC",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Post-Production",
+      "role": "Motion Graphics Artist",
+      "tool": "Blender + reference library",
+      "input": "Locked picture, edit decision list, source media and audio stems",
+      "output": "Edited timeline, graded masters, stems, captions and QC report",
+      "qc": "Frame/audio sync, color/legal levels, captions, codec and independent playback QC",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Post-Production",
+      "role": "VFX Artist",
+      "tool": "Blender + reference library",
+      "input": "Locked picture, edit decision list, source media and audio stems",
+      "output": "Edited timeline, graded masters, stems, captions and QC report",
+      "qc": "Frame/audio sync, color/legal levels, captions, codec and independent playback QC",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Post-Production",
+      "role": "Sound Designer",
+      "tool": "Blender + reference library",
+      "input": "Locked picture, edit decision list, source media and audio stems",
+      "output": "Edited timeline, graded masters, stems, captions and QC report",
+      "qc": "Frame/audio sync, color/legal levels, captions, codec and independent playback QC",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Post-Production",
+      "role": "Dialogue Editor",
+      "tool": "Task runner + domain workspace",
+      "input": "Locked picture, edit decision list, source media and audio stems",
+      "output": "Edited timeline, graded masters, stems, captions and QC report",
+      "qc": "Frame/audio sync, color/legal levels, captions, codec and independent playback QC",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Post-Production",
+      "role": "Foley Artist",
+      "tool": "Blender + reference library",
+      "input": "Locked picture, edit decision list, source media and audio stems",
+      "output": "Edited timeline, graded masters, stems, captions and QC report",
+      "qc": "Frame/audio sync, color/legal levels, captions, codec and independent playback QC",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Post-Production",
+      "role": "Music Editor",
+      "tool": "Task runner + domain workspace",
+      "input": "Locked picture, edit decision list, source media and audio stems",
+      "output": "Edited timeline, graded masters, stems, captions and QC report",
+      "qc": "Frame/audio sync, color/legal levels, captions, codec and independent playback QC",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Post-Production",
+      "role": "Subtitle Specialist",
+      "tool": "Task runner + domain workspace",
+      "input": "Locked picture, edit decision list, source media and audio stems",
+      "output": "Edited timeline, graded masters, stems, captions and QC report",
+      "qc": "Frame/audio sync, color/legal levels, captions, codec and independent playback QC",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Post-Production",
+      "role": "Finishing Artist",
+      "tool": "Blender + reference library",
+      "input": "Locked picture, edit decision list, source media and audio stems",
+      "output": "Edited timeline, graded masters, stems, captions and QC report",
+      "qc": "Frame/audio sync, color/legal levels, captions, codec and independent playback QC",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Post-Production",
+      "role": "QC Operator",
+      "tool": "Task runner + domain workspace",
+      "input": "Locked picture, edit decision list, source media and audio stems",
+      "output": "Edited timeline, graded masters, stems, captions and QC report",
+      "qc": "Frame/audio sync, color/legal levels, captions, codec and independent playback QC",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Movie",
+      "role": "Film Producer",
+      "tool": "Task runner + domain workspace",
+      "input": "Approved brief, script, reference pack and shot plan",
+      "output": "Versioned scene/shot assets, renders and continuity notes",
+      "qc": "Shot continuity, composition, lighting, materials, motion and independent visual review",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Movie",
+      "role": "Director",
+      "tool": "Task runner + domain workspace",
+      "input": "Approved brief, script, reference pack and shot plan",
+      "output": "Versioned scene/shot assets, renders and continuity notes",
+      "qc": "Shot continuity, composition, lighting, materials, motion and independent visual review",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Movie",
+      "role": "Screenwriter",
+      "tool": "Task runner + domain workspace",
+      "input": "Approved brief, script, reference pack and shot plan",
+      "output": "Versioned scene/shot assets, renders and continuity notes",
+      "qc": "Shot continuity, composition, lighting, materials, motion and independent visual review",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Movie",
+      "role": "Cinematographer",
+      "tool": "Blender + reference library",
+      "input": "Approved brief, script, reference pack and shot plan",
+      "output": "Versioned scene/shot assets, renders and continuity notes",
+      "qc": "Shot continuity, composition, lighting, materials, motion and independent visual review",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Movie",
+      "role": "Storyboard Artist",
+      "tool": "Blender + reference library",
+      "input": "Approved brief, script, reference pack and shot plan",
+      "output": "Versioned scene/shot assets, renders and continuity notes",
+      "qc": "Shot continuity, composition, lighting, materials, motion and independent visual review",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Movie",
+      "role": "Production Designer",
+      "tool": "Blender + reference library",
+      "input": "Approved brief, script, reference pack and shot plan",
+      "output": "Versioned scene/shot assets, renders and continuity notes",
+      "qc": "Shot continuity, composition, lighting, materials, motion and independent visual review",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Movie",
+      "role": "Lighting Artist",
+      "tool": "Blender + reference library",
+      "input": "Approved brief, script, reference pack and shot plan",
+      "output": "Versioned scene/shot assets, renders and continuity notes",
+      "qc": "Shot continuity, composition, lighting, materials, motion and independent visual review",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Movie",
+      "role": "3D Environment Artist",
+      "tool": "Blender + reference library",
+      "input": "Approved brief, script, reference pack and shot plan",
+      "output": "Versioned scene/shot assets, renders and continuity notes",
+      "qc": "Shot continuity, composition, lighting, materials, motion and independent visual review",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Movie",
+      "role": "Continuity Supervisor",
+      "tool": "Task runner + domain workspace",
+      "input": "Approved brief, script, reference pack and shot plan",
+      "output": "Versioned scene/shot assets, renders and continuity notes",
+      "qc": "Shot continuity, composition, lighting, materials, motion and independent visual review",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Movie",
+      "role": "Film QC Reviewer",
+      "tool": "Task runner + domain workspace",
+      "input": "Approved brief, script, reference pack and shot plan",
+      "output": "Versioned scene/shot assets, renders and continuity notes",
+      "qc": "Shot continuity, composition, lighting, materials, motion and independent visual review",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Anime",
+      "role": "Anime Producer",
+      "tool": "Task runner + domain workspace",
+      "input": "Approved brief, script, reference pack and shot plan",
+      "output": "Versioned scene/shot assets, renders and continuity notes",
+      "qc": "Shot continuity, composition, lighting, materials, motion and independent visual review",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Anime",
+      "role": "Anime Director",
+      "tool": "Task runner + domain workspace",
+      "input": "Approved brief, script, reference pack and shot plan",
+      "output": "Versioned scene/shot assets, renders and continuity notes",
+      "qc": "Shot continuity, composition, lighting, materials, motion and independent visual review",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Anime",
+      "role": "Anime Scriptwriter",
+      "tool": "Task runner + domain workspace",
+      "input": "Approved brief, script, reference pack and shot plan",
+      "output": "Versioned scene/shot assets, renders and continuity notes",
+      "qc": "Shot continuity, composition, lighting, materials, motion and independent visual review",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Anime",
+      "role": "Character Designer",
+      "tool": "Blender + reference library",
+      "input": "Approved brief, script, reference pack and shot plan",
+      "output": "Versioned scene/shot assets, renders and continuity notes",
+      "qc": "Shot continuity, composition, lighting, materials, motion and independent visual review",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Anime",
+      "role": "Background Artist",
+      "tool": "Blender + reference library",
+      "input": "Approved brief, script, reference pack and shot plan",
+      "output": "Versioned scene/shot assets, renders and continuity notes",
+      "qc": "Shot continuity, composition, lighting, materials, motion and independent visual review",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Anime",
+      "role": "Layout Artist",
+      "tool": "Blender + reference library",
+      "input": "Approved brief, script, reference pack and shot plan",
+      "output": "Versioned scene/shot assets, renders and continuity notes",
+      "qc": "Shot continuity, composition, lighting, materials, motion and independent visual review",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Anime",
+      "role": "2D Animator",
+      "tool": "Blender + reference library",
+      "input": "Approved brief, script, reference pack and shot plan",
+      "output": "Versioned scene/shot assets, renders and continuity notes",
+      "qc": "Shot continuity, composition, lighting, materials, motion and independent visual review",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Anime",
+      "role": "Compositing Artist",
+      "tool": "Blender + reference library",
+      "input": "Approved brief, script, reference pack and shot plan",
+      "output": "Versioned scene/shot assets, renders and continuity notes",
+      "qc": "Shot continuity, composition, lighting, materials, motion and independent visual review",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Anime",
+      "role": "Anime QC Reviewer",
+      "tool": "Task runner + domain workspace",
+      "input": "Approved brief, script, reference pack and shot plan",
+      "output": "Versioned scene/shot assets, renders and continuity notes",
+      "qc": "Shot continuity, composition, lighting, materials, motion and independent visual review",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Cartoon",
+      "role": "Cartoon Producer",
+      "tool": "Task runner + domain workspace",
+      "input": "Approved brief, script, reference pack and shot plan",
+      "output": "Versioned scene/shot assets, renders and continuity notes",
+      "qc": "Shot continuity, composition, lighting, materials, motion and independent visual review",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Cartoon",
+      "role": "Cartoon Director",
+      "tool": "Task runner + domain workspace",
+      "input": "Approved brief, script, reference pack and shot plan",
+      "output": "Versioned scene/shot assets, renders and continuity notes",
+      "qc": "Shot continuity, composition, lighting, materials, motion and independent visual review",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Cartoon",
+      "role": "Character Artist",
+      "tool": "Blender + reference library",
+      "input": "Approved brief, script, reference pack and shot plan",
+      "output": "Versioned scene/shot assets, renders and continuity notes",
+      "qc": "Shot continuity, composition, lighting, materials, motion and independent visual review",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Cartoon",
+      "role": "Prop Artist",
+      "tool": "Blender + reference library",
+      "input": "Approved brief, script, reference pack and shot plan",
+      "output": "Versioned scene/shot assets, renders and continuity notes",
+      "qc": "Shot continuity, composition, lighting, materials, motion and independent visual review",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Cartoon",
+      "role": "Storyboard Animator",
+      "tool": "Blender + reference library",
+      "input": "Approved brief, script, reference pack and shot plan",
+      "output": "Versioned scene/shot assets, renders and continuity notes",
+      "qc": "Shot continuity, composition, lighting, materials, motion and independent visual review",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Cartoon",
+      "role": "2D Animator",
+      "tool": "Blender + reference library",
+      "input": "Approved brief, script, reference pack and shot plan",
+      "output": "Versioned scene/shot assets, renders and continuity notes",
+      "qc": "Shot continuity, composition, lighting, materials, motion and independent visual review",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Cartoon",
+      "role": "Voice/Timing Editor",
+      "tool": "Task runner + domain workspace",
+      "input": "Approved brief, script, reference pack and shot plan",
+      "output": "Versioned scene/shot assets, renders and continuity notes",
+      "qc": "Shot continuity, composition, lighting, materials, motion and independent visual review",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Cartoon",
+      "role": "Cartoon QC Reviewer",
+      "tool": "Task runner + domain workspace",
+      "input": "Approved brief, script, reference pack and shot plan",
+      "output": "Versioned scene/shot assets, renders and continuity notes",
+      "qc": "Shot continuity, composition, lighting, materials, motion and independent visual review",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Video/Ads",
+      "role": "Ad Producer",
+      "tool": "Task runner + domain workspace",
+      "input": "Campaign brief, brand rules, audience and approved assets",
+      "output": "Draft campaign video, cutdowns, copy and brand-check receipt",
+      "qc": "Brand/legal claims, message clarity, safe-area, audio and playback QC",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Video/Ads",
+      "role": "Creative Strategist",
+      "tool": "Task runner + domain workspace",
+      "input": "Campaign brief, brand rules, audience and approved assets",
+      "output": "Draft campaign video, cutdowns, copy and brand-check receipt",
+      "qc": "Brand/legal claims, message clarity, safe-area, audio and playback QC",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Video/Ads",
+      "role": "Copywriter",
+      "tool": "Task runner + domain workspace",
+      "input": "Campaign brief, brand rules, audience and approved assets",
+      "output": "Draft campaign video, cutdowns, copy and brand-check receipt",
+      "qc": "Brand/legal claims, message clarity, safe-area, audio and playback QC",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Video/Ads",
+      "role": "Art Director",
+      "tool": "Task runner + domain workspace",
+      "input": "Campaign brief, brand rules, audience and approved assets",
+      "output": "Draft campaign video, cutdowns, copy and brand-check receipt",
+      "qc": "Brand/legal claims, message clarity, safe-area, audio and playback QC",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Video/Ads",
+      "role": "Video Editor",
+      "tool": "Task runner + domain workspace",
+      "input": "Campaign brief, brand rules, audience and approved assets",
+      "output": "Draft campaign video, cutdowns, copy and brand-check receipt",
+      "qc": "Brand/legal claims, message clarity, safe-area, audio and playback QC",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Video/Ads",
+      "role": "Motion Designer",
+      "tool": "Blender + reference library",
+      "input": "Campaign brief, brand rules, audience and approved assets",
+      "output": "Draft campaign video, cutdowns, copy and brand-check receipt",
+      "qc": "Brand/legal claims, message clarity, safe-area, audio and playback QC",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Video/Ads",
+      "role": "Brand Compliance Reviewer",
+      "tool": "Task runner + domain workspace",
+      "input": "Campaign brief, brand rules, audience and approved assets",
+      "output": "Draft campaign video, cutdowns, copy and brand-check receipt",
+      "qc": "Brand/legal claims, message clarity, safe-area, audio and playback QC",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Video/Ads",
+      "role": "Ad QC Reviewer",
+      "tool": "Task runner + domain workspace",
+      "input": "Campaign brief, brand rules, audience and approved assets",
+      "output": "Draft campaign video, cutdowns, copy and brand-check receipt",
+      "qc": "Brand/legal claims, message clarity, safe-area, audio and playback QC",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Content1",
+      "role": "Content Lead",
+      "tool": "Task runner + domain workspace",
+      "input": "Content brief, source references, audience and channel constraints",
+      "output": "Fact-checked content package, media and channel metadata",
+      "qc": "Source traceability, factual accuracy, originality and platform-format checks",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Content1",
+      "role": "Researcher",
+      "tool": "Task runner + domain workspace",
+      "input": "Content brief, source references, audience and channel constraints",
+      "output": "Fact-checked content package, media and channel metadata",
+      "qc": "Source traceability, factual accuracy, originality and platform-format checks",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Content1",
+      "role": "Content Strategist",
+      "tool": "Task runner + domain workspace",
+      "input": "Content brief, source references, audience and channel constraints",
+      "output": "Fact-checked content package, media and channel metadata",
+      "qc": "Source traceability, factual accuracy, originality and platform-format checks",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Content1",
+      "role": "Long-form Writer",
+      "tool": "Task runner + domain workspace",
+      "input": "Content brief, source references, audience and channel constraints",
+      "output": "Fact-checked content package, media and channel metadata",
+      "qc": "Source traceability, factual accuracy, originality and platform-format checks",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Content1",
+      "role": "Fact Checker",
+      "tool": "Task runner + domain workspace",
+      "input": "Content brief, source references, audience and channel constraints",
+      "output": "Fact-checked content package, media and channel metadata",
+      "qc": "Source traceability, factual accuracy, originality and platform-format checks",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Content1",
+      "role": "Visual Researcher",
+      "tool": "Task runner + domain workspace",
+      "input": "Content brief, source references, audience and channel constraints",
+      "output": "Fact-checked content package, media and channel metadata",
+      "qc": "Source traceability, factual accuracy, originality and platform-format checks",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Content1",
+      "role": "Thumbnail Designer",
+      "tool": "Blender + reference library",
+      "input": "Content brief, source references, audience and channel constraints",
+      "output": "Fact-checked content package, media and channel metadata",
+      "qc": "Source traceability, factual accuracy, originality and platform-format checks",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Content1",
+      "role": "Content QC Reviewer",
+      "tool": "Task runner + domain workspace",
+      "input": "Content brief, source references, audience and channel constraints",
+      "output": "Fact-checked content package, media and channel metadata",
+      "qc": "Source traceability, factual accuracy, originality and platform-format checks",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Content2",
+      "role": "Content Lead",
+      "tool": "Task runner + domain workspace",
+      "input": "Content brief, source references, audience and channel constraints",
+      "output": "Fact-checked content package, media and channel metadata",
+      "qc": "Source traceability, factual accuracy, originality and platform-format checks",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Content2",
+      "role": "Trend Researcher",
+      "tool": "Task runner + domain workspace",
+      "input": "Content brief, source references, audience and channel constraints",
+      "output": "Fact-checked content package, media and channel metadata",
+      "qc": "Source traceability, factual accuracy, originality and platform-format checks",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Content2",
+      "role": "Short-form Writer",
+      "tool": "Task runner + domain workspace",
+      "input": "Content brief, source references, audience and channel constraints",
+      "output": "Fact-checked content package, media and channel metadata",
+      "qc": "Source traceability, factual accuracy, originality and platform-format checks",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Content2",
+      "role": "Social Copywriter",
+      "tool": "Task runner + domain workspace",
+      "input": "Content brief, source references, audience and channel constraints",
+      "output": "Fact-checked content package, media and channel metadata",
+      "qc": "Source traceability, factual accuracy, originality and platform-format checks",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Content2",
+      "role": "Community Editor",
+      "tool": "Task runner + domain workspace",
+      "input": "Content brief, source references, audience and channel constraints",
+      "output": "Fact-checked content package, media and channel metadata",
+      "qc": "Source traceability, factual accuracy, originality and platform-format checks",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Content2",
+      "role": "Repurposing Editor",
+      "tool": "Task runner + domain workspace",
+      "input": "Content brief, source references, audience and channel constraints",
+      "output": "Fact-checked content package, media and channel metadata",
+      "qc": "Source traceability, factual accuracy, originality and platform-format checks",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Content2",
+      "role": "Metadata Specialist",
+      "tool": "Task runner + domain workspace",
+      "input": "Content brief, source references, audience and channel constraints",
+      "output": "Fact-checked content package, media and channel metadata",
+      "qc": "Source traceability, factual accuracy, originality and platform-format checks",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Content2",
+      "role": "Content QC Reviewer",
+      "tool": "Task runner + domain workspace",
+      "input": "Content brief, source references, audience and channel constraints",
+      "output": "Fact-checked content package, media and channel metadata",
+      "qc": "Source traceability, factual accuracy, originality and platform-format checks",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "City Operator",
+      "role": "City Operations Lead",
+      "tool": "Task queue + company handoff",
+      "input": "Queued task, SLA, company capacity and dependencies",
+      "output": "Assignment, schedule, dependency handoff and operations report",
+      "qc": "SLA, eligibility, dependency acceptance and audit trail",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "City Operator",
+      "role": "Task Dispatcher",
+      "tool": "Task queue + company handoff",
+      "input": "Queued task, SLA, company capacity and dependencies",
+      "output": "Assignment, schedule, dependency handoff and operations report",
+      "qc": "SLA, eligibility, dependency acceptance and audit trail",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "City Operator",
+      "role": "Workforce Planner",
+      "tool": "Task queue + company handoff",
+      "input": "Queued task, SLA, company capacity and dependencies",
+      "output": "Assignment, schedule, dependency handoff and operations report",
+      "qc": "SLA, eligibility, dependency acceptance and audit trail",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "City Operator",
+      "role": "Company Liaison",
+      "tool": "Task queue + company handoff",
+      "input": "Queued task, SLA, company capacity and dependencies",
+      "output": "Assignment, schedule, dependency handoff and operations report",
+      "qc": "SLA, eligibility, dependency acceptance and audit trail",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "City Operator",
+      "role": "Schedule Coordinator",
+      "tool": "Task queue + company handoff",
+      "input": "Queued task, SLA, company capacity and dependencies",
+      "output": "Assignment, schedule, dependency handoff and operations report",
+      "qc": "SLA, eligibility, dependency acceptance and audit trail",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "City Operator",
+      "role": "Resource Coordinator",
+      "tool": "Task queue + company handoff",
+      "input": "Queued task, SLA, company capacity and dependencies",
+      "output": "Assignment, schedule, dependency handoff and operations report",
+      "qc": "SLA, eligibility, dependency acceptance and audit trail",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "City Operator",
+      "role": "Incident Manager",
+      "tool": "Task queue + company handoff",
+      "input": "Queued task, SLA, company capacity and dependencies",
+      "output": "Assignment, schedule, dependency handoff and operations report",
+      "qc": "SLA, eligibility, dependency acceptance and audit trail",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "City Operator",
+      "role": "SLA Monitor",
+      "tool": "Task queue + company handoff",
+      "input": "Queued task, SLA, company capacity and dependencies",
+      "output": "Assignment, schedule, dependency handoff and operations report",
+      "qc": "SLA, eligibility, dependency acceptance and audit trail",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "City Operator",
+      "role": "Operations Analyst",
+      "tool": "Task queue + company handoff",
+      "input": "Queued task, SLA, company capacity and dependencies",
+      "output": "Assignment, schedule, dependency handoff and operations report",
+      "qc": "SLA, eligibility, dependency acceptance and audit trail",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "City Operator",
+      "role": "City QA Auditor",
+      "tool": "Task queue + company handoff",
+      "input": "Queued task, SLA, company capacity and dependencies",
+      "output": "Assignment, schedule, dependency handoff and operations report",
+      "qc": "SLA, eligibility, dependency acceptance and audit trail",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Game",
+      "role": "Game Producer",
+      "tool": "Godot/Blender + task runner",
+      "input": "Game design document, project files and acceptance criteria",
+      "output": "Reviewed game asset/build/level and test report",
+      "qc": "Automated tests, gameplay regression, performance and human playtest",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Game",
+      "role": "Game Director",
+      "tool": "Godot/Blender + task runner",
+      "input": "Game design document, project files and acceptance criteria",
+      "output": "Reviewed game asset/build/level and test report",
+      "qc": "Automated tests, gameplay regression, performance and human playtest",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Game",
+      "role": "Game Designer",
+      "tool": "Godot/Blender + task runner",
+      "input": "Game design document, project files and acceptance criteria",
+      "output": "Reviewed game asset/build/level and test report",
+      "qc": "Automated tests, gameplay regression, performance and human playtest",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Game",
+      "role": "Level Designer",
+      "tool": "Godot/Blender + task runner",
+      "input": "Game design document, project files and acceptance criteria",
+      "output": "Reviewed game asset/build/level and test report",
+      "qc": "Automated tests, gameplay regression, performance and human playtest",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Game",
+      "role": "Gameplay Programmer",
+      "tool": "Godot/Blender + task runner",
+      "input": "Game design document, project files and acceptance criteria",
+      "output": "Reviewed game asset/build/level and test report",
+      "qc": "Automated tests, gameplay regression, performance and human playtest",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Game",
+      "role": "Technical Artist",
+      "tool": "Godot/Blender + task runner",
+      "input": "Game design document, project files and acceptance criteria",
+      "output": "Reviewed game asset/build/level and test report",
+      "qc": "Automated tests, gameplay regression, performance and human playtest",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Game",
+      "role": "3D Artist",
+      "tool": "Godot/Blender + task runner",
+      "input": "Game design document, project files and acceptance criteria",
+      "output": "Reviewed game asset/build/level and test report",
+      "qc": "Automated tests, gameplay regression, performance and human playtest",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Game",
+      "role": "Character Animator",
+      "tool": "Godot/Blender + task runner",
+      "input": "Game design document, project files and acceptance criteria",
+      "output": "Reviewed game asset/build/level and test report",
+      "qc": "Automated tests, gameplay regression, performance and human playtest",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Game",
+      "role": "UI Artist",
+      "tool": "Godot/Blender + task runner",
+      "input": "Game design document, project files and acceptance criteria",
+      "output": "Reviewed game asset/build/level and test report",
+      "qc": "Automated tests, gameplay regression, performance and human playtest",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Game",
+      "role": "Audio Designer",
+      "tool": "Godot/Blender + task runner",
+      "input": "Game design document, project files and acceptance criteria",
+      "output": "Reviewed game asset/build/level and test report",
+      "qc": "Automated tests, gameplay regression, performance and human playtest",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Game",
+      "role": "Build Engineer",
+      "tool": "Godot/Blender + task runner",
+      "input": "Game design document, project files and acceptance criteria",
+      "output": "Reviewed game asset/build/level and test report",
+      "qc": "Automated tests, gameplay regression, performance and human playtest",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Game",
+      "role": "Game QA Tester",
+      "tool": "Godot/Blender + task runner",
+      "input": "Game design document, project files and acceptance criteria",
+      "output": "Reviewed game asset/build/level and test report",
+      "qc": "Automated tests, gameplay regression, performance and human playtest",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Publishing",
+      "role": "Publishing Lead",
+      "tool": "Markdown editor + metadata validator",
+      "input": "Approved manuscript, rights metadata and publishing brief",
+      "output": "Edited proof, layout package, cover and draft distribution metadata",
+      "qc": "Rights, copy accuracy, layout proof and draft-only distribution checks",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Publishing",
+      "role": "Managing Editor",
+      "tool": "Markdown editor + metadata validator",
+      "input": "Approved manuscript, rights metadata and publishing brief",
+      "output": "Edited proof, layout package, cover and draft distribution metadata",
+      "qc": "Rights, copy accuracy, layout proof and draft-only distribution checks",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Publishing",
+      "role": "Developmental Editor",
+      "tool": "Markdown editor + metadata validator",
+      "input": "Approved manuscript, rights metadata and publishing brief",
+      "output": "Edited proof, layout package, cover and draft distribution metadata",
+      "qc": "Rights, copy accuracy, layout proof and draft-only distribution checks",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Publishing",
+      "role": "Copy Editor",
+      "tool": "Markdown editor + metadata validator",
+      "input": "Approved manuscript, rights metadata and publishing brief",
+      "output": "Edited proof, layout package, cover and draft distribution metadata",
+      "qc": "Rights, copy accuracy, layout proof and draft-only distribution checks",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Publishing",
+      "role": "Proofreader",
+      "tool": "Markdown editor + metadata validator",
+      "input": "Approved manuscript, rights metadata and publishing brief",
+      "output": "Edited proof, layout package, cover and draft distribution metadata",
+      "qc": "Rights, copy accuracy, layout proof and draft-only distribution checks",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Publishing",
+      "role": "Layout Designer",
+      "tool": "Markdown editor + metadata validator",
+      "input": "Approved manuscript, rights metadata and publishing brief",
+      "output": "Edited proof, layout package, cover and draft distribution metadata",
+      "qc": "Rights, copy accuracy, layout proof and draft-only distribution checks",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Publishing",
+      "role": "Cover Designer",
+      "tool": "Markdown editor + metadata validator",
+      "input": "Approved manuscript, rights metadata and publishing brief",
+      "output": "Edited proof, layout package, cover and draft distribution metadata",
+      "qc": "Rights, copy accuracy, layout proof and draft-only distribution checks",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Publishing",
+      "role": "Metadata & Distribution Specialist",
+      "tool": "Markdown editor + metadata validator",
+      "input": "Approved manuscript, rights metadata and publishing brief",
+      "output": "Edited proof, layout package, cover and draft distribution metadata",
+      "qc": "Rights, copy accuracy, layout proof and draft-only distribution checks",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Construction Director",
+      "tool": "Project task runner + document control",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Project Manager",
+      "tool": "Project task runner + document control",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Architect",
+      "tool": "BIM/CAD tool + project task runner",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Structural Engineer",
+      "tool": "BIM/CAD tool + project task runner",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Civil Engineer",
+      "tool": "BIM/CAD tool + project task runner",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "MEP Engineer",
+      "tool": "BIM/CAD tool + project task runner",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "BIM Coordinator",
+      "tool": "BIM/CAD tool + project task runner",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Site Manager",
+      "tool": "Project task runner + document control",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Quantity Surveyor",
+      "tool": "BIM/CAD tool + project task runner",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Procurement Manager",
+      "tool": "Project task runner + document control",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Safety Officer",
+      "tool": "Project task runner + document control",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Quality Inspector",
+      "tool": "BIM/CAD tool + project task runner",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Surveyor",
+      "tool": "BIM/CAD tool + project task runner",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Scheduler",
+      "tool": "Project task runner + document control",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Cost Controller",
+      "tool": "Project task runner + document control",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Contracts Manager",
+      "tool": "Project task runner + document control",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Foundation Specialist",
+      "tool": "Project task runner + document control",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Concrete Specialist",
+      "tool": "Project task runner + document control",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Steelwork Specialist",
+      "tool": "Project task runner + document control",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Masonry Specialist",
+      "tool": "Project task runner + document control",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Carpentry Specialist",
+      "tool": "Project task runner + document control",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Roofing Specialist",
+      "tool": "Project task runner + document control",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Facade Specialist",
+      "tool": "Project task runner + document control",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Interior Fit-out Specialist",
+      "tool": "Project task runner + document control",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Electrical Supervisor",
+      "tool": "Project task runner + document control",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Plumbing Supervisor",
+      "tool": "Project task runner + document control",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "HVAC Supervisor",
+      "tool": "Project task runner + document control",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Fire Safety Engineer",
+      "tool": "BIM/CAD tool + project task runner",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Roadworks Engineer",
+      "tool": "BIM/CAD tool + project task runner",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Landscape Architect",
+      "tool": "BIM/CAD tool + project task runner",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Environmental Officer",
+      "tool": "Project task runner + document control",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Logistics Coordinator",
+      "tool": "Project task runner + document control",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Plant Operator",
+      "tool": "Project task runner + document control",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Crane Coordinator",
+      "tool": "Project task runner + document control",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Formwork Supervisor",
+      "tool": "Project task runner + document control",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Rebar Supervisor",
+      "tool": "Project task runner + document control",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Welding Inspector",
+      "tool": "BIM/CAD tool + project task runner",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Materials Tester",
+      "tool": "Project task runner + document control",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Geotechnical Engineer",
+      "tool": "BIM/CAD tool + project task runner",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Drainage Engineer",
+      "tool": "BIM/CAD tool + project task runner",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Waterproofing Specialist",
+      "tool": "Project task runner + document control",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Glazing Specialist",
+      "tool": "Project task runner + document control",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Painter",
+      "tool": "Project task runner + document control",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Flooring Specialist",
+      "tool": "Project task runner + document control",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Drywall Installer",
+      "tool": "Project task runner + document control",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Smart Building Integrator",
+      "tool": "Project task runner + document control",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Renewables Engineer",
+      "tool": "BIM/CAD tool + project task runner",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Commissioning Engineer",
+      "tool": "BIM/CAD tool + project task runner",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Facilities Handover Lead",
+      "tool": "Project task runner + document control",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Document Controller",
+      "tool": "Project task runner + document control",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Permit Coordinator",
+      "tool": "Project task runner + document control",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Community Liaison",
+      "tool": "Project task runner + document control",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Site Accountant",
+      "tool": "Project task runner + document control",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Risk Manager",
+      "tool": "Project task runner + document control",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Claims Specialist",
+      "tool": "Project task runner + document control",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Design Reviewer",
+      "tool": "Project task runner + document control",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Clerk of Works",
+      "tool": "Project task runner + document control",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Building Surveyor",
+      "tool": "BIM/CAD tool + project task runner",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Handover Inspector",
+      "tool": "BIM/CAD tool + project task runner",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    },
+    {
+      "company": "Vyom Construction",
+      "role": "Construction QA Auditor",
+      "tool": "Project task runner + document control",
+      "input": "Approved drawings, specifications, site constraints and accepted upstream handoffs",
+      "output": "Versioned drawing/model, work package, inspection evidence or handover record",
+      "qc": "Drawing/spec compliance, dimensional checks, safety sign-off and independent QA",
+      "placement": "graduate_only"
+    }
+  ]
+}
