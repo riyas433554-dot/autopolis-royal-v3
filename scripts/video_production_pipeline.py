@@ -65,7 +65,7 @@ def write_post_step_still(ffmpeg, source, target, log):
 def make_blender_scene(path,shot,exposure=0.0,duration=3):
  source=r'''
 import bpy,sys,json,os,math
-from mathutils import Vector
+from mathutils import Vector, Euler
 args=sys.argv[sys.argv.index("--")+1:]; shot=int(args[0]); output=args[1]; mode=args[2] if len(args)>2 else "full"; step=args[3] if len(args)>3 else "post"; duration=int(args[4]) if len(args)>4 else 3
 asset_manifest_path=os.environ.get("AUTOPOLIS_ASSET_MANIFEST")
 if not asset_manifest_path or not os.path.isfile(asset_manifest_path): raise RuntimeError("verified Poly Haven asset manifest missing")
@@ -90,40 +90,76 @@ def cube(n,loc,dim,ma,bev=0):
   q=o.modifiers.new("rounded edges","BEVEL"); q.width=bev; q.segments=2
  return o
 brick=mat("Rain-dark brick",(.075,.035,.032),.08,.8); blue=mat("Blue-hour walls",(.025,.055,.105),.12,.65); road=mat("Wet asphalt",(.018,.026,.042),.42,.16); walk=mat("Footpath stone",(.12,.14,.17),.08,.48); glass=mat("Dark windows",(.006,.018,.035),.35,.2); warm=mat("Warm windows",(1,.29,.075),0,.25,3.5); lampmat=mat("Lamp emissive",(1,.55,.2),0,.2,5); metal=mat("Street metal",(.075,.11,.15),.72,.32); car=mat("Parked car",(.018,.075,.13),.55,.22); puddle=mat("Puddle sheen",(.045,.12,.16),.65,.08)
-# Street and two raised sidewalks.
-cube("wet road",(0,5,-.13),(7.4,42,.24),road); cube("left pavement",(-4.25,5,.02),(1.1,42,.34),walk); cube("right pavement",(4.25,5,.02),(1.1,42,.34),walk)
-# Close buildings on both sides create a narrow urban alley and three depth layers.
+# Ground surfaces are stage geometry; all architecture and hero props are imported licensed meshes.
+road_obj=cube("wet road",(0,5,-.13),(7.4,42,.24),road)
+left_walk=cube("left pavement",(-4.25,5,.02),(1.1,42,.34),walk)
+right_walk=cube("right pavement",(4.25,5,.02),(1.1,42,.34),walk)
+
+def asset_by_id(asset_id, collection):
+ return next((item for item in collection if item.get("id")==asset_id),None)
+
+def import_asset_group(asset, location, target_width=None, target_height=None, rotation_z=0.0):
+ if not asset or not os.path.isfile(asset.get("entrypoint","")): raise RuntimeError("Poly Haven model file missing: "+str(asset))
+ before=set(bpy.data.objects)
+ bpy.ops.import_scene.gltf(filepath=asset["entrypoint"])
+ imported=[obj for obj in bpy.data.objects if obj not in before]
+ meshes=[obj for obj in imported if obj.type=="MESH"]
+ if not meshes: raise RuntimeError("Poly Haven model imported without mesh objects: "+asset["id"])
+ bpy.context.view_layer.update()
+ corners=[obj.matrix_world @ Vector(corner) for obj in meshes for corner in obj.bound_box]
+ minimum=Vector((min(v.x for v in corners),min(v.y for v in corners),min(v.z for v in corners)))
+ maximum=Vector((max(v.x for v in corners),max(v.y for v in corners),max(v.z for v in corners)))
+ center=(minimum+maximum)*0.5; dims=maximum-minimum
+ scale=(float(target_width)/max(dims.x,dims.y)) if target_width else (float(target_height)/max(dims.z,0.001))
+ roots=[obj for obj in imported if obj.parent not in imported]
+ bpy.ops.object.empty_add(type="PLAIN_AXES",location=(0,0,0)); group=bpy.context.object; group.name="Poly Haven asset group "+asset["id"]
+ for root_obj in roots:
+  root_obj.parent=group; root_obj.matrix_parent_inverse=group.matrix_world.inverted()
+ rotation=Euler((0,0,rotation_z),"XYZ")
+ group.rotation_euler=rotation; group.scale=(scale,scale,scale)
+ group.location=Vector(location)-(rotation.to_matrix() @ (center*scale))
+ bpy.context.view_layer.update()
+ return len(meshes)
+
+models=asset_manifest["models"]; hdri_asset=asset_manifest["hdris"][0]; texture_assets=asset_manifest["textures"]
+model_count=0
+facade=asset_by_id("modular_urban_apartments_facade",models)
 for side in (-1,1):
- for j in range(5):
-  y=-11+j*8.3; h=10+(j%3)*1.5; x=side*5.8
-  cube("brick alley facade",(x,y,h/2),(2.2,8.5,h),brick if (j+side)%2 else blue)
-  for fl in range(1,4):
-   for col in range(2):
-    wx=side*4.66; wy=y-1.9+col*3.7; wz=fl*2.5
-    cube("recessed window",(wx,wy,wz),(.07,.9,1.25),glass)
-    if (j+fl+col)%3: cube("warm lit window",(wx-side*.045,wy,wz),(.035,.72,1.02),warm)
- for j in range(4): cube("storm drain",(side*3.85,-8+j*10,.19),(.36,1.1,.035),metal)
-# Three parked low-poly cars with wheels and roofs.
-for x,y in [(-3.45,-4),(3.45,8),(-3.45,19)]:
- cube("parked car body",(x,y,.62),(1.45,3.1,.85),car,.12); cube("parked car roof",(x,y,.98),(1.18,1.55,.55),blue,.1)
- for wx in (-.78,.78):
-  for wy in (-1,1):
-   bpy.ops.mesh.primitive_uv_sphere_add(segments=12,ring_count=8,radius=.25,location=(x+wx,y+wy,.34)); bpy.context.object.name="car wheel"; bpy.context.object.data.materials.append(metal)
-# Four emissive street lamps and local pools of light.
+ for y in (-4,17):
+  model_count += import_asset_group(facade,(side*5.65,y,0),target_width=19.0,rotation_z=math.pi/2)
+lamp_asset=asset_by_id("street_lamp_01",models)
 for side,y in [(-1,-7),(1,4),(-1,15),(1,25)]:
- x=side*3.75; bpy.ops.mesh.primitive_cylinder_add(vertices=12,radius=.065,depth=4.3,location=(x,y,2.15)); bpy.context.object.name="lamp post"; bpy.context.object.data.materials.append(metal)
- cube("lamp arm",(x-side*.35,y,4.25),(.75,.09,.09),metal)
- bpy.ops.mesh.primitive_uv_sphere_add(segments=16,ring_count=8,radius=.22,location=(x-side*.68,y,4.12)); bpy.context.object.name="glowing street lamp"; bpy.context.object.data.materials.append(lampmat)
- bpy.ops.object.light_add(type="POINT",location=(x-side*.68,y,3.95)); li=bpy.context.object; li.data.energy=115; li.data.color=(1,.42,.18); li.data.shadow_soft_size=1.4
+ model_count += import_asset_group(lamp_asset,(side*3.75,y,0),target_height=4.1)
+ bpy.ops.object.light_add(type="POINT",location=(side*3.1,y,3.9)); li=bpy.context.object; li.data.energy=105; li.data.color=(1,.42,.18); li.data.shadow_soft_size=1.5
+car_asset=asset_by_id("covered_car",models)
+for x,y in [(-3.45,-4),(3.45,8),(-3.45,19)]:
+ model_count += import_asset_group(car_asset,(x,y,0),target_width=1.65,rotation_z=math.pi/2)
 for i in range(14):
- x=((i*37)%61)/10-3; y=-12+(i*13)%38; cube("reflective puddle",(x,y,.006),(.45+(i%4)*.24,.9+(i%3)*.45,.012),puddle,.04)
+ x=((i*37)%61)/10-3; y=-12+(i*13)%38
+ bpy.ops.mesh.primitive_plane_add(size=1,location=(x,y,.006)); puddle_obj=bpy.context.object; puddle_obj.name="reflective puddle"; puddle_obj.scale=(.45+(i%4)*.24,.9+(i%3)*.45,1); puddle_obj.data.materials.append(puddle)
+
+def append_asset_material(asset):
+ blend_path=asset.get("entrypoint")
+ if not blend_path or not os.path.isfile(blend_path): raise RuntimeError("Poly Haven texture material missing: "+str(asset))
+ with bpy.data.libraries.load(blend_path,link=False) as (data_from,data_to):
+  data_to.materials=list(data_from.materials)
+ materials=[material for material in data_to.materials if material is not None]
+ if not materials: raise RuntimeError("Poly Haven texture blend contains no materials: "+asset["id"])
+ return materials[0]
+
+asphalt_material=append_asset_material(asset_by_id("aerial_asphalt_01",texture_assets))
+brick_material=append_asset_material(asset_by_id("concrete_brick_wall_001",texture_assets))
+road_obj.data.materials.clear(); road_obj.data.materials.append(asphalt_material)
+left_walk.data.materials.clear(); left_walk.data.materials.append(brick_material)
+right_walk.data.materials.clear(); right_walk.data.materials.append(brick_material)
 # Two area lights for blue ambient fill and warm bounce.
 bpy.ops.object.light_add(type="AREA",location=(0,-4,11)); key=bpy.context.object; key.data.energy=1850; key.data.shape="DISK"; key.data.size=10; key.data.color=(.32,.48,1)
 bpy.ops.object.light_add(type="AREA",location=(0,17,8)); fill=bpy.context.object; fill.data.energy=1250; fill.data.shape="DISK"; fill.data.size=8; fill.data.color=(1,.34,.14)
-# Dusk gradient world with a low warm sun disc.
-world=bpy.data.worlds.new("Dusk gradient sky"); scene.world=world; world.use_nodes=True; n=world.node_tree.nodes; n.clear(); l=world.node_tree.links; tc=n.new("ShaderNodeTexCoord"); sp=n.new("ShaderNodeSeparateXYZ"); cr=n.new("ShaderNodeValToRGB"); bg=n.new("ShaderNodeBackground"); out=n.new("ShaderNodeOutputWorld")
-cr.color_ramp.elements[0].color=(.018,.028,.09,1); cr.color_ramp.elements[1].color=(.95,.25,.09,1); e=cr.color_ramp.elements.new(.48); e.color=(.11,.17,.34,1)
-l.new(tc.outputs["Generated"],sp.inputs["Vector"]); l.new(sp.outputs["Z"],cr.inputs["Fac"]); l.new(cr.outputs["Color"],bg.inputs["Color"]); l.new(bg.outputs["Background"],out.inputs["Surface"]); bg.inputs["Strength"].default_value=.38
+# CC0 Poly Haven dusk city HDRI supplies environment reflections and sky illumination.
+world=bpy.data.worlds.new("Poly Haven city dusk HDRI"); scene.world=world; world.use_nodes=True; n=world.node_tree.nodes; n.clear(); l=world.node_tree.links
+env=n.new("ShaderNodeTexEnvironment"); env.image=bpy.data.images.load(hdri_asset["entrypoint"],check_existing=True)
+bg=n.new("ShaderNodeBackground"); out=n.new("ShaderNodeOutputWorld")
+l.new(env.outputs["Color"],bg.inputs["Color"]); l.new(bg.outputs["Background"],out.inputs["Surface"]); bg.inputs["Strength"].default_value=.42
 bpy.ops.mesh.primitive_uv_sphere_add(segments=24,ring_count=12,radius=1.1,location=(0,25,7)); bpy.context.object.name="low sunrise glow"; bpy.context.object.data.materials.append(mat("Sun disc",(1,.24,.055),0,.2,2.8))
 # Low-density volumetric alley mist; no translucent fog planes.
 volume_mat=bpy.data.materials.new("Low-density volumetric alley mist"); volume_mat.use_nodes=True
@@ -146,7 +182,7 @@ for obj in scene.objects:
  if obj.type=="LIGHT" and step in ("base_colour","shading"): obj.hide_render=True
  if step=="base_colour" and (obj.name.startswith("warm lit window") or obj.name.startswith("glowing street lamp") or obj.name.startswith("reflective puddle") or obj.name.startswith("rain streak")): obj.hide_render=True
 mist.hide_render = step not in ("fog","post")
-print("AUTOPOLIS_SCENE_QC="+json.dumps({"text_objects":sum(1 for o in scene.objects if o.type=="FONT"),"mesh_objects":sum(1 for o in scene.objects if o.type=="MESH"),"fog_layers":2,"area_lights":2,"lamp_posts":4,"parked_cars":3}))
+print("AUTOPOLIS_SCENE_QC="+json.dumps({"text_objects":sum(1 for o in scene.objects if o.type=="FONT"),"mesh_objects":sum(1 for o in scene.objects if o.type=="MESH"),"fog_layers":1,"area_lights":2,"lamp_posts":4,"parked_cars":3,"polyhaven_model_instances":model_count,"placeholder_building_boxes":sum(1 for o in scene.objects if o.name.startswith("brick alley facade")),"asset_manifest_valid":True,"asset_ids":[x["id"] for x in models]+[hdri_asset["id"]]+[x["id"] for x in texture_assets]}))
 if mode=="preview":
  scene.frame_set(36); scene.render.filepath=output; bpy.ops.render.render(write_still=True)
 else: bpy.ops.render.render(animation=True)
