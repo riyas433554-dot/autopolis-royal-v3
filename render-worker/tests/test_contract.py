@@ -346,3 +346,33 @@ def test_render_provider_for_payload_blocks_paid_agnes_under_free_only_policy(mo
             "provider_policy": "free_self_hosted_only",
             "allow_paid_providers": False,
         })
+
+
+def test_anime_job_returns_manual_colab_gpu_handoff_without_queueing(monkeypatch):
+    monkeypatch.setenv("VIDEO_RENDERER_TOKEN", "worker-secret")
+    monkeypatch.delenv("WAN_ZEROGPU_FALLBACK_ENABLED", raising=False)
+    response = TestClient(main.app).post(
+        "/v1/jobs",
+        headers={
+            "authorization": "Bearer worker-secret",
+            "Idempotency-Key": "autopolis-manual-wan-test",
+        },
+        json={
+            "task_id": 991,
+            "title": "Anime manual GPU test",
+            "deliverable_type": "anime",
+            "script": "A short anime scene.",
+            "video_pipeline": "anime",
+            "render_engine": "colab-manual-gpu-wan21",
+            "recipe": "wan21-colab-manual",
+            "provider_policy": "free_self_hosted_only",
+            "allow_paid_providers": False,
+            "callback_url": "https://autopolis.example/callback",
+        },
+    )
+    assert response.status_code == 202
+    body = response.json()
+    assert body["status"] == "awaiting_manual_gpu"
+    assert body["provider_mode"] == "manual"
+    assert body["notebook"] == "notebooks/Autopolis_Wan21_Anime_Colab.ipynb"
+    assert body["receipt_required"] is True
