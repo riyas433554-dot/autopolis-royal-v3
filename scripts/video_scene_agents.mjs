@@ -9,10 +9,10 @@ export async function runSceneAgent(input,deps={}) {
  else throw new Error('Unsupported scene agent action');
  const payload=await complete(config,messages,input.action==='scene_artist'?8000:2048,{temperature:0.2}); const response=responseText(payload);
  if(!response)throw new Error('Empty LLM response');
- if(input.action==='scene_artist')return {available:true,source:response};
+ if(input.action==='scene_artist')return {available:true,source:response,runtime:{provider:config.provider,model:config.model,endpoint:config.endpoint,wire_format:'openai-chat-completions'}};
  const review=JSON.parse(response.slice(response.indexOf('{'),response.lastIndexOf('}')+1));
  if(typeof review.approved!=='boolean'||!Array.isArray(review.issues)||!Array.isArray(review.fixes))throw new Error('Invalid reviewer JSON');
- return {available:true,review};
+ return {available:true,review,runtime:{provider:config.provider,model:config.model,endpoint:config.endpoint,wire_format:'openai-chat-completions',image_input:true}};
 }
 async function main(){const a=process.argv.slice(2),i=a.indexOf('--input'),o=a.indexOf('--output');if(i<0||o<0)throw new Error('Usage: --input file --output file');const result=await runSceneAgent(JSON.parse(await fs.readFile(a[i+1],'utf8')));await fs.writeFile(a[o+1],JSON.stringify(result,null,2)+'\n');if(!result.available)process.exitCode=3;}
 if(process.argv[1]&&import.meta.url===new URL('file://'+process.argv[1]).href)main().catch(e=>{console.error(e.stack||String(e));process.exitCode=1;});

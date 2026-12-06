@@ -54,3 +54,15 @@ test('local worker writes a bundle and a call receipt without persisting the key
   assert.equal(receipt.calls.length, 2);
   await fs.rm(root, { recursive: true, force: true });
 });
+
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+test('local image smoke command is syntax-valid and defaults to FreeLLMAPI localhost', async () => {
+  const script = fileURLToPath(new URL('../tools/manual/vision-provider-smoke.mjs', import.meta.url));
+  const result = spawnSync(process.execPath, ['--check', script], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  const source = await fs.readFile(script, 'utf8');
+  assert.match(source, /localhost:3001\/v1\/chat\/completions/);
+  assert.match(source, /FREELLMAPI_API_KEY/);
+});
