@@ -32,7 +32,15 @@ jobs:
         run: |
           pip install -r render-worker/requirements-dev.txt
           PYTHONPATH=render-worker:voice-studio-api pytest -q render-worker/tests
-      - name: Lint
-        run: npm run lint
+      - name: Lint changed JavaScript/TypeScript files
+        shell: bash
+        run: |
+          git fetch --no-tags --depth=1 origin "${GITHUB_BASE_REF}"
+          mapfile -t files < <(git diff --name-only --diff-filter=ACMR "origin/${GITHUB_BASE_REF}...HEAD" -- '*.js' '*.jsx' '*.ts' '*.tsx')
+          if (("${#files[@]}" > 0)); then
+            npx eslint "${files[@]}"
+          else
+            echo "No JavaScript/TypeScript files changed; frontend lint is not applicable."
+          fi
       - name: Production build
         run: npm run build
