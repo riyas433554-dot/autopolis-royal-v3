@@ -6,6 +6,15 @@ concurrency:
 on:
   pull_request:
     branches: [main]
+    paths:
+      - ".github/workflows/build-verify.yml"
+      - "scripts/video_production_pipeline.py"
+      - "tests/test_video_production_pipeline.py"
+      - "api/**"
+      - "test/**"
+      - "render-worker/**"
+      - "voice-studio-api/**"
+      - "src/**"
 jobs:
   build:
     runs-on: ubuntu-latest
