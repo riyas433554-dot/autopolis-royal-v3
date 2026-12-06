@@ -34,6 +34,8 @@ jobs:
           PYTHONPATH=render-worker:voice-studio-api pytest -q render-worker/tests
       - name: Video Academy review packet tests
         run: PYTHONPATH=. pytest -q tests/test_video_academy_review.py
+      - name: Company role registry dry-run tests
+        run: PYTHONPATH=. pytest -q tests/test_company_role_registry_dry_run.py
       - name: Lint changed JavaScript/TypeScript files
         shell: bash
         run: |
