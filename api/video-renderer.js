@@ -180,7 +180,7 @@ export async function dispatchVideoRender({
       String(body.error || body.message || 'missing job_id').slice(0, 300));
   }
   const providerMode = String(body.provider_mode || '').trim().toLowerCase();
-  if (!['free', 'self-hosted'].includes(providerMode)) {
+  if (!['free', 'self-hosted', 'manual'].includes(providerMode)) {
     throw new Error('Video renderer must confirm provider_mode as free or self-hosted; paid/unknown providers are blocked');
   }
   if (body.paid_provider_used === true) {
@@ -191,5 +191,6 @@ export async function dispatchVideoRender({
     status: String(body.status || 'queued').slice(0, 40),
     provider: String(body.provider || 'unreported').slice(0, 80),
     provider_mode: providerMode,
+    manual_action_required: providerMode === 'manual' && String(body.status || '') === 'awaiting_manual_gpu',
   };
 }
