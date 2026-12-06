@@ -1,10 +1,10 @@
 import { readFile } from 'node:fs/promises';
 import { extname, resolve } from 'node:path';
-import { getLlmConfig, callChatCompletion, responseText } from '../api/llm-runtime.js';
+import { getLlmConfig, callChatCompletion, responseText } from '../../api/llm-runtime.js';
 
 const imagePath = process.argv[2];
 if (!imagePath) {
-  console.error('Usage: node scripts/test-vision-provider.mjs /absolute/path/to/test-image.png');
+  console.error('Usage: node tools/manual/vision-provider-smoke.mjs /absolute/path/to/test-image.png');
   process.exit(2);
 }
 
