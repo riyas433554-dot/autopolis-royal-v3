@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Eight-role, evidence-first short-video pipeline; draft-only, never uploads."""
 from __future__ import annotations
-import argparse, json, math, subprocess, sys, uuid, wave, time, os
+import argparse, ast, json, math, subprocess, sys, uuid, wave, time, os, shutil
 from pathlib import Path
 _STAGE_CLOCK = time.perf_counter()
 STAGES=[("brief_reference_analyst","Brief + Reference Analyst"),("scriptwriter","Scriptwriter"),("storyboard_shot_planner","Storyboard / Shot Planner"),("generation","Generation"),("voice_music_sfx","Voice / Music / SFX"),("editor","Editor"),("colorist_qc_chief","Colorist + QC Chief"),("publish_agent","Publish Agent")]
@@ -24,11 +24,35 @@ def task_record(run_id,index,role,input_data,output_path,status,qc,error=None,ex
  if executor not in ("script","llm_agent"): raise ValueError("executor must be script or llm_agent")
  elapsed=max(0.0,time.perf_counter()-_STAGE_CLOCK); _STAGE_CLOCK=time.perf_counter()
  return {"task_id":f"{run_id}-{index:02d}-{uuid.uuid5(uuid.NAMESPACE_URL,role+run_id).hex[:8]}","agent_role":role,"executor":executor,"input":input_data,"output_path":output_path,"status":status,"stage_duration_seconds":round(elapsed,3),"qc_result":qc,"errors":[error] if error else []}
+def llm_runtime_configured():
+ return bool(os.environ.get("AUTOPOLIS_LLM_API_KEY") or os.environ.get("NVIDIA_API_KEY"))
+def validate_scene_artist_source(source):
+ try: tree=ast.parse(source)
+ except SyntaxError as exc: raise RuntimeError("Scene Artist returned invalid Python: "+str(exc))
+ forbidden={"subprocess","socket","urllib","requests","httpx"}
+ for node in ast.walk(tree):
+  if isinstance(node,ast.Import):
+   if any(alias.name.split(".")[0] in forbidden for alias in node.names): raise RuntimeError("Scene Artist source imports a forbidden module")
+  if isinstance(node,ast.ImportFrom) and (node.module or "").split(".")[0] in forbidden: raise RuntimeError("Scene Artist source imports a forbidden module")
+  if isinstance(node,ast.Call) and isinstance(node.func,ast.Name) and node.func.id in {"eval","exec","compile","__import__"}: raise RuntimeError("Scene Artist source uses a forbidden dynamic execution call")
+ if not any(isinstance(node,ast.Import) and any(alias.name=="bpy" for alias in node.names) for node in tree.body): raise RuntimeError("Scene Artist source must import bpy")\n if "step=sys.argv" not in source or "mist.hide_render" not in source: raise RuntimeError("Scene Artist source must preserve progressive render-step CLI contract")
+ return source
+def invoke_scene_agent(payload, output_dir, label):
+ output_dir.mkdir(parents=True,exist_ok=True); inp=output_dir/(label+".input.json"); out=output_dir/(label+".output.json")
+ write_json(inp,payload)
+ run(["node","scripts/video_scene_agents.mjs","--input",str(inp),"--output",str(out)],output_dir/(label+".agent.log"),240)
+ result=json.loads(out.read_text(encoding="utf-8"))
+ if not result.get("available"): raise RuntimeError("LLM runtime was not available during Scene Artist/Reviewer call")
+ return result
+def write_post_step_still(ffmpeg, source, target, log):
+ graph=target.with_suffix(".ffgraph")
+ graph.write_text("[0:v]split[base][glow];[glow]gblur=sigma=8[soft];[base][soft]blend=all_mode=screen:all_opacity=0.16,noise=alls=3:allf=t,eq=contrast=1.08:saturation=1.10[v]",encoding="utf-8")
+ run([ffmpeg,"-y","-hide_banner","-loglevel","error","-i",str(source),"-filter_complex_script",str(graph),"-map","[v]","-frames:v","1",str(target)],log,180)
 def make_blender_scene(path,shot,exposure=0.0):
  source=r'''
 import bpy,sys,json,os,math
 from mathutils import Vector
-args=sys.argv[sys.argv.index("--")+1:]; shot=int(args[0]); output=args[1]; mode=args[2] if len(args)>2 else "full"
+args=sys.argv[sys.argv.index("--")+1:]; shot=int(args[0]); output=args[1]; mode=args[2] if len(args)>2 else "full"; step=args[3] if len(args)>3 else "post"
 scene=bpy.context.scene; bpy.ops.object.select_all(action="SELECT"); bpy.ops.object.delete(use_global=False)
 ids={x.identifier for x in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items}; scene.render.engine="BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in ids else "BLENDER_EEVEE"
 scene.render.resolution_x=854 if mode=="preview" else 960; scene.render.resolution_y=480 if mode=="preview" else 540; scene.render.resolution_percentage=100; scene.render.fps=12; scene.frame_start=1; scene.frame_end=72; scene.render.image_settings.file_format="PNG"; scene.render.image_settings.color_mode="RGB"; scene.render.image_settings.compression=25; scene.render.filepath=output
@@ -83,11 +107,17 @@ world=bpy.data.worlds.new("Dusk gradient sky"); scene.world=world; world.use_nod
 cr.color_ramp.elements[0].color=(.018,.028,.09,1); cr.color_ramp.elements[1].color=(.95,.25,.09,1); e=cr.color_ramp.elements.new(.48); e.color=(.11,.17,.34,1)
 l.new(tc.outputs["Generated"],sp.inputs["Vector"]); l.new(sp.outputs["Z"],cr.inputs["Fac"]); l.new(cr.outputs["Color"],bg.inputs["Color"]); l.new(bg.outputs["Background"],out.inputs["Surface"]); bg.inputs["Strength"].default_value=.38
 bpy.ops.mesh.primitive_uv_sphere_add(segments=24,ring_count=12,radius=1.1,location=(0,25,7)); bpy.context.object.name="low sunrise glow"; bpy.context.object.data.materials.append(mat("Sun disc",(1,.24,.055),0,.2,2.8))
-# Cheap translucent haze sheets; no volumetric world/compositor.
-fog=bpy.data.materials.new("Thin warm alley haze"); fog.use_nodes=True; fn=fog.node_tree.nodes; fn.clear(); fl=fog.node_tree.links; tr=fn.new("ShaderNodeBsdfTransparent"); em=fn.new("ShaderNodeEmission"); em.inputs["Color"].default_value=(.32,.39,.58,1); em.inputs["Strength"].default_value=.65; mx=fn.new("ShaderNodeMixShader"); mx.inputs[0].default_value=.10; fo=fn.new("ShaderNodeOutputMaterial"); fl.new(tr.outputs[0],mx.inputs[1]); fl.new(em.outputs[0],mx.inputs[2]); fl.new(mx.outputs[0],fo.inputs["Surface"])
-if hasattr(fog,"surface_render_method"): fog.surface_render_method="DITHERED"
-elif hasattr(fog,"blend_method"): fog.blend_method="BLEND"
-for y,z in [(11,2.3),(19,2.8)]: cube("thin fog layer",(0,y,z),(7.1,.035,2.1),fog)
+# Low-density volumetric alley mist; no translucent fog planes.
+volume_mat=bpy.data.materials.new("Low-density volumetric alley mist"); volume_mat.use_nodes=True
+vn=volume_mat.node_tree.nodes; vn.clear(); vl=volume_mat.node_tree.links
+scatter=vn.new("ShaderNodeVolumePrincipled"); scatter.inputs["Density"].default_value=0.012
+scatter.inputs["Color"].default_value=(.38,.48,.68,1); scatter.inputs["Anisotropy"].default_value=.22
+vout=vn.new("ShaderNodeOutputMaterial"); vl.new(scatter.outputs["Volume"],vout.inputs["Volume"])
+bpy.ops.mesh.primitive_cube_add(size=1,location=(0,10,2.6)); mist=bpy.context.object; mist.name="low-density alley volume"
+mist.dimensions=(7.0,34.0,5.0); bpy.ops.object.transform_apply(location=False,rotation=False,scale=True); mist.data.materials.append(volume_mat)
+# Warm sunrise bounce creates a soft local halo around the emissive sun disc.
+bpy.ops.object.light_add(type="AREA",location=(0,24.5,7.0)); sun_bounce=bpy.context.object
+sun_bounce.name="sun glow bounce"; sun_bounce.data.energy=520; sun_bounce.data.shape="DISK"; sun_bounce.data.size=7.5; sun_bounce.data.color=(1,.24,.08)
 # Three camera moves through foreground, middle and distant alley.
 starts=[(0,-16,5.2),(-1.2,-10,3.5),(1,-7,2.2)]; ends=[(0,-7,4.6),(.8,-3,3.2),(-.3,0,2)]; targets=[(0,12,3.2),(0,13,4),(0,15,3)]
 bpy.ops.object.camera_add(location=starts[shot-1]); cam=bpy.context.object; cam.rotation_euler=(Vector(targets[shot-1])-cam.location).to_track_quat("-Z","Y").to_euler(); scene.camera=cam; cam.data.lens=[34,48,40][shot-1]; cam.keyframe_insert(data_path="location",frame=1); cam.keyframe_insert(data_path="rotation_euler",frame=1); cam.location=ends[shot-1]; cam.rotation_euler=(Vector(targets[shot-1])+Vector((1.2,0,.2))-cam.location).to_track_quat("-Z","Y").to_euler(); cam.keyframe_insert(data_path="location",frame=72); cam.keyframe_insert(data_path="rotation_euler",frame=72)
@@ -161,26 +191,58 @@ def main():
  shots=[{"shot_id":f"shot-0{i}","duration_seconds":6,"lane":route["engine"],"camera":cam,"visual":vis} for i,(cam,vis) in enumerate([("wide establishing dolly","rainy narrow alley reveals layered brick facades and reflective road"),("medium architectural tracking","camera tracks warm windows, lamp posts and parked cars through thin fog"),("low forward glide","low forward glide across puddles and rain toward a warm low sun")],1)]
  p3=root/"stages/03-storyboard/shot-plan.json"; write_json(p3,{"total_duration_seconds":18,"shots":shots,"lane_router":{"source":"api/video-task-routing.js","pipeline":route["pipeline"],"engine":route["engine"],"recipe":route["recipe"]}}); tasks.append(task_record(run_id,3,STAGES[2][1],{"script":str(p2),"analysis":str(p1)},str(p3),"done",{"passed":True,"shot_count":3,"all_shots_3_to_8_seconds":True,"lane":"blender"}))
  # Stage 4
- generated=[]; gen=root/"stages/04-generation"; temp_root=Path(os.environ.get("RUNNER_TEMP","/tmp"))/"autopolis-video-renders"/run_id
+ generated=[]; generation_executor="script"; gen=root/"stages/04-generation"; temp_root=Path(os.environ.get("RUNNER_TEMP","/tmp"))/"autopolis-video-renders"/run_id
  try:
   render_started=time.monotonic(); render_budget=1500
   for i,shot in enumerate(shots,1):
    remaining=render_budget-(time.monotonic()-render_started)
    if remaining<=0: raise RuntimeError(f"CPU Blender render budget exceeded ({render_budget}s) before {shot['shot_id']}")
    d=gen/shot["shot_id"]; d.mkdir(parents=True,exist_ok=True); scene=d/"scene.py"; preview_dir=temp_root/shot["shot_id"]; preview_dir.mkdir(parents=True,exist_ok=True); preview=preview_dir/"preview.png"; attempts=[]
-   for iteration,exposure in enumerate((0.0,.5,1.0),1):
-    make_blender_scene(scene,i,exposure)
-    run([a.blender,"--background","--factory-startup","--python",str(scene),"--",str(i),str(preview),"preview"],d/f"preview-{iteration}.log",min(remaining,240))
-    if not preview.is_file(): raise RuntimeError("480p still preview missing for "+shot["shot_id"])
-    from PIL import Image,ImageStat
-    with Image.open(preview) as im:
-     im=im.convert("RGB"); mean=sum(ImageStat.Stat(im).mean)/3; spread=sum(ImageStat.Stat(im).stddev)/3; dims=im.size
-    attempts.append({"iteration":iteration,"exposure":exposure,"mean_luma_proxy":round(mean,2),"contrast_proxy":round(spread,2),"dimensions":list(dims)})
-    if dims==(854,480) and mean>=7 and spread>=9: break
-   else: raise RuntimeError("Still preview QC failed after 3 attempts: "+json.dumps(attempts))
+   scene_agent_used=False; review_iterations=[]; step_stills=[]
+   if llm_runtime_configured():
+    scene_source=scene.read_text(encoding="utf-8")
+    artist=invoke_scene_agent({"action":"scene_artist","task":{"brief":brief["brief"],"stage":"Generation"},"shot":shot,"reference_breakdown":analysis,"current_scene_py":scene_source},d/"agent-logs","scene-artist-initial")
+    scene.write_text(validate_scene_artist_source(artist["source"]),encoding="utf-8"); scene_agent_used=True
+    approved=False; prior_feedback=None
+    for iteration in range(1,4):
+     run([a.blender,"--background","--factory-startup","--python",str(scene),"--",str(i),str(preview),"preview","post"],d/f"preview-{iteration}.log",min(remaining,240))
+     if not preview.is_file(): raise RuntimeError("480p still preview missing for "+shot["shot_id"])
+     review_dir=d/"review-loops"/f"loop-{iteration}"; review_dir.mkdir(parents=True,exist_ok=True)
+     still=review_dir/"still.png"; shutil.copy2(preview,still)
+     review_result=invoke_scene_agent({"action":"reviewer","still_path":str(still),"shot":shot,"reference_breakdown":analysis,"iteration":iteration,"prior_feedback":prior_feedback},review_dir,"reviewer")
+     review=review_result["review"]; write_json(review_dir/"review.json",review); review_iterations.append({"iteration":iteration,"still":str(still),"review":str(review_dir/"review.json"),"approved":review["approved"],"score":review.get("score")})
+     scene_agent_used=True
+     if review["approved"]: approved=True; break
+     prior_feedback={"issues":review["issues"],"fixes":review["fixes"]}
+     if iteration<3:
+      artist=invoke_scene_agent({"action":"scene_artist","task":{"brief":brief["brief"],"stage":"Generation","iteration":iteration+1},"shot":shot,"reference_breakdown":analysis,"current_scene_py":scene.read_text(encoding="utf-8"),"reviewer_feedback":prior_feedback},d/"agent-logs",f"scene-artist-fix-{iteration}")
+      scene.write_text(validate_scene_artist_source(artist["source"]),encoding="utf-8")
+    if not approved: raise RuntimeError("LLM Reviewer rejected the shot after 3 still-review loops: "+shot["shot_id"])
+    attempts=[{"iteration":len(review_iterations),"exposure":"LLM-directed","dimensions":[854,480]}]
+   else:
+    for iteration,exposure in enumerate((0.0,.5,1.0),1):
+     make_blender_scene(scene,i,exposure)
+     run([a.blender,"--background","--factory-startup","--python",str(scene),"--",str(i),str(preview),"preview","post"],d/f"preview-{iteration}.log",min(remaining,240))
+     if not preview.is_file(): raise RuntimeError("480p still preview missing for "+shot["shot_id"])
+     from PIL import Image,ImageStat
+     with Image.open(preview) as im:
+      im=im.convert("RGB"); mean=sum(ImageStat.Stat(im).mean)/3; spread=sum(ImageStat.Stat(im).stddev)/3; dims=im.size
+     attempts.append({"iteration":iteration,"exposure":exposure,"mean_luma_proxy":round(mean,2),"contrast_proxy":round(spread,2),"dimensions":list(dims)})
+     if dims==(854,480) and mean>=7 and spread>=9: break
+    else: raise RuntimeError("Still preview QC failed after 3 attempts: "+json.dumps(attempts))
+   # Save progressive reference stills for each requested visual step.
+   steps=("base_colour","shading","lights","fog","post")
+   step_dir=d/"reference-steps"; step_dir.mkdir(parents=True,exist_ok=True)
+   for step_name in steps:
+    step_png=step_dir/(step_name+".png")
+    raw_png=step_dir/(step_name+"-raw.png") if step_name=="post" else step_png
+    run([a.blender,"--background","--factory-startup","--python",str(scene),"--",str(i),str(raw_png),"preview",step_name],step_dir/(step_name+".log"),240)
+    if step_name=="post": write_post_step_still(a.ffmpeg,raw_png,step_png,step_dir/"post-ffmpeg.log"); raw_png.unlink(missing_ok=True)
+    step_stills.append(str(step_png))
+
    remaining=render_budget-(time.monotonic()-render_started)
    if remaining<=0: raise RuntimeError(f"CPU Blender render budget exceeded ({render_budget}s) before full render {shot['shot_id']}")
-   frames=temp_root/shot["shot_id"]/"frames"; frames.mkdir(parents=True,exist_ok=True); make_blender_scene(scene,i,attempts[-1]["exposure"])
+   frames=temp_root/shot["shot_id"]/"frames"; frames.mkdir(parents=True,exist_ok=True);\n   if not scene_agent_used: make_blender_scene(scene,i,attempts[-1]["exposure"])
    render_log=run([a.blender,"--background","--factory-startup","--python",str(scene),"--",str(i),str(frames/"frame_"),"full"],d/"blender.log",int(remaining))
    line=next((x.split("=",1)[1] for x in render_log.splitlines() if x.startswith("AUTOPOLIS_SCENE_QC=")),None)
    if not line: raise RuntimeError("Blender scene QC receipt missing for "+shot["shot_id"])
@@ -188,10 +250,10 @@ def main():
    run([a.ffmpeg,"-y","-hide_banner","-loglevel","error","-framerate","12","-start_number","1","-i",str(frames/"frame_%04d.png"),"-t","6","-vf","format=yuv420p","-c:v","libx264","-preset","veryfast","-crf","21","-an",str(mp4)],d/"encode.log",600)
    meta=probe(a.ffprobe,mp4); ff=sorted(frames.glob("frame_*.png")); score=motion_score(ff[0],ff[-1]) if len(ff)>1 else 0
    if meta["resolution"]!="960x540" or not 5.9<=meta["duration_seconds"]<=6.1 or len(ff)<70 or score<=1 or sq["text_objects"]!=0 or sq["mesh_objects"]<40: raise RuntimeError("Per-shot motion/scene QC failed for "+shot["shot_id"])
-   generated.append({"shot_id":shot["shot_id"],"path":str(mp4),"frames":len(ff),"motion_score":score,"preview_iterations":attempts,"metadata":{k:v for k,v in meta.items() if k!="ffprobe"},"text_objects_in_scene":sq["text_objects"],"mesh_objects":sq["mesh_objects"],"fog_layers":sq["fog_layers"],"area_lights":sq["area_lights"],"lamp_posts":sq["lamp_posts"],"parked_cars":sq["parked_cars"]})
+   if scene_agent_used: generation_executor="llm_agent"\n   generated.append({"shot_id":shot["shot_id"],"path":str(mp4),"frames":len(ff),"motion_score":score,"preview_iterations":attempts,"scene_artist_reviewer_used":scene_agent_used,"review_iterations":review_iterations,"reference_step_stills":step_stills,"metadata":{k:v for k,v in meta.items() if k!="ffprobe"},"text_objects_in_scene":sq["text_objects"],"mesh_objects":sq["mesh_objects"],"fog_layers":sq["fog_layers"],"area_lights":sq["area_lights"],"lamp_posts":sq["lamp_posts"],"parked_cars":sq["parked_cars"]})
  except Exception as exc:
   tasks.append(task_record(run_id,4,STAGES[3][1],{"shot_plan":str(p3),"lane":"blender"},str(gen),"error",{"passed":False},str(exc))); write_json(root/"task-records.json",{"run_id":run_id,"tasks":tasks,"errors":[str(exc)]}); raise
- tasks.append(task_record(run_id,4,STAGES[3][1],{"shot_plan":str(p3),"lane":"blender","render_profile":"960x540@12fps","still_preview_max_iterations":3},str(gen),"done",{"passed":True,"generated_shots":3,"animated_frame_count":sum(x["frames"] for x in generated),"minimum_motion_score":min(x["motion_score"] for x in generated),"text_objects_in_scene":0,"fog_layers_per_shot":2,"area_lights_per_shot":2,"lamp_posts_per_shot":4,"parked_cars_per_shot":3,"preview_iterations":[len(x["preview_iterations"]) for x in generated]}))
+ tasks.append(task_record(run_id,4,STAGES[3][1],{"shot_plan":str(p3),"lane":"blender","render_profile":"960x540@12fps","still_preview_max_iterations":3,"review_max_iterations":3},str(gen),"done",{"passed":True,"generated_shots":3,"animated_frame_count":sum(x["frames"] for x in generated),"minimum_motion_score":min(x["motion_score"] for x in generated),"text_objects_in_scene":0,"volumetric_fog_per_shot":True,"fake_fog_planes":False,"reference_step_stills_per_shot":5,"llm_reviewed_shots":sum(1 for x in generated if x["scene_artist_reviewer_used"]),"review_iterations":[len(x["review_iterations"]) for x in generated]}),executor=generation_executor))
  # Stage 5
  audio=root/"stages/05-audio"; audio.mkdir(parents=True,exist_ok=True); voice=audio/"narration.wav"; run([a.piper,"--model",a.model,"--output_file",str(voice)],audio/"piper.log",300,narration)
  if not voice.is_file() or voice.stat().st_size<1000: raise RuntimeError("Piper narration WAV missing/empty")

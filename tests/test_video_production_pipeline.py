@@ -68,7 +68,7 @@ def test_alley_scene_profile_uses_cheap_preview_and_low_resolution_animation():
     assert 'resolution_x=854 if mode=="preview" else 960' in source
     assert 'resolution_y=480 if mode=="preview" else 540' in source
     assert 'scene.render.fps=12' in source and 'scene.frame_end=72' in source
-    for token in ("wet road", "left pavement", "parked car body", "lamp post", "Thin warm alley haze", "Dusk gradient sky"):
+    for token in ("wet road", "left pavement", "parked car body", "lamp post", "Low-density volumetric alley mist", "Dusk gradient sky"):
         assert token in source
     assert 'bpy.ops.render.render(write_still=True)' in source
 
@@ -112,3 +112,13 @@ def test_post_filtergraph_executes_in_ffmpeg_lavfi(tmp_path):
 def test_post_filtergraph_separates_video_and_audio_chains():
     graph = pipeline.build_post_filtergraph("captions.srt", include_audio=True)
     assert "[v];\n[1:a]volume=1.0[vo]" in graph
+
+def test_scene_uses_volume_scatter_and_sun_bounce():
+    import tempfile
+    scene=Path(tempfile.gettempdir())/'volume-fog-scene.py'
+    pipeline.make_blender_scene(scene,1)
+    source=scene.read_text()
+    assert 'ShaderNodeVolumePrincipled' in source
+    assert 'cube("thin fog layer"' not in source
+    assert 'sun glow bounce' in source
+    assert 'step=sys.argv' in source

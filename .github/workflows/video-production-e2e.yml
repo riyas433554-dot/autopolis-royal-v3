@@ -9,11 +9,22 @@ on:
     branches: [feat/piper-1080p-video-batch-20261205]
     paths:
       - "scripts/video_production_pipeline.py"
+      - "scripts/video_scene_agents.mjs"
+      - "api/llm-runtime.js"
+      - "tests/video_scene_agents.test.mjs"
       - "tests/test_video_production_pipeline.py"
       - ".github/workflows/video-production-e2e.yml"
       - "api/video-task-routing.js"
       - "notebooks/Autopolis_Wan21_Anime_Colab.ipynb"
       - "notebooks/Autopolis_Wan21_Anime_Colab_v2_I2V.ipynb"
+  pull_request:
+    branches: [main, feat/piper-1080p-video-batch-20261205]
+    paths:
+      - "scripts/video_production_pipeline.py"
+      - "scripts/video_scene_agents.mjs"
+      - "api/llm-runtime.js"
+      - "tests/**"
+      - ".github/workflows/video-production-e2e.yml"
   workflow_dispatch:
 
 permissions:
@@ -46,9 +57,15 @@ jobs:
           curl -fL --retry 3 'https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/medium/en_US-lessac-medium.onnx.json' -o "$RUNNER_TEMP/piper/en_US-lessac-medium.onnx.json"
           test -s "$RUNNER_TEMP/piper/en_US-lessac-medium.onnx"
       - name: Run pipeline contract tests
-        run: python -m pytest -q tests/test_video_production_pipeline.py
+        run: |
+          python -m pytest -q tests/test_video_production_pipeline.py
+          node --test tests/video_scene_agents.test.mjs
       - name: Execute all eight stages and prepare anime handoff
         env:
+          AUTOPOLIS_LLM_API_KEY: ${{ secrets.AUTOPOLIS_LLM_API_KEY }}
+          AUTOPOLIS_LLM_BASE_URL: ${{ vars.AUTOPOLIS_LLM_BASE_URL }}
+          AUTOPOLIS_LLM_MODEL: ${{ vars.AUTOPOLIS_LLM_MODEL }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
           PIPER_MODEL: ${{ runner.temp }}/piper/en_US-lessac-medium.onnx
         run: python scripts/video_production_pipeline.py --model "$PIPER_MODEL" --output artifacts/video-production
       - name: Verify receipt and draft-only publishing contract
@@ -64,7 +81,7 @@ jobs:
           assert r["video_codec"] == "h264" and r["audio_codec"] == "aac"
           assert r["uploaded"] is False and m["upload_attempted"] is False
           tasks=json.loads(Path(r["stage_task_records"]).read_text())["tasks"]
-          assert len(tasks) == 8 and all(t["executor"] == "script" for t in tasks)
+          assert len(tasks) == 8 and all(t["executor"] in {"script", "llm_agent"} for t in tasks)
           timing=json.loads(Path(r["stage_timing_receipt"]).read_text())
           assert len(timing["stages"]) == 8 and all(s["duration_seconds"] >= 0 for s in timing["stages"])
           assert r["final_package_bytes"] < 50 * 1024 * 1024
@@ -83,6 +100,7 @@ jobs:
             artifacts/video-production/final-receipt.json
             artifacts/video-production/task-records.json
             artifacts/video-production/stages/**/*.json
+            artifacts/video-production/stages/**/*.png
             artifacts/video-production/stages/**/*.log
             artifacts/video-production/publish-package/**
             artifacts/video-production/anime-manual-gpu/**
