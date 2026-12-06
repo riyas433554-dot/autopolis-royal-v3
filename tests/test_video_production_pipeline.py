@@ -125,6 +125,8 @@ def test_scene_requires_poly_haven_asset_manifest_and_no_placeholder_facade_boxe
     scene=Path(tempfile.gettempdir())/'polyhaven-scene-contract.py'
     pipeline.make_blender_scene(scene,1)
     source=scene.read_text()
+    import ast
+    ast.parse(source)
     assert 'AUTOPOLIS_ASSET_MANIFEST' in source
     assert 'bpy.ops.import_scene.gltf' in source
     assert 'append_asset_material' in source
