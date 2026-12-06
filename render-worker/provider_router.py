@@ -25,7 +25,7 @@ def resolve_render_provider(
     if provider not in SUPPORTED_PROVIDERS:
         raise ValueError(
             "VIDEO_RENDER_PROVIDER must be hf_zerogpu, ai_video_studio, "
-            "ltx_zerogpu, agnes_video, motion_graphics, or auto"
+            "ltx_zerogpu, agnes_video, motion_graphics, blender, ffmpeg_editor, or auto"
         )
 
     if provider == "auto":
