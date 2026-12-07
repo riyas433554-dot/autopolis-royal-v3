@@ -1,4 +1,5 @@
 name: Kaggle Video Company P3
+# One-shot P3 retry: current Kaggle API token auth; GPU quota is consumed only after credentials validate.
 
 on:
   workflow_call:
