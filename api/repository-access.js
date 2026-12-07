@@ -78,7 +78,7 @@ function repositoryBranchForContext(teamId, companyId, taskId) {
 function validateRepositoryRef(ref, teamId, companyId, taskId) {
   if (!ref || ref === 'main') return 'main';
   const expected = repositoryBranchForContext(teamId, companyId, taskId);
-  if (ref !== expected) throw new Error('Agents may read only main or their own isolated company task branch');
+  if (ref !== expected) throw new Error('Agents may read only main or their own team repair branch or isolated company task branch');
   return expected;
 }
 
