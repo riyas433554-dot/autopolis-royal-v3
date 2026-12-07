@@ -6,7 +6,7 @@ concurrency:
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, feat/q3-local-bundle-bridge-20261207]
     paths:
       - ".github/workflows/ci.yml"
       - "scripts/**"
