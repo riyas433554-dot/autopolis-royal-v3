@@ -127,6 +127,19 @@ jobs:
           assert json.loads(Path(r["anime_handoff"]).read_text())["status"] == "awaiting_manual_gpu"
           PY
 
+      - name: Upload scene bundle proof for local worker review
+        if: ${{ inputs.scene_bundle_branch != '' && always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: autopolis-scene-bundle-proof
+          path: |
+            scene.py
+            shot-plan.json
+            bundle.json
+            review.json
+            artifacts/scene-bundle/**
+          if-no-files-found: warn
+          retention-days: 14
       - name: Upload CC0 source assets for Academy review packets
         if: always()
         uses: actions/upload-artifact@v4
