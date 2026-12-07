@@ -144,7 +144,7 @@ async function main() {
         });
         reviewerConfig = { ...config, model: selected.model };
         reviewerSelection = { ...selected, image_sanity: selected.sanity, selected_at: new Date().toISOString() };
-        await fs.writeFile(path.join(outputDir, 'reviewer-selection.json'), JSON.stringify(reviewerSelection, null, 2) + '\\n');
+        await fs.writeFile(path.join(outputDir, 'reviewer-selection.json'), JSON.stringify(reviewerSelection, null, 2) + '\n');
         console.log('REVIEWER_PINNED model=' + selected.model + ' sanity=' + JSON.stringify(selected.sanity));
       }
       let reviewResult;
@@ -156,11 +156,11 @@ async function main() {
       } catch (error) {
         const failedReview = { review_status: 'review_failed', pass: false, reviewer_model: reviewerConfig.model,
           shot_id: shot.shot_id, iteration, error: String(error.message || error), attempts: 2 };
-        await fs.writeFile(path.join(outputDir, 'loop-' + iteration, 'review.json'), JSON.stringify(failedReview, null, 2) + '\\n');
+        await fs.writeFile(path.join(outputDir, 'loop-' + iteration, 'review.json'), JSON.stringify(failedReview, null, 2) + '\n');
         await fs.mkdir(path.join(cloneDir, 'review-loops', 'loop-' + iteration), { recursive: true });
         await fs.copyFile(postStill, path.join(cloneDir, 'review-loops', 'loop-' + iteration, 'still.png'));
-        await fs.writeFile(path.join(cloneDir, 'review-loops', 'loop-' + iteration, 'review.json'), JSON.stringify(failedReview, null, 2) + '\\n');
-        await fs.writeFile(path.join(cloneDir, 'review.json'), JSON.stringify(failedReview, null, 2) + '\\n');
+        await fs.writeFile(path.join(cloneDir, 'review-loops', 'loop-' + iteration, 'review.json'), JSON.stringify(failedReview, null, 2) + '\n');
+        await fs.writeFile(path.join(cloneDir, 'review.json'), JSON.stringify(failedReview, null, 2) + '\n');
         await commitPush(cloneDir, branch, 'scene-run: record review_failed receipt');
         throw new Error('review_failed: ' + failedReview.error);
       }
@@ -170,9 +170,9 @@ async function main() {
         runtime: reviewResult.runtime, still_file: 'post.png' };
       await fs.mkdir(path.join(cloneDir, 'review-loops', 'loop-' + iteration), { recursive: true });
       await fs.copyFile(postStill, path.join(cloneDir, 'review-loops', 'loop-' + iteration, 'still.png'));
-      await fs.writeFile(path.join(cloneDir, 'review-loops', 'loop-' + iteration, 'review.json'), JSON.stringify(review, null, 2) + '\\n');
-      await fs.writeFile(path.join(cloneDir, 'review.json'), JSON.stringify(review, null, 2) + '\\n');
-      await fs.writeFile(path.join(outputDir, 'loop-' + iteration, 'review.json'), JSON.stringify(review, null, 2) + '\\n');
+      await fs.writeFile(path.join(cloneDir, 'review-loops', 'loop-' + iteration, 'review.json'), JSON.stringify(review, null, 2) + '\n');
+      await fs.writeFile(path.join(cloneDir, 'review.json'), JSON.stringify(review, null, 2) + '\n');
+      await fs.writeFile(path.join(outputDir, 'loop-' + iteration, 'review.json'), JSON.stringify(review, null, 2) + '\n');
       const mustImprove = !review.pass || corrections === 0;
       if (!mustImprove) {
         approved = true;
