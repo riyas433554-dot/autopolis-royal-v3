@@ -132,6 +132,7 @@ async function main() {
     const runIds = [];
     let approved = false;
     let reviewLoops = 0;
+    let corrections = 0;
     let finalRun = null;
     const finalArtifactDir = path.join(outputDir, 'final-artifact');
     for (let iteration = 1; iteration <= 3; iteration += 1) {
@@ -158,7 +159,8 @@ async function main() {
       await fs.writeFile(path.join(cloneDir, 'review-loops', 'loop-' + iteration, 'review.json'), JSON.stringify(review, null, 2) + '\\n');
       await fs.writeFile(path.join(cloneDir, 'review.json'), JSON.stringify(review, null, 2) + '\\n');
       await fs.writeFile(path.join(outputDir, 'loop-' + iteration, 'review.json'), JSON.stringify(review, null, 2) + '\\n');
-      if (review.approved) {
+      const mustImprove = !review.approved || corrections === 0;
+      if (!mustImprove) {
         approved = true;
         nextSha = await commitPush(cloneDir, branch, 'scene-run: save vision approval receipt');
         finalRun = await waitForPushRun(branch, nextSha, finalArtifactDir, cloneDir);
@@ -166,23 +168,26 @@ async function main() {
         break;
       }
       if (iteration < 3) {
+        const feedback = review.approved
+          ? { issues: [], fixes: ['Make one conservative visual polish while preserving the already-approved composition, camera and lighting.'] }
+          : { issues: review.issues, fixes: review.fixes };
         const revised = await runSceneAgent({
-          action: 'scene_artist', task: { brief: 'Improve this Blender shot using the reviewer feedback.' },
-          shot, current_scene_py: sceneSource, reviewer_feedback: { issues: review.issues, fixes: review.fixes }
+          action: 'scene_artist', task: { brief: 'Improve this Blender shot using the reviewer feedback. Preserve existing correct elements.' },
+          shot, current_scene_py: sceneSource, reviewer_feedback: feedback
         }, { config });
         if (!revised.available || !revised.source) throw new Error('Scene Artist correction failed.');
         sceneSource = validateSceneSource(revised.source);
         await fs.writeFile(path.join(cloneDir, 'scene.py'), sceneSource, 'utf8');
+        corrections += 1;
         nextSha = await commitPush(cloneDir, branch, 'scene-run: apply vision review correction ' + iteration);
       } else {
         nextSha = await commitPush(cloneDir, branch, 'scene-run: save final rejected vision review');
-        const finalArtifactDir = path.join(outputDir, 'final-artifact');
         finalRun = await waitForPushRun(branch, nextSha, finalArtifactDir, cloneDir);
         runIds.push(finalRun.databaseId);
       }
     }
     const summary = { status: approved ? 'vision_approved' : 'rejected_after_3_review_loops',
-      executor: 'llm_agent', branch, run_ids: runIds, approved, review_loops: reviewLoops,
+      executor: 'llm_agent', branch, run_ids: runIds, approved, review_loops: reviewLoops, corrections,
       final_artifact: finalArtifactDir, api_key_persisted: false };
     await fs.writeFile(path.join(outputDir, 'worker-receipt.json'), JSON.stringify(summary, null, 2) + '\n');
     if (approved) await exec('git', ['push', 'origin', '--delete', branch], cloneDir, 180000);
