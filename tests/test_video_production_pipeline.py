@@ -137,11 +137,13 @@ def test_scene_requires_poly_haven_asset_manifest_and_no_placeholder_facade_boxe
     assert 'cube("left pavement"' not in source
     assert 'bpy.ops.preferences.addon_enable(module="io_scene_gltf2")' in source
 
-def test_pipeline_requires_llm_reviewer_and_writes_review_receipt():
+def test_pipeline_uses_explicit_script_fallback_without_llm_and_writes_review_receipt():
     code=(Path(__file__).resolve().parents[1]/"scripts/video_production_pipeline.py").read_text()
-    assert "LLM Scene Artist/Reviewer credentials are required" in code
+    assert "LLM Scene Artist/Reviewer credentials are required" not in code
     assert 'write_json(final_review_path' in code
-    assert '"review_status":"llm_approved"' in code
+    assert '"review_status":"script_fallback"' in code
+    assert 'executor=generation_executor' in code
+    assert 'if scene_agent_used' in code
 
 def test_scene_uses_volume_scatter_and_sun_bounce():
     import tempfile

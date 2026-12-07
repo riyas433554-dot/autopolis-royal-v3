@@ -37,3 +37,59 @@ node tools/local-video-agent-worker.mjs --input jobs.json --output ./scene-bundl
 The worker writes `shot-NN/scene.py`, `shot-NN/review-N.json`, and `manifest.json`. It records endpoint/model/action hashes but never writes the unified API key.
 
 **Current integration boundary:** this local bundle producer is implemented, but PR #162's GitHub E2E workflow does not yet consume a `scene_bundle_branch` input or dispatch from this worker. Do not treat `ready_for_local_bundle_consumption` as a completed GitHub render until that bridge is added and tested.
+
+
+## One-shot Debian / Termux vision-to-CI proof
+
+Keep FreeLLMAPI bound to loopback. Set its unified key only in your shell environment; never commit it or paste it into chat.
+
+```sh
+export FREELLMAPI_API_KEY='YOUR_LOCAL_UNIFIED_KEY'
+export AUTOPOLIS_LLM_BASE_URL='http://127.0.0.1:3001/v1/chat/completions'
+export AUTOPOLIS_LLM_MODEL='auto'
+node tools/manual/freellmapi-vision-check.mjs /absolute/path/to/real-test-image.png
+```
+
+The check first calls `GET /v1/models`, prints registry vision hints, then makes a real image-input request and prints one description line. A registry hint alone is not proof; the image call must succeed. If no vision model is routed, add an **OpenAI** provider key in the FreeLLMAPI dashboard and enable a vision-capable model in its fallback/routing chain. Keep the key in the dashboard/environment only.
+
+### Dispatch one shot, review it locally, and save the final artifact
+
+Run from a clean clone of this repository with GitHub CLI authenticated (`gh auth status` must pass). If you do not already have a starter scene, generate the existing deterministic Blender scene template:
+
+```sh
+PYTHONPATH=scripts python - <<'PY'
+from pathlib import Path
+import video_production_pipeline as pipeline
+pipeline.make_blender_scene(Path('scene-seed.py'), 1)
+PY
+```
+
+Create the one-shot JSON plan:
+
+```sh
+cat > shot-plan.json <<'JSON'
+{
+  "shot_id": "shot-01",
+  "shot_index": 1,
+  "duration_seconds": 3,
+  "camera": "wide establishing dolly",
+  "visual": "rainy futuristic city alley at blue hour"
+}
+JSON
+```
+
+Then run:
+
+```sh
+node tools/local-scene-bundle-worker.mjs \
+  --scene ./path/to/starting-scene.py \
+  --shot-plan ./shot-plan.json \
+  --vision-image ./path/to/real-test-image.png \
+  --repo riyas433554-dot/autopolis-royal-v3 \
+  --workflow-ref feat/q3-local-bundle-bridge-20261207 \
+  --output ./artifacts/q3-one-shot-proof
+```
+
+The worker performs Scene Artist and Reviewer calls on this device, creates a short-lived `scene-runs/<id>` branch, and pushes each bundle/review commit to trigger the CI workflow. GitHub requires `workflow_dispatch` workflows to exist on the default branch, so this push-triggered bridge works while the merge plan is held. The worker uses `gh run list`, `gh run watch` and `gh run download` to poll the real run and retrieve five progressive stills. It allows at most three review loops. Each loop's still and `review.json` is saved locally and committed into the final evidence artifact. The branch is deleted only after a vision-approved final artifact has been downloaded; rejected/failed branches remain for diagnosis.
+
+The GitHub-hosted render step makes **zero LLM calls**. It consumes `scene.py`, `shot-plan.json` and `bundle.json`; `bundle.json.executor` is preserved as either `llm_agent` or `script`. Leaving `scene_bundle_branch` empty runs the legacy script fallback, which is explicitly recorded as `executor: script` and is not represented as vision-approved.
