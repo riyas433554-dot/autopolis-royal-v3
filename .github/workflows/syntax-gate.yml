@@ -8,14 +8,6 @@ on:
       - "api/**"
       - "tools/**"
       - ".github/workflows/**"
-  push:
-    branches: [feat/q3-local-bundle-bridge-20261207]
-    paths:
-      - "scripts/**"
-      - "tests/**"
-      - "api/**"
-      - "tools/**"
-      - ".github/workflows/**"
 
 concurrency:
   group: syntax-gate-${{ github.workflow }}-${{ github.head_ref || github.ref }}
