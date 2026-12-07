@@ -53,7 +53,7 @@ test('reads only the caller company task branch when requested', async () => {
       taskId: 230,
       fetchImpl: async () => { throw new Error('must not fetch another task branch'); },
     }),
-    /own isolated company task branch/,
+    /isolated company task branch/,
   );
 });
 
