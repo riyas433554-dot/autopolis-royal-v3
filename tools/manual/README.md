@@ -93,3 +93,8 @@ node tools/local-scene-bundle-worker.mjs \
 The worker performs Scene Artist and Reviewer calls on this device, creates a short-lived `scene-runs/<id>` branch, and pushes each bundle/review commit to trigger the CI workflow. GitHub requires `workflow_dispatch` workflows to exist on the default branch, so this push-triggered bridge works while the merge plan is held. The worker uses `gh run list`, `gh run watch` and `gh run download` to poll the real run and retrieve five progressive stills. It allows at most three review loops. Each loop's still and `review.json` is saved locally and committed into the final evidence artifact. The branch is deleted only after a vision-approved final artifact has been downloaded; rejected/failed branches remain for diagnosis.
 
 The GitHub-hosted render step makes **zero LLM calls**. It consumes `scene.py`, `shot-plan.json` and `bundle.json`; `bundle.json.executor` is preserved as either `llm_agent` or `script`. Leaving `scene_bundle_branch` empty runs the legacy script fallback, which is explicitly recorded as `executor: script` and is not represented as vision-approved.
+
+
+## One-command Q3 run
+
+From the repository root on Debian, export `FREELLMAPI_API_KEY` in the shell and run `bash tools/run-q3-one-shot.sh`. The script checks Node/Python/Git/gh, verifies `gh auth status` and HTTPS Git access, creates `scene-seed.py` and a one-shot `shot-plan.json` when missing, then runs the local bundle worker. Reviewer selection happens against the first actual rendered city still; a non-reasoning vision model must return valid JSON confirming buildings, fog and lights before it is pinned. The worker allows at most three review loops.
