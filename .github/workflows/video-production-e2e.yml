@@ -40,6 +40,8 @@ jobs:
           python -m py_compile scripts/*.py
           node --check api/agent-run.js
           node --check scripts/video_scene_agents.mjs
+          node --check tools/local-scene-bundle-worker.mjs
+          node --check tools/manual/freellmapi-vision-check.mjs
       - name: Compile Python scripts before installing render dependencies
         run: python -m py_compile scripts/*.py
       - uses: actions/setup-node@v4
@@ -90,6 +92,7 @@ jobs:
           if receipt['mode'] == 'stills':
               assert receipt['progressive_still_count'] == 5
               assert all(Path(item['path']).is_file() for item in receipt['outputs'])
+              assert sum(item['bytes'] for item in receipt['outputs']) < 50 * 1024 * 1024
           else:
               assert receipt['resolution'] == '1920x1080'
           PY
@@ -144,6 +147,7 @@ jobs:
             review-loops/**
             artifacts/scene-bundle/bundle-render-receipt.json
             artifacts/scene-bundle/shot-*/*.png
+            artifacts/scene-bundle/shot-*/*.mp4
           if-no-files-found: warn
           retention-days: 14
       - name: Upload CC0 source assets for Academy review packets
