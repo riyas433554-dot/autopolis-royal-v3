@@ -49,10 +49,28 @@ export function teamRepositoryBranch(teamId) {
   return 'work/vyom-repair/team-' + teamId;
 }
 
-function validateRepositoryRef(ref, teamId) {
+export function companyTaskRepositoryBranch(companyId, taskId) {
+  if (!Number.isInteger(companyId) || companyId < 1) {
+    throw new Error('A valid positive company_id is required for repository writes');
+  }
+  if (!Number.isInteger(taskId) || taskId < 1) {
+    throw new Error('A valid positive task_id is required for repository writes');
+  }
+  return 'work/company-' + companyId + '/task-' + taskId;
+}
+
+function repositoryBranchForContext(teamId, companyId, taskId) {
+  if (teamId === ANDROID_TEAM_ID) return teamRepositoryBranch(teamId);
+  if (Number.isInteger(companyId) && Number.isInteger(taskId)) {
+    return companyTaskRepositoryBranch(companyId, taskId);
+  }
+  return teamRepositoryBranch(teamId);
+}
+
+function validateRepositoryRef(ref, teamId, companyId, taskId) {
   if (!ref || ref === 'main') return 'main';
-  const expected = teamRepositoryBranch(teamId);
-  if (ref !== expected) throw new Error('Agents may read only main or their own team repair branch');
+  const expected = repositoryBranchForContext(teamId, companyId, taskId);
+  if (ref !== expected) throw new Error('Agents may read only main or their own isolated company task branch');
   return expected;
 }
 
@@ -104,6 +122,8 @@ export async function listRepositoryFiles(value = '', {
   fetchImpl = fetch,
   ref = REF,
   teamId,
+  companyId,
+  taskId,
   maxEntries = 200,
   token,
 } = {}) {
@@ -111,7 +131,7 @@ export async function listRepositoryFiles(value = '', {
   if (!Number.isInteger(maxEntries) || maxEntries < 1 || maxEntries > 500) {
     throw new Error('max_entries must be an integer between 1 and 500');
   }
-  const safeRef = validateRepositoryRef(ref, teamId);
+  const safeRef = validateRepositoryRef(ref, teamId, companyId, taskId);
   const repository = repositoryForTeam(teamId);
   const url = 'https://api.github.com/repos/' + repository + '/git/trees/' +
     encodeURIComponent(safeRef) + '?recursive=1';
@@ -168,6 +188,8 @@ export async function readRepositoryFile(value, {
   maxLines = 120,
   ref = REF,
   teamId,
+  companyId,
+  taskId,
 } = {}) {
   const path = normalizeRepositoryPath(value);
   if (!Number.isInteger(startLine) || startLine < 1 || startLine > 100000) {
@@ -176,7 +198,7 @@ export async function readRepositoryFile(value, {
   if (!Number.isInteger(maxLines) || maxLines < 1 || maxLines > 200) {
     throw new Error('max_lines must be an integer between 1 and 200');
   }
-  const safeRef = validateRepositoryRef(ref, teamId);
+  const safeRef = validateRepositoryRef(ref, teamId, companyId, taskId);
   const repository = repositoryForTeam(teamId);
   const encodedPath = path.split('/').map(encodeURIComponent).join('/');
   const url = 'https://raw.githubusercontent.com/' + repository + '/' + safeRef + '/' + encodedPath;
@@ -208,10 +230,10 @@ export async function readRepositoryFile(value, {
   };
 }
 
-export async function ensureTeamRepositoryBranch(teamId, { token, fetchImpl = fetch } = {}) {
-  const branch = teamRepositoryBranch(teamId);
+export async function ensureTeamRepositoryBranch(teamId, { token, fetchImpl = fetch, companyId, taskId } = {}) {
+  const branch = repositoryBranchForContext(teamId, companyId, taskId);
   const apiBase = apiBaseForTeam(teamId);
-  const refUrl = apiBase + '/git/ref/heads/' + branch;
+  const refUrl = apiBase + '/git/ref/heads/' + encodeURIComponent(branch);
   const existing = await githubRequest(refUrl, { token, fetchImpl });
   if (existing.status === 200) return { branch, created: false };
   if (existing.status !== 404) {
@@ -238,6 +260,8 @@ export async function ensureTeamRepositoryBranch(teamId, { token, fetchImpl = fe
 export async function writeTeamRepositoryFile(teamId, value, content, message, {
   token,
   fetchImpl = fetch,
+  companyId,
+  taskId,
 } = {}) {
   const path = normalizeRepositoryPath(value);
   const apiBase = apiBaseForTeam(teamId);
@@ -251,7 +275,7 @@ export async function writeTeamRepositoryFile(teamId, value, content, message, {
   if (typeof message !== 'string' || !message.trim() || message.trim().length > 160) {
     throw new Error('Commit message must be non-empty text up to 160 characters');
   }
-  const { branch, created: branchCreated } = await ensureTeamRepositoryBranch(teamId, { token, fetchImpl });
+  const { branch, created: branchCreated } = await ensureTeamRepositoryBranch(teamId, { token, fetchImpl, companyId, taskId });
   const encodedPath = path.split('/').map(encodeURIComponent).join('/');
   const contentUrl = apiBase + '/contents/' + encodedPath + '?ref=' + encodeURIComponent(branch);
   const current = await githubRequest(contentUrl, { token, fetchImpl });
