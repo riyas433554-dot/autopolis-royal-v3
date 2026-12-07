@@ -85,7 +85,7 @@ async function main() {
   process.env.AUTOPOLIS_LLM_MODEL ||= 'auto';
   const config = assertLocalRuntime(getLlmConfig());
   const args = argsMap(process.argv.slice(2));
-  for (const key of ['scene', 'shot-plan', 'vision-image', 'repo', 'workflow-ref', 'output']) {
+  for (const key of ['scene', 'shot-plan', 'repo', 'workflow-ref', 'output']) {
     if (!args[key]) throw new Error('Missing --' + key);
   }
   await exec('gh', ['auth', 'status'], process.cwd());
@@ -171,7 +171,7 @@ async function main() {
       await fs.writeFile(path.join(cloneDir, 'review-loops', 'loop-' + iteration, 'review.json'), JSON.stringify(review, null, 2) + '\\n');
       await fs.writeFile(path.join(cloneDir, 'review.json'), JSON.stringify(review, null, 2) + '\\n');
       await fs.writeFile(path.join(outputDir, 'loop-' + iteration, 'review.json'), JSON.stringify(review, null, 2) + '\\n');
-      const mustImprove = !review.approved || corrections === 0;
+      const mustImprove = !review.pass || corrections === 0;
       if (!mustImprove) {
         approved = true;
         nextSha = await commitPush(cloneDir, branch, 'scene-run: save vision approval receipt');
@@ -180,7 +180,7 @@ async function main() {
         break;
       }
       if (iteration < 3) {
-        const feedback = review.approved
+        const feedback = review.pass
           ? { issues: [], fixes: ['Make one conservative visual polish while preserving the already-approved composition, camera and lighting.'] }
           : { issues: review.issues, fixes: review.fixes };
         const revised = await runSceneAgent({
