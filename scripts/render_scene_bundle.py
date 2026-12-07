@@ -39,10 +39,10 @@ def validate_bundle(bundle_dir: Path | str) -> dict:
     return {"root": root, "scene": scene_path, "shot": shot, "executor": executor}
 
 
-def run(command: list[str], log: Path, timeout: int = 900) -> None:
+def run(command: list[str], log: Path, timeout: int = 900, env: dict | None = None) -> None:
     log.parent.mkdir(parents=True, exist_ok=True)
     result = subprocess.run(command, text=True, stdout=subprocess.PIPE,
-                            stderr=subprocess.STDOUT, timeout=timeout, check=False)
+                            stderr=subprocess.STDOUT, timeout=timeout, check=False, env=env)
     log.write_text(result.stdout, encoding="utf-8")
     if result.returncode:
         raise RuntimeError(f"command failed ({result.returncode}): {' '.join(command)}; log={log}")
@@ -73,7 +73,7 @@ def render_bundle(bundle_dir: Path | str, output_dir: Path | str, mode: str,
             command = [blender, "--background", "--factory-startup", "--python",
                        str(bundle["scene"]), "--", str(shot["shot_index"]), str(target),
                        "preview", step, str(shot["duration_seconds"])]
-            run(command, log)
+            run(command, log, env=env)
             if not target.is_file():
                 raise RuntimeError(f"Blender did not produce progressive still: {step}")
             with Image.open(target) as image:
@@ -86,7 +86,7 @@ def render_bundle(bundle_dir: Path | str, output_dir: Path | str, mode: str,
         prefix = frames / "frame_"
         run([blender, "--background", "--factory-startup", "--python", str(bundle["scene"]),
              "--", str(shot["shot_index"]), str(prefix), "full", "post",
-             str(shot["duration_seconds"])], shot_dir / "blender.log", timeout=1800)
+             str(shot["duration_seconds"])], shot_dir / "blender.log", timeout=1800, env=env)
         output = shot_dir / "shot-1080p.mp4"
         run([ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-framerate", "12",
              "-start_number", "1", "-i", str(prefix) + "%04d.png",
