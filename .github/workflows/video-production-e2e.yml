@@ -61,8 +61,14 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends blender ffmpeg fonts-noto-core libegl1 libgl1 libxkbcommon0
           python -m pip install --upgrade pip
-          python -m pip install "piper-tts>=1.2,<2.0" pytest pillow
+          python -m pip install pytest pillow
+          if [[ -z "$SCENE_BUNDLE_BRANCH" && "$GITHUB_REF" != refs/heads/scene-runs/* ]]; then
+            python -m pip install "piper-tts>=1.2,<2.0"
+          fi
+        env:
+          SCENE_BUNDLE_BRANCH: ${{ inputs.scene_bundle_branch }}
       - name: Download Piper voice model
+        if: ${{ inputs.scene_bundle_branch == '' && !startsWith(github.ref, 'refs/heads/scene-runs/') }}
         run: |
           mkdir -p "$RUNNER_TEMP/piper"
           curl -fL --retry 3 'https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/medium/en_US-lessac-medium.onnx' -o "$RUNNER_TEMP/piper/en_US-lessac-medium.onnx"
