@@ -31,6 +31,74 @@ test('creates isolated company-task branches and rejects invalid IDs', () => {
   assert.throws(() => companyTaskRepositoryBranch(8, 0), /task_id/);
 });
 
+test('reads only the caller company task branch when requested', async () => {
+  const ownBranch = companyTaskRepositoryBranch(8, 230);
+  let requestedUrl = '';
+  const result = await readRepositoryFile('docs/craft-plan.md', {
+    ref: ownBranch,
+    companyId: 8,
+    taskId: 230,
+    fetchImpl: async url => {
+      requestedUrl = String(url);
+      return { status: 200, ok: true, text: async () => '# Company task plan' };
+    },
+  });
+  assert.equal(result.ref, ownBranch);
+  assert.equal(result.repository, 'riyas433554-dot/autopolis-royal-v3');
+  assert.equal(requestedUrl, 'https://raw.githubusercontent.com/riyas433554-dot/autopolis-royal-v3/' + ownBranch + '/docs/craft-plan.md');
+  await assert.rejects(
+    readRepositoryFile('docs/craft-plan.md', {
+      ref: companyTaskRepositoryBranch(8, 231),
+      companyId: 8,
+      taskId: 230,
+      fetchImpl: async () => { throw new Error('must not fetch another task branch'); },
+    }),
+    /own isolated company task branch/,
+  );
+});
+
+test('creates a company task branch from main without touching main', async () => {
+  const calls = [];
+  const result = await ensureTeamRepositoryBranch(null, {
+    companyId: 8,
+    taskId: 230,
+    token: 'test-token',
+    fetchImpl: async (url, init = {}) => {
+      calls.push({ url: String(url), method: init.method || 'GET', body: init.body ? JSON.parse(init.body) : null });
+      if (calls.length === 1) return jsonResponse(404, { message: 'Not Found' });
+      if (calls.length === 2) return jsonResponse(200, { object: { sha: 'main-sha' } });
+      return jsonResponse(201, { ref: 'refs/heads/work/company-8/task-230' });
+    },
+  });
+  assert.deepEqual(result, { branch: 'work/company-8/task-230', created: true });
+  assert.match(calls[0].url, /git\/ref\/heads\/work%2Fcompany-8%2Ftask-230$/);
+  assert.equal(calls[2].body.ref, 'refs/heads/work/company-8/task-230');
+  assert.equal(calls[2].body.sha, 'main-sha');
+});
+
+test('writes company task files only to that task isolated branch', async () => {
+  const calls = [];
+  const result = await writeTeamRepositoryFile(null, 'docs/craft-plan.md', '# Verified plan', 'docs: add company task plan', {
+    companyId: 8,
+    taskId: 230,
+    token: 'test-token',
+    fetchImpl: async (url, init = {}) => {
+      const call = { url: String(url), method: init.method || 'GET', body: init.body ? JSON.parse(init.body) : null };
+      calls.push(call);
+      if (calls.length === 1) return jsonResponse(404, { message: 'Not Found' });
+      if (calls.length === 2) return jsonResponse(200, { object: { sha: 'main-sha' } });
+      if (calls.length === 3) return jsonResponse(201, { ref: 'refs/heads/work/company-8/task-230' });
+      if (calls.length === 4) return jsonResponse(404, { message: 'Not Found' });
+      return jsonResponse(201, { commit: { sha: 'commit-sha' }, content: { sha: 'blob-sha', html_url: 'https://github.com/example/file' } });
+    },
+  });
+  assert.equal(result.branch, 'work/company-8/task-230');
+  assert.equal(result.commit_sha, 'commit-sha');
+  assert.equal(calls[4].body.branch, 'work/company-8/task-230');
+  assert.equal(Buffer.from(calls[4].body.content, 'base64').toString('utf8'), '# Verified plan');
+  assert.equal(calls[4].url.includes('/contents/docs/craft-plan.md'), true);
+});
+
 test('normalizes safe repository paths', () => {
   assert.equal(normalizeRepositoryPath('src/worker/task-runner.js'), 'src/worker/task-runner.js');
   assert.equal(normalizeRepositoryPath('.github/workflows/ci.yml'), '.github/workflows/ci.yml');
