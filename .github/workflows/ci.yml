@@ -1,10 +1,23 @@
 name: Autopolis CI
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
 on:
   pull_request:
     branches: [main]
-  push:
-    branches: [main, "feature/**"]
+    paths:
+      - ".github/workflows/ci.yml"
+      - "scripts/**"
+      - "tests/**"
+      - "test/**"
+      - "api/**"
+      - "render-worker/**"
+      - "voice-studio-api/**"
+      - "src/**"
+      - "package.json"
+      - "package-lock.json"
 
 permissions:
   contents: read

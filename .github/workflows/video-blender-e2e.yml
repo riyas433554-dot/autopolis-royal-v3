@@ -1,0 +1,93 @@
+name: Blender routed end-to-end video task
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+on:
+  push:
+    branches: [feat/piper-1080p-video-batch-20261205]
+    paths:
+      - ".github/workflows/video-blender-e2e.yml"
+      - "scripts/piper_video_task.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  route-brief-to-blender-mp4:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install Blender and FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender ffmpeg fonts-noto-core
+      - name: Install Piper runtime
+        run: pip install 'piper-tts>=1.2,<2.0'
+      - name: Download the free Piper voice model
+        run: |
+          mkdir -p "$RUNNER_TEMP/piper"
+          curl -fL --retry 2 'https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/medium/en_US-lessac-medium.onnx' -o "$RUNNER_TEMP/piper/en_US-lessac-medium.onnx"
+          curl -fL --retry 2 'https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/medium/en_US-lessac-medium.onnx.json' -o "$RUNNER_TEMP/piper/en_US-lessac-medium.onnx.json"
+      - name: Route a real brief through the video router
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import { resolveVideoPipeline } from './api/video-task-routing.js';
+          const task = {
+            id: 990001,
+            deliverable_type: 'video',
+            video_pipeline: '3d',
+            title: 'Autopolis Blender adapter smoke test',
+            description: 'A cinematic 3D sunrise over a futuristic city skyline',
+            script: 'A cinematic sunrise over a futuristic city skyline. Warm golden light rises behind glass towers as the camera glides slowly across the city.',
+          };
+          const route = resolveVideoPipeline(task);
+          if (route.engine !== 'blender' || route.pipeline !== '3d') {
+            throw new Error('Router did not select the Blender lane: ' + JSON.stringify(route));
+          }
+          fs.writeFileSync('video-task.json', JSON.stringify({
+            ...task,
+            render_engine: route.engine,
+            recipe: route.recipe,
+            provider_policy: route.provider_policy,
+            allow_paid_providers: false,
+          }, null, 2));
+          console.log(JSON.stringify({ brief: task.description, router: route }, null, 2));
+          NODE
+      - name: Render the routed Blender task and verify MP4 receipt
+        env:
+          PIPER_MODEL_PATH: ${{ runner.temp }}/piper/en_US-lessac-medium.onnx
+          BLENDER_BIN: blender
+          PIPER_BIN: piper
+        run: |
+          PYTHONPATH=render-worker python - <<'PY'
+          import json
+          from pathlib import Path
+          from video_adapters import run_blender_adapter
+          task = json.loads(Path('video-task.json').read_text())
+          result = run_blender_adapter(task, 'artifacts/blender-e2e')
+          required = ('video', 'size_bytes', 'resolution', 'duration_seconds')
+          assert all(result.get(key) for key in required), result
+          assert result['resolution'] == '1920x1080', result
+          assert 9.8 <= result['duration_seconds'] <= 10.2, result
+          print(json.dumps({key: result[key] for key in (*required, 'video_codec', 'audio_codec', 'adapter')}, indent=2))
+          PY
+      - name: Upload verified MP4 and receipt
+        uses: actions/upload-artifact@v4
+        with:
+          name: autopolis-blender-e2e-mp4
+          path: |
+            artifacts/blender-e2e/video-company-shot-10s-1080p.mp4
+            artifacts/blender-e2e/video-receipt.json
+            artifacts/blender-e2e/ffprobe.log
+          if-no-files-found: error

@@ -1,0 +1,35 @@
+name: Validate Kaggle Video Kernel
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+# One-shot P3 launch requested for this feature-branch push.
+
+on:
+  pull_request:
+    paths:
+      - "kaggle/video-company-p3/**"
+      - "tests/test_kaggle_video_kernel.py"
+      - ".github/workflows/kaggle-video-company.yml"
+      - ".github/workflows/kaggle-video-kernel-validate.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  launch-kaggle-p3:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feat/piper-1080p-video-batch-20261205' && contains(github.event.head_commit.message, '[run-kaggle-p3]')
+    uses: ./.github/workflows/kaggle-video-company.yml
+    secrets: inherit
+
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Compile notebook and run kernel contract tests
+        run: |
+          python -m unittest discover -s tests -p "test_kaggle_video_kernel.py" -v
+          git diff --check

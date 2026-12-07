@@ -36,6 +36,7 @@ type CityTask = {
   reference_url?: string | null;
   error?: string | null;
   result?: string | null;
+  executor?: 'script' | 'llm_agent' | null;
 };
 
 function requiresReferenceVideo(task: Pick<CityTask, 'title' | 'description'>) {
@@ -257,7 +258,7 @@ export default function AgentTaskRunner() {
         const isVideo = ['video','reel','anime','movie'].includes(String(task.deliverable_type || '').toLowerCase());
         const youtubeId = preview?.kind === 'video' ? /[?&]v=([^&]+)/.exec(preview.url)?.[1] : null;
         return <article key={task.id} className="rounded-xl border border-white/10 bg-black/30 p-3">
-          <p className="text-xs font-bold text-white">#{task.id} · {task.title}</p>
+          <p className="text-xs font-bold text-white">#{task.id} · {task.title} {task.executor === 'llm_agent' && <span className="ml-2 rounded-full bg-emerald-400/10 px-2 py-0.5 text-[9px] font-black text-emerald-200">AGENT EXECUTED</span>}</p>
           {preview ? <div className="mt-2">
             {preview.kind === 'audio' ? <audio controls preload="none" src={preview.url} className="w-full" /> :
              preview.kind === 'image' ? <a href={preview.url} target="_blank" rel="noreferrer"><img src={preview.url} alt={task.title + ' preview'} className="max-h-72 w-full rounded-lg object-contain" /></a> :

@@ -1,0 +1,14 @@
+{
+  "id": "KAGGLE_OWNER/autopolis-video-company-p3",
+  "title": "Autopolis Video Company P3 - Wan 2.1 Anime Shot",
+  "code_file": "autopolis_video_company.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "machine_shape": "NvidiaTeslaT4",
+  "dataset_sources": [],
+  "kernel_sources": [],
+  "competition_sources": []
+}

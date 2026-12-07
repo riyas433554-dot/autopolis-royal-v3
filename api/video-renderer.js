@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { resolveVideoPipeline } from './video-task-routing.js';
 
 const VIDEO_TYPES = new Set(['video', 'reel', 'anime', 'movie']);
 
@@ -115,8 +116,14 @@ export function buildVideoRenderPayload({ task, result, callbackUrl, profile }) 
   const script = extractVideoNarration(result);
   if (!title) throw new Error('Video title is required');
   if (!script) throw new Error('Video script is required');
+  const pipeline = resolveVideoPipeline(task);
   const payload = {
     task_id: taskId,
+    video_pipeline: pipeline.pipeline,
+    render_engine: pipeline.engine,
+    recipe: pipeline.recipe,
+    provider_policy: pipeline.provider_policy,
+    allow_paid_providers: false,
     title: title.slice(0, 100),
     description: extractYoutubeDescription(result, task?.description),
     deliverable_type: type,
@@ -172,9 +179,18 @@ export async function dispatchVideoRender({
     throw new Error('Video renderer rejected job (HTTP ' + response.status + '): ' +
       String(body.error || body.message || 'missing job_id').slice(0, 300));
   }
+  const providerMode = String(body.provider_mode || '').trim().toLowerCase();
+  if (!['free', 'self-hosted', 'manual'].includes(providerMode)) {
+    throw new Error('Video renderer must confirm provider_mode as free or self-hosted; paid/unknown providers are blocked');
+  }
+  if (body.paid_provider_used === true) {
+    throw new Error('Video renderer reported paid provider usage; free-only policy rejected the job');
+  }
   return {
     job_id: String(body.job_id).slice(0, 160),
     status: String(body.status || 'queued').slice(0, 40),
-    provider: String(body.provider || 'external').slice(0, 80),
+    provider: String(body.provider || 'unreported').slice(0, 80),
+    provider_mode: providerMode,
+    manual_action_required: providerMode === 'manual' && String(body.status || '') === 'awaiting_manual_gpu',
   };
 }

@@ -1,0 +1,30 @@
+name: Video specialist routing tests
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+on:
+  pull_request:
+    paths:
+      - 'api/video-task-routing.js'
+      - 'api/video-renderer.js'
+      - 'api/agent-run.js'
+      - 'test/video-task-routing.test.js'
+      - 'test/video-pipeline-renderer.test.js'
+      - '.github/workflows/video-pipeline-tests.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  routing-and-policy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify specialist routing and free-only renderer policy
+        run: node --test test/video-task-routing.test.js test/video-pipeline-renderer.test.js

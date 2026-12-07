@@ -1,4 +1,8 @@
 name: Video render worker tests
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
 on:
   pull_request:
     paths:
@@ -8,15 +12,6 @@ on:
       - "render-worker/**"
       - "voice-studio-api/**"
       - ".github/workflows/video-render-worker-tests.yml"
-      - "tests/video-renderer.test.js"
-      - "supabase/migrations/*video_render*"
-  push:
-    branches: [main]
-    paths:
-      - "api/video-renderer.js"
-      - "api/agent-run.js"
-      - "api/video-render-callback.js"
-      - "render-worker/**"
       - "tests/video-renderer.test.js"
       - "supabase/migrations/*video_render*"
 jobs:

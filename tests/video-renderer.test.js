@@ -34,7 +34,7 @@ test('dispatches to configured renderer with bearer auth and stable idempotency 
     env: { VIDEO_RENDERER_URL: 'https://renderer.example/', VIDEO_RENDERER_TOKEN: 'secret' },
     fetchImpl: async (url, options) => {
       request = { url, options };
-      return new Response(JSON.stringify({ job_id: 'render-123', status: 'queued' }), {
+      return new Response(JSON.stringify({ job_id: 'render-123', status: 'queued', provider_mode: 'self-hosted' }), {
         status: 202, headers: { 'content-type': 'application/json' },
       });
     },
@@ -93,7 +93,7 @@ test('render idempotency key changes when spoken script changes', async () => {
       env: { VIDEO_RENDERER_URL: 'https://renderer.example', VIDEO_RENDERER_TOKEN: 'secret' },
       fetchImpl: async (_url, options) => {
         keys.push(options.headers['idempotency-key']);
-        return new Response(JSON.stringify({ job_id: 'job-' + keys.length, status: 'queued' }), { status: 202 });
+        return new Response(JSON.stringify({ job_id: 'job-' + keys.length, status: 'queued', provider_mode: 'self-hosted' }), { status: 202 });
       },
     });
   }

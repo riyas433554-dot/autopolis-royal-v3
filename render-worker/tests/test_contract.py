@@ -288,3 +288,91 @@ def test_kokoro_hf_fallback_downloads_audio_and_normalizes(monkeypatch, tmp_path
     assert calls[0] == ("client", "test/Kokoro", None)
     assert calls[1] == ("predict", "Hello fallback", 1.0, "af_heart", "/generate_speech")
     assert open(target, "rb").read() == b"normalized-wav"
+
+
+def test_render_request_accepts_explicit_free_pipeline_contract():
+    request = main.RenderJobRequest(
+        task_id=51,
+        title="Anime sample",
+        deliverable_type="video",
+        script="A short anime scene",
+        video_pipeline="anime",
+        render_engine="colab-manual-gpu-wan21",
+        recipe="wan21-colab-manual",
+        provider_policy="free_self_hosted_only",
+        allow_paid_providers=False,
+        callback_url="https://autopolis.example/callback",
+    )
+    assert request.video_pipeline == "anime"
+    assert request.allow_paid_providers is False
+
+
+def test_render_request_rejects_paid_provider_opt_in():
+    with pytest.raises(ValidationError):
+        main.RenderJobRequest(
+            task_id=52,
+            title="Paid render",
+            deliverable_type="video",
+            script="script",
+            provider_policy="free_self_hosted_only",
+            allow_paid_providers=True,
+            callback_url="https://autopolis.example/callback",
+        )
+
+
+def test_render_provider_for_payload_routes_motion_graphics_without_paid_services(monkeypatch):
+    payload = {
+        "video_pipeline": "motion-graphics",
+        "provider_policy": "free_self_hosted_only",
+        "allow_paid_providers": False,
+    }
+    assert main._render_provider_for_payload(payload) == "motion_graphics"
+    assert main._provider_mode_for_provider("motion_graphics") == "self-hosted"
+
+
+def test_render_provider_for_payload_routes_integrated_adapters_and_blocks_liveportrait():
+    base = {"provider_policy": "free_self_hosted_only", "allow_paid_providers": False}
+    assert main._render_provider_for_payload({**base, "video_pipeline": "3d", "render_engine": "blender"}) == "blender"
+    assert main._render_provider_for_payload({**base, "video_pipeline": "editing", "render_engine": "ffmpeg-editor"}) == "ffmpeg_editor"
+    with pytest.raises(RuntimeError, match="LivePortrait"):
+        main._render_provider_for_payload({**base, "video_pipeline": "talking-head"})
+
+
+def test_render_provider_for_payload_blocks_paid_agnes_under_free_only_policy(monkeypatch):
+    monkeypatch.setenv("VIDEO_RENDER_PROVIDER", "agnes_video")
+    with pytest.raises(RuntimeError, match="paid or hosted provider is disabled"):
+        main._render_provider_for_payload({
+            "video_pipeline": "cinematic",
+            "provider_policy": "free_self_hosted_only",
+            "allow_paid_providers": False,
+        })
+
+
+def test_anime_job_returns_manual_colab_gpu_handoff_without_queueing(monkeypatch):
+    monkeypatch.setenv("VIDEO_RENDERER_TOKEN", "worker-secret")
+    monkeypatch.delenv("WAN_ZEROGPU_FALLBACK_ENABLED", raising=False)
+    response = TestClient(main.app).post(
+        "/v1/jobs",
+        headers={
+            "authorization": "Bearer worker-secret",
+            "Idempotency-Key": "autopolis-manual-wan-test",
+        },
+        json={
+            "task_id": 991,
+            "title": "Anime manual GPU test",
+            "deliverable_type": "anime",
+            "script": "A short anime scene.",
+            "video_pipeline": "anime",
+            "render_engine": "colab-manual-gpu-wan21",
+            "recipe": "wan21-colab-manual",
+            "provider_policy": "free_self_hosted_only",
+            "allow_paid_providers": False,
+            "callback_url": "https://autopolis.example/callback",
+        },
+    )
+    assert response.status_code == 202
+    body = response.json()
+    assert body["status"] == "awaiting_manual_gpu"
+    assert body["provider_mode"] == "manual"
+    assert body["notebook"] == "notebooks/Autopolis_Wan21_Anime_Colab.ipynb"
+    assert body["receipt_required"] is True
