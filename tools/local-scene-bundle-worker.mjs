@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { getLlmConfig, callChatCompletion, responseText } from '../api/llm-runtime.js';
 import { runSceneAgent } from '../scripts/video_scene_agents.mjs';
+import { selectVisionReviewer } from './vision-reviewer-selector.mjs';
 import { assertLocalRuntime, validateSceneSource } from './local-video-agent-worker.mjs';
 
 function argsMap(argv) {
@@ -31,11 +32,7 @@ function exec(command, args, cwd, timeout = 120000) {
   });
 }
 function oneLine(value) { return String(value).replace(/\s+/g, ' ').trim(); }
-function visionHint(model) {
-  const text = JSON.stringify(model).toLowerCase();
-  return /vision|multimodal|image|visual|gpt-4o|gemini|pixtral|llava|qwen.*vl|nemotron.*vl/.test(text);
-}
-async function verifyVision(config, imagePath) {
+async function loadVisionRegistry(config) {
   const base = new URL(config.endpoint);
   base.pathname = '/v1/models';
   base.search = '';
@@ -43,25 +40,8 @@ async function verifyVision(config, imagePath) {
   if (!response.ok) throw new Error('FreeLLMAPI GET /v1/models failed: HTTP ' + response.status);
   const payload = await response.json();
   const models = Array.isArray(payload.data) ? payload.data : (Array.isArray(payload.models) ? payload.models : []);
-  const candidates = models.filter(visionHint).map(model => model.id || model.name).filter(Boolean);
-  console.log('MODEL_REGISTRY vision_hints=' + JSON.stringify(candidates) + ' total=' + models.length);
-  const ext = path.extname(imagePath).toLowerCase();
-  const mime = ({ '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' })[ext];
-  if (!mime) throw new Error('--vision-image must be PNG, JPG, JPEG or WEBP');
-  const bytes = await fs.readFile(imagePath);
-  if (!bytes.length || bytes.length > 5 * 1024 * 1024) throw new Error('Vision test image must be 1 byte–5 MiB');
-  try {
-    const result = await callChatCompletion(config, [{ role: 'user', content: [
-      { type: 'text', text: 'Describe the main visible object and dominant colours in one concise sentence. Do not guess if you cannot inspect the image.' },
-      { type: 'image_url', image_url: { url: 'data:' + mime + ';base64,' + bytes.toString('base64') } }
-    ] }], 256, { temperature: 0 });
-    const description = responseText(result);
-    if (!description || /cannot (see|view|inspect)|unable to (see|view|inspect)/i.test(description)) throw new Error('No demonstrated image understanding: ' + description);
-    console.log('VISION_OK provider=' + config.provider + ' model=' + config.model + ' description=' + oneLine(description));
-  } catch (error) {
-    console.error('NO_VISION_MODEL: In FreeLLMAPI dashboard add an OpenAI provider API key and enable a vision-capable model. Keep the key in the dashboard/environment only.');
-    throw error;
-  }
+  console.log('MODEL_REGISTRY candidates=' + models.length);
+  return models;
 }
 async function waitForPushRun(bundleBranch, expectedSha, outputDir, cloneDir) {
   // A push to scene-runs/<id> is the dispatch event. workflow_dispatch itself
@@ -105,11 +85,11 @@ async function main() {
   process.env.AUTOPOLIS_LLM_MODEL ||= 'auto';
   const config = assertLocalRuntime(getLlmConfig());
   const args = argsMap(process.argv.slice(2));
-  for (const key of ['scene', 'shot-plan', 'vision-image', 'repo', 'workflow-ref', 'output']) {
+  for (const key of ['scene', 'shot-plan', 'repo', 'workflow-ref', 'output']) {
     if (!args[key]) throw new Error('Missing --' + key);
   }
   await exec('gh', ['auth', 'status'], process.cwd());
-  await verifyVision(config, path.resolve(args['vision-image']));
+  const visionModels = await loadVisionRegistry(config);
   const shot = JSON.parse(await fs.readFile(path.resolve(args['shot-plan']), 'utf8'));
   shot.shot_id ||= 'shot-01';
   shot.shot_index ||= 1;
@@ -139,6 +119,8 @@ async function main() {
     let nextSha = await commitPush(cloneDir, branch, 'scene-run: submit initial llm_agent bundle');
     const runIds = [];
     let approved = false;
+    let reviewerConfig = null;
+    let reviewerSelection = null;
     let reviewLoops = 0;
     let corrections = 0;
     let finalRun = null;
@@ -154,20 +136,44 @@ async function main() {
         await fs.access(path.join(stillDir, name));
         await fs.copyFile(path.join(stillDir, name), path.join(outputDir, 'loop-' + iteration, name));
       }
-      const reviewResult = await runSceneAgent({
-        action: 'reviewer', still_path: postStill, shot, iteration,
-        prior_feedback: iteration > 1 ? JSON.parse(await fs.readFile(path.join(cloneDir, 'review.json'), 'utf8')) : null
-      }, { config });
-      if (!reviewResult.available || typeof reviewResult.review?.approved !== 'boolean') throw new Error('Vision Reviewer returned an invalid review.');
+      if (!reviewerConfig) {
+        const imageBytes = await fs.readFile(postStill);
+        const selected = await selectVisionReviewer({
+          config, models: visionModels,
+          imageDataUrl: 'data:image/png;base64,' + imageBytes.toString('base64')
+        });
+        reviewerConfig = { ...config, model: selected.model };
+        reviewerSelection = { ...selected, image_sanity: selected.sanity, selected_at: new Date().toISOString() };
+        await fs.writeFile(path.join(outputDir, 'reviewer-selection.json'), JSON.stringify(reviewerSelection, null, 2) + '\n');
+        console.log('REVIEWER_PINNED model=' + selected.model + ' sanity=' + JSON.stringify(selected.sanity));
+      }
+      let reviewResult;
+      try {
+        reviewResult = await runSceneAgent({
+          action: 'reviewer', still_path: postStill, shot, iteration,
+          prior_feedback: iteration > 1 ? JSON.parse(await fs.readFile(path.join(cloneDir, 'review.json'), 'utf8')) : null
+        }, { config: reviewerConfig });
+      } catch (error) {
+        const failedReview = { review_status: 'review_failed', pass: false, reviewer_model: reviewerConfig.model,
+          shot_id: shot.shot_id, iteration, error: String(error.message || error), attempts: 2 };
+        await fs.writeFile(path.join(outputDir, 'loop-' + iteration, 'review.json'), JSON.stringify(failedReview, null, 2) + '\n');
+        await fs.mkdir(path.join(cloneDir, 'review-loops', 'loop-' + iteration), { recursive: true });
+        await fs.copyFile(postStill, path.join(cloneDir, 'review-loops', 'loop-' + iteration, 'still.png'));
+        await fs.writeFile(path.join(cloneDir, 'review-loops', 'loop-' + iteration, 'review.json'), JSON.stringify(failedReview, null, 2) + '\n');
+        await fs.writeFile(path.join(cloneDir, 'review.json'), JSON.stringify(failedReview, null, 2) + '\n');
+        await commitPush(cloneDir, branch, 'scene-run: record review_failed receipt');
+        throw new Error('review_failed: ' + failedReview.error);
+      }
+      if (!reviewResult.available || typeof reviewResult.review?.pass !== 'boolean') throw new Error('Vision Reviewer returned an invalid review.');
       const review = { ...reviewResult.review, shot_id: shot.shot_id, iteration,
-        review_status: reviewResult.review.approved ? 'llm_approved' : 'rejected',
+        reviewer_model: reviewerConfig.model, review_status: reviewResult.review.pass ? 'llm_approved' : 'rejected',
         runtime: reviewResult.runtime, still_file: 'post.png' };
       await fs.mkdir(path.join(cloneDir, 'review-loops', 'loop-' + iteration), { recursive: true });
       await fs.copyFile(postStill, path.join(cloneDir, 'review-loops', 'loop-' + iteration, 'still.png'));
-      await fs.writeFile(path.join(cloneDir, 'review-loops', 'loop-' + iteration, 'review.json'), JSON.stringify(review, null, 2) + '\\n');
-      await fs.writeFile(path.join(cloneDir, 'review.json'), JSON.stringify(review, null, 2) + '\\n');
-      await fs.writeFile(path.join(outputDir, 'loop-' + iteration, 'review.json'), JSON.stringify(review, null, 2) + '\\n');
-      const mustImprove = !review.approved || corrections === 0;
+      await fs.writeFile(path.join(cloneDir, 'review-loops', 'loop-' + iteration, 'review.json'), JSON.stringify(review, null, 2) + '\n');
+      await fs.writeFile(path.join(cloneDir, 'review.json'), JSON.stringify(review, null, 2) + '\n');
+      await fs.writeFile(path.join(outputDir, 'loop-' + iteration, 'review.json'), JSON.stringify(review, null, 2) + '\n');
+      const mustImprove = !review.pass || corrections === 0;
       if (!mustImprove) {
         approved = true;
         nextSha = await commitPush(cloneDir, branch, 'scene-run: save vision approval receipt');
@@ -176,7 +182,7 @@ async function main() {
         break;
       }
       if (iteration < 3) {
-        const feedback = review.approved
+        const feedback = review.pass
           ? { issues: [], fixes: ['Make one conservative visual polish while preserving the already-approved composition, camera and lighting.'] }
           : { issues: review.issues, fixes: review.fixes };
         const revised = await runSceneAgent({
@@ -196,7 +202,7 @@ async function main() {
     }
     const summary = { status: approved ? 'vision_approved' : 'rejected_after_3_review_loops',
       executor: 'llm_agent', branch, run_ids: runIds, approved, review_loops: reviewLoops, corrections,
-      final_artifact: finalArtifactDir, api_key_persisted: false };
+      final_artifact: finalArtifactDir, api_key_persisted: false, reviewer_model: reviewerConfig?.model || null };
     await fs.writeFile(path.join(outputDir, 'worker-receipt.json'), JSON.stringify(summary, null, 2) + '\n');
     if (approved) await exec('git', ['push', 'origin', '--delete', branch], cloneDir, 180000);
     console.log(JSON.stringify(summary, null, 2));
