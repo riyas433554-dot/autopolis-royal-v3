@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   normalizeRepositoryPath,
+  companyTaskRepositoryBranch,
   readRepositoryFile,
   listRepositoryFiles,
   isAllowedRepositoryWritePath,
@@ -22,6 +23,13 @@ function jsonResponse(status, payload = {}) {
     text: async () => JSON.stringify(payload),
   };
 }
+
+test('creates isolated company-task branches and rejects invalid IDs', () => {
+  assert.equal(companyTaskRepositoryBranch(8, 230), 'work/company-8/task-230');
+  assert.equal(companyTaskRepositoryBranch(14, 232), 'work/company-14/task-232');
+  assert.throws(() => companyTaskRepositoryBranch(0, 230), /company_id/);
+  assert.throws(() => companyTaskRepositoryBranch(8, 0), /task_id/);
+});
 
 test('normalizes safe repository paths', () => {
   assert.equal(normalizeRepositoryPath('src/worker/task-runner.js'), 'src/worker/task-runner.js');
