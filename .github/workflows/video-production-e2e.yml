@@ -67,6 +67,10 @@ jobs:
           fi
         env:
           SCENE_BUNDLE_BRANCH: ${{ inputs.scene_bundle_branch }}
+      - name: Install NumPy into Blender's embedded Python
+        run: |
+          python scripts/install_blender_numpy.py --blender blender --target "$RUNNER_TEMP/blender-site"
+          echo "PYTHONPATH=$RUNNER_TEMP/blender-site${PYTHONPATH:+:$PYTHONPATH}" >> "$GITHUB_ENV"
       - name: Download Piper voice model
         if: ${{ inputs.scene_bundle_branch == '' && !startsWith(github.ref, 'refs/heads/scene-runs/') }}
         run: |
