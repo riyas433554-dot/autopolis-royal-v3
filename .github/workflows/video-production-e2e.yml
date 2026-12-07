@@ -164,6 +164,7 @@ jobs:
             review-loops/**
             artifacts/scene-bundle/bundle-render-receipt.json
             artifacts/scene-bundle/shot-*/*.png
+            artifacts/scene-bundle/shot-*/*.log
             artifacts/scene-bundle/shot-*/*.mp4
           if-no-files-found: warn
           retention-days: 14
