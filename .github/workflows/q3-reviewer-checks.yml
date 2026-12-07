@@ -28,8 +28,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Install dependencies
-        run: npm ci
       - name: Syntax and shell checks
         run: |
           node --check tools/vision-reviewer-selector.mjs
