@@ -2,12 +2,6 @@ name: Kaggle Video Company P3
 
 on:
   workflow_call:
-  push:
-    branches:
-      - feat/piper-1080p-video-batch-20261205
-    paths:
-      - '.github/workflows/kaggle-video-company.yml'
-      - 'kaggle/video-company-p3/**'
   workflow_dispatch:
     inputs:
       confirm_gpu_run:
@@ -31,8 +25,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 360
     env:
-      KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME1 }}
-      KAGGLE_KEY: ${{ secrets.KAGGLE_KEY1 }}
+      KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+      KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
       KERNEL_DIR: kaggle/video-company-p3
       KERNEL_SLUG: autopolis-video-company-p3
     steps:
