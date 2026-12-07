@@ -1,0 +1,123 @@
+#!/usr/bin/env python3
+"""Render a Scene Artist bundle in GitHub Actions without making any LLM calls."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+from pathlib import Path
+
+import download_video_assets as asset_downloader
+from video_production_pipeline import validate_scene_artist_source, write_json
+
+
+def validate_bundle(bundle_dir: Path | str) -> dict:
+    root = Path(bundle_dir).resolve()
+    scene_path = root / "scene.py"
+    plan_path = root / "shot-plan.json"
+    manifest_path = root / "bundle.json"
+    for required in (scene_path, plan_path, manifest_path):
+        if not required.is_file():
+            raise ValueError(f"bundle is missing {required.name}")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    executor = manifest.get("executor")
+    if executor not in {"script", "llm_agent"}:
+        raise ValueError("bundle executor must be script or llm_agent")
+    shot = json.loads(plan_path.read_text(encoding="utf-8"))
+    if not isinstance(shot, dict) or not str(shot.get("shot_id", "")).startswith("shot-"):
+        raise ValueError("shot-plan.json must contain shot_id")
+    duration = float(shot.get("duration_seconds", 0))
+    if not 0 < duration <= 20:
+        raise ValueError("shot duration must be greater than 0 and at most 20 seconds")
+    shot_index = int(shot.get("shot_index", 1))
+    if shot_index < 1 or shot_index > 6:
+        raise ValueError("shot_index must be between 1 and 6")
+    source = scene_path.read_text(encoding="utf-8")
+    validate_scene_artist_source(source)
+    return {"root": root, "scene": scene_path, "shot": shot, "executor": executor}
+
+
+def run(command: list[str], log: Path, timeout: int = 900) -> None:
+    log.parent.mkdir(parents=True, exist_ok=True)
+    result = subprocess.run(command, text=True, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, timeout=timeout, check=False)
+    log.write_text(result.stdout, encoding="utf-8")
+    if result.returncode:
+        raise RuntimeError(f"command failed ({result.returncode}): {' '.join(command)}; log={log}")
+
+
+def render_bundle(bundle_dir: Path | str, output_dir: Path | str, mode: str,
+                  blender: str = "blender", ffmpeg: str = "ffmpeg") -> dict:
+    if mode not in {"stills", "final"}:
+        raise ValueError("mode must be stills or final")
+    bundle = validate_bundle(bundle_dir)
+    root = Path(output_dir).resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    assets_dir = root / "assets" / "polyhaven"
+    asset_manifest = asset_downloader.prepare_assets(assets_dir)
+    env = os.environ.copy()
+    env["AUTOPOLIS_ASSET_MANIFEST"] = str(asset_manifest)
+    shot = bundle["shot"]
+    shot_id = shot["shot_id"]
+    shot_dir = root / shot_id
+    shot_dir.mkdir(parents=True, exist_ok=True)
+    steps = ("base_colour", "shading", "lights", "fog", "post")
+    stills = []
+    if mode == "stills":
+        from PIL import Image
+        for step in steps:
+            target = shot_dir / f"{step}.png"
+            log = shot_dir / f"{step}.log"
+            command = [blender, "--background", "--factory-startup", "--python",
+                       str(bundle["scene"]), "--", str(shot["shot_index"]), str(target),
+                       "preview", step, str(shot["duration_seconds"])]
+            run(command, log)
+            if not target.is_file():
+                raise RuntimeError(f"Blender did not produce progressive still: {step}")
+            with Image.open(target) as image:
+                if image.size != (854, 480):
+                    raise RuntimeError(f"{step} still is {image.size}, expected 854x480")
+            stills.append({"step": step, "path": str(target), "bytes": target.stat().st_size})
+    else:
+        frames = shot_dir / "frames"
+        frames.mkdir(parents=True, exist_ok=True)
+        prefix = frames / "frame_"
+        run([blender, "--background", "--factory-startup", "--python", str(bundle["scene"]),
+             "--", str(shot["shot_index"]), str(prefix), "full", "post",
+             str(shot["duration_seconds"])], shot_dir / "blender.log", timeout=1800)
+        output = shot_dir / "shot-1080p.mp4"
+        run([ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-framerate", "12",
+             "-start_number", "1", "-i", str(prefix) + "%04d.png",
+             "-vf", "scale=1920:1080:flags=lanczos,fps=24,format=yuv420p",
+             "-t", str(shot["duration_seconds"]), "-c:v", "libx264", "-preset",
+             "veryfast", "-crf", "22", "-an", str(output)], shot_dir / "encode.log", 900)
+        stills.append({"step": "final", "path": str(output), "bytes": output.stat().st_size})
+    receipt = {
+        "status": "passed", "mode": mode, "executor": bundle["executor"],
+        "shot_id": shot_id, "duration_seconds": shot["duration_seconds"],
+        "resolution": "854x480" if mode == "stills" else "1920x1080",
+        "progressive_still_count": len(stills) if mode == "stills" else 0,
+        "outputs": stills, "asset_manifest": str(asset_manifest),
+        "llm_calls_in_ci": 0,
+    }
+    write_json(root / "bundle-render-receipt.json", receipt)
+    return receipt
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--bundle", required=True)
+    parser.add_argument("--output", default="artifacts/scene-bundle")
+    parser.add_argument("--mode", choices=("stills", "final"), default="stills")
+    parser.add_argument("--blender", default="blender")
+    parser.add_argument("--ffmpeg", default="ffmpeg")
+    args = parser.parse_args()
+    receipt = render_bundle(args.bundle, args.output, args.mode, args.blender, args.ffmpeg)
+    print(json.dumps(receipt, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
