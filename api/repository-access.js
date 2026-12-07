@@ -7,7 +7,10 @@ function repositoryForTeam(teamId) {
   return teamId === ANDROID_TEAM_ID ? ANDROID_REPOSITORY : REPOSITORY;
 }
 
-export function getTeamRepository(teamId) {
+export function getTeamRepository(teamId, companyId) {
+  if (teamId === ANDROID_TEAM_ID && companyId !== undefined && Number(companyId) !== 16) {
+    throw new Error('Android repository access is restricted to its owning company');
+  }
   return repositoryForTeam(teamId);
 }
 
@@ -60,7 +63,12 @@ export function companyTaskRepositoryBranch(companyId, taskId) {
 }
 
 function repositoryBranchForContext(teamId, companyId, taskId) {
-  if (teamId === ANDROID_TEAM_ID) return teamRepositoryBranch(teamId);
+  if (teamId === ANDROID_TEAM_ID) {
+    if (companyId !== undefined && Number(companyId) !== 16) {
+      throw new Error('Android repository access is restricted to its owning company');
+    }
+    return teamRepositoryBranch(teamId);
+  }
   if (Number.isInteger(companyId) && Number.isInteger(taskId)) {
     return companyTaskRepositoryBranch(companyId, taskId);
   }
