@@ -12,7 +12,7 @@ ffmpeg -y -hide_banner -loglevel error -f concat -safe 0 -i "$LIST" -c copy "$JO
 ffmpeg -y -hide_banner -loglevel error -i "$JOINED" -i "$WAV" \
   -vf "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920, fps=24, subtitles='$SRT':force_style='FontName=DejaVu Sans,FontSize=18,Outline=2,Shadow=1,Alignment=2,MarginV=90'" \
   -map 0:v:0 -map 1:a:0 -c:v libx264 -preset veryfast -crf 19 -pix_fmt yuv420p \
-  -c:a aac -b:a 192k -shortest -movflags +faststart "$FINAL"
+  -c:a aac -b:a 192k -af apad -shortest -movflags +faststart "$FINAL"
 python3 - "$FINAL" "$OUT/publish-manifest.json" "$C1" "$C2" "$C3" "$WAV" "$SRT" <<'PY'
 import json, pathlib, subprocess, sys, datetime
 video=pathlib.Path(sys.argv[1]); manifest_path=pathlib.Path(sys.argv[2])
