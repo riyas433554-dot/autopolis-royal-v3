@@ -129,6 +129,7 @@ async function main() {
     let approved = false;
     let reviewLoops = 0;
     let finalRun = null;
+    const finalArtifactDir = path.join(outputDir, 'final-artifact');
     for (let iteration = 1; iteration <= 3; iteration += 1) {
       reviewLoops = iteration;
       const artifactDir = path.join(outputDir, 'loop-' + iteration, 'artifact');
@@ -156,7 +157,6 @@ async function main() {
       if (review.approved) {
         approved = true;
         nextSha = await commitPush(cloneDir, branch, 'scene-run: save vision approval receipt');
-        const finalArtifactDir = path.join(outputDir, 'final-artifact');
         finalRun = await waitForPushRun(branch, nextSha, finalArtifactDir, cloneDir);
         runIds.push(finalRun.databaseId);
         break;
