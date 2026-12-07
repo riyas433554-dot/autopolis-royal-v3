@@ -62,7 +62,10 @@ class KaggleVideoKernelContractTests(unittest.TestCase):
         self.assertIn("ffprobe", workflow)
         self.assertIn("actions/upload-artifact@v4", workflow)
         self.assertNotIn("pull_request:", workflow)
-        self.assertNotIn("\n  push:\n", workflow)
+        self.assertIn("  push:", workflow)
+        self.assertIn("feat/piper-1080p-video-batch-20261205", workflow)
+        self.assertIn("[run-kaggle-p3]", workflow)
+        self.assertIn("github.event_name == 'push'", workflow)
 
 
 if __name__ == "__main__":
