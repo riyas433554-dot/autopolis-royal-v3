@@ -34,7 +34,6 @@ jobs:
     env:
       KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
       KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
-      KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
       KERNEL_DIR: kaggle/video-company-p3
       KERNEL_SLUG: autopolis-video-company-p3
     steps:
