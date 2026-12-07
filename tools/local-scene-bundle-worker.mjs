@@ -63,7 +63,10 @@ async function verifyVision(config, imagePath) {
     throw error;
   }
 }
-async function dispatchAndDownload(repo, workflowRef, bundleBranch, mode, outputDir, cloneDir, startedAfter) {
+async function dispatchAndDownload(repo, workflowRef, bundleBranch, mode, outputDir, cloneDir) {
+  const beforeRaw = await exec('gh', ['run', 'list', '--workflow', 'video-production-e2e.yml', '--branch', workflowRef,
+    '--limit', '20', '--json', 'databaseId,event'], cloneDir);
+  const beforeIds = new Set(JSON.parse(beforeRaw || '[]').map(item => String(item.databaseId)));
   await exec('gh', ['workflow', 'run', 'video-production-e2e.yml', '--ref', workflowRef,
     '-f', 'scene_bundle_branch=' + bundleBranch, '-f', 'render_mode=' + mode], cloneDir);
   let run = null;
@@ -71,7 +74,7 @@ async function dispatchAndDownload(repo, workflowRef, bundleBranch, mode, output
     const raw = await exec('gh', ['run', 'list', '--workflow', 'video-production-e2e.yml', '--branch', workflowRef,
       '--limit', '20', '--json', 'databaseId,createdAt,event,status'], cloneDir);
     const runs = JSON.parse(raw || '[]');
-    run = runs.find(item => item.event === 'workflow_dispatch' && Date.parse(item.createdAt) >= startedAfter);
+    run = runs.find(item => item.event === 'workflow_dispatch' && !beforeIds.has(String(item.databaseId)));
     if (run) break;
     await delay(5000);
   }
@@ -128,7 +131,7 @@ async function main() {
     for (let iteration = 1; iteration <= 3; iteration += 1) {
       const started = Date.now();
       const artifactDir = path.join(outputDir, 'loop-' + iteration, 'artifact');
-      const run = await dispatchAndDownload(args.repo, args['workflow-ref'], branch, 'stills', artifactDir, cloneDir, started);
+      const run = await dispatchAndDownload(args.repo, args['workflow-ref'], branch, 'stills', artifactDir, cloneDir);
       runIds.push(run.databaseId);
       const stillDir = path.join(artifactDir, 'artifacts', 'scene-bundle', shot.shot_id);
       const postStill = path.join(stillDir, 'post.png');
@@ -165,7 +168,7 @@ async function main() {
     }
     const finalStarted = Date.now();
     const finalArtifactDir = path.join(outputDir, 'final-artifact');
-    const finalRun = await dispatchAndDownload(args.repo, args['workflow-ref'], branch, 'stills', finalArtifactDir, cloneDir, finalStarted);
+    const finalRun = await dispatchAndDownload(args.repo, args['workflow-ref'], branch, 'stills', finalArtifactDir, cloneDir);
     runIds.push(finalRun.databaseId);
     const summary = { status: approved ? 'vision_approved' : 'rejected_after_3_review_loops',
       executor: 'llm_agent', branch, run_ids: runIds, approved, review_loops: Math.min(runIds.length - 1, 3),
