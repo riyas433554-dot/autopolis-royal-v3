@@ -141,7 +141,7 @@ jobs:
           PY
 
       - name: Upload scene bundle proof for local worker review
-        if: ${{ inputs.scene_bundle_branch != '' || startsWith(github.ref, 'refs/heads/scene-runs/') }} && always()
+        if: ${{ (inputs.scene_bundle_branch != '' || startsWith(github.ref, 'refs/heads/scene-runs/')) && always() }}
         uses: actions/upload-artifact@v4
         with:
           name: autopolis-scene-bundle-proof
