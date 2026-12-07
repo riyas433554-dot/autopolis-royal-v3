@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -38,6 +39,7 @@ def install(blender: str, target: Path) -> dict:
         run([str(python_exe), "-m", "ensurepip", "--upgrade"], 300)
     run([str(python_exe), "-m", "pip", "install", "--disable-pip-version-check",
          "--no-warn-script-location", "--target", str(target), "numpy==1.26.4"], 600)
+    os.environ["PYTHONPATH"] = str(target) + os.pathsep + os.environ.get("PYTHONPATH", "")
     verify = run([blender, "--background", "--factory-startup", "--python-expr",
                   "import numpy; print('AUTOPOLIS_NUMPY_VERSION=' + numpy.__version__)"], 120)
     numpy_match = re.search(r"AUTOPOLIS_NUMPY_VERSION=(\S+)", verify.stdout)
