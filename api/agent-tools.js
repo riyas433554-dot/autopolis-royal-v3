@@ -49,6 +49,8 @@ export async function executeAgentTool(name, args = {}, context) {
     const result = await listRepositoryFiles(path, {
       ref,
       teamId: task.team_id,
+      companyId: task.company_id,
+      taskId: task.id,
       maxEntries,
       token: process.env.AUTOPOLIS_GITHUB_TOKEN,
     });
@@ -88,6 +90,8 @@ export async function executeAgentTool(name, args = {}, context) {
       maxLines: args.max_lines ?? 120,
       ref,
       teamId: task.team_id,
+      companyId: task.company_id,
+      taskId: task.id,
     });
     return {
       ok: true,
@@ -98,16 +102,19 @@ export async function executeAgentTool(name, args = {}, context) {
 
   if (name === 'write_repository_file') {
     requireCompanyContext(task, profile);
-    if (Number(task.company_id) !== 16 || !task.team_id) {
-      throw new Error('Repository writes are restricted to Vyom Construction team tasks');
+    if (!Number.isInteger(Number(task.company_id)) || Number(task.company_id) < 1 ||
+        !Number.isInteger(Number(task.id)) || Number(task.id) < 1) {
+      throw new Error('Repository writes require a valid company-scoped task context');
     }
     const path = requiredText(args.path, 'path', 240);
     const content = requiredText(args.content, 'content', 100000);
     const message = requiredText(args.message, 'message', 160);
     const result = await writeTeamRepositoryFile(task.team_id, path, content, message, {
       token: process.env.AUTOPOLIS_GITHUB_TOKEN,
+      companyId: Number(task.company_id),
+      taskId: Number(task.id),
     });
-    return { ok: true, ...result, note: 'Committed only to this team\'s isolated work/vyom-repair branch. Main was not changed.' };
+    return { ok: true, ...result, note: 'Committed only to this company task isolated branch. Main was not changed.' };
   }
 
   if (name === 'open_team_pull_request') {
