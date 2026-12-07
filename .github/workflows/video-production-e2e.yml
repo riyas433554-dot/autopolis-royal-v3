@@ -142,7 +142,8 @@ jobs:
             bundle.json
             review.json
             review-loops/**
-            artifacts/scene-bundle/**
+            artifacts/scene-bundle/bundle-render-receipt.json
+            artifacts/scene-bundle/shot-*/*.png
           if-no-files-found: warn
           retention-days: 14
       - name: Upload CC0 source assets for Academy review packets
@@ -160,7 +161,6 @@ jobs:
           name: autopolis-full-video-production-proof
           path: |
             artifacts/video-production/assets/polyhaven/asset-manifest.json
-            artifacts/scene-bundle/**
             artifacts/video-production/run-start.json
             artifacts/video-production/final-receipt.json
             artifacts/video-production/task-records.json
