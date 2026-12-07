@@ -45,8 +45,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test -n "$KAGGLE_USERNAME" || { echo "::error::Missing repository secret KAGGLE_USERNAME1"; exit 1; }
-          test -n "$KAGGLE_KEY" || { echo "::error::Missing repository secret KAGGLE_KEY1"; exit 1; }
+          test -n "$KAGGLE_USERNAME" || { echo "::error::Missing repository secret KAGGLE_USERNAME"; exit 1; }
+          test -n "$KAGGLE_KEY" || { echo "::error::Missing repository secret KAGGLE_KEY"; exit 1; }
           mkdir -p "$HOME/.kaggle"
           python - <<'PY'
           import json, os
