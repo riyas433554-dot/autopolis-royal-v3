@@ -1,0 +1,295 @@
+{
+  "schema_version": 1,
+  "purpose": "Official Crafting Apps source registry and Autopolis company routing. This is a routing catalogue; it does not vendor, install, or claim to run these upstream applications.",
+  "upstream": {
+    "project": "ArtCraft Crafting Apps",
+    "website": "https://getartcraft.com/apps",
+    "github_organization": "storytold",
+    "license_note": "Each repository must be checked independently before redistribution; Craft Anything README states MIT OR Apache-2.0. Do not assume one license covers every app."
+  },
+  "company_identity": {
+    "building_slug": "clone-lab",
+    "company_name": "Clone Anything Company",
+    "existing_company_row": "Rename the existing Client Solutions Studio row; do not create a duplicate company.",
+    "primary_repository": "https://github.com/storytold/craft-anything"
+  },
+  "maturity_warning": "Upstream apps are early alpha or in development. A repository existing on GitHub does not mean the app is production-ready, installed, integrated, or tested in Autopolis.",
+  "apps": [
+    {
+      "name": "PhotoCraft",
+      "repository": "storytold/photocraft",
+      "url": "https://github.com/storytold/photocraft",
+      "purpose": "Raster image editing",
+      "maturity": "early-alpha",
+      "companies": [
+        "design-studio",
+        "portfolio-company",
+        "social-nexus",
+        "animation-anime",
+        "animation-cartoon",
+        "animation-movie",
+        "vfx-editing-co",
+        "media-studio",
+        "creator-hub"
+      ]
+    },
+    {
+      "name": "VectorCraft",
+      "repository": "storytold/vectorcraft",
+      "url": "https://github.com/storytold/vectorcraft",
+      "purpose": "Vector illustration and graphics",
+      "maturity": "in-development",
+      "companies": [
+        "design-studio",
+        "portfolio-company",
+        "social-nexus",
+        "animation-anime",
+        "animation-cartoon",
+        "game-studio-b",
+        "innovation-garage"
+      ]
+    },
+    {
+      "name": "FilmCraft",
+      "repository": "storytold/filmcraft",
+      "url": "https://github.com/storytold/filmcraft",
+      "purpose": "Non-linear video editing",
+      "maturity": "in-development",
+      "companies": [
+        "media-studio",
+        "creator-hub",
+        "archive-spire",
+        "animation-movie",
+        "vfx-editing-co",
+        "culture-theatre"
+      ]
+    },
+    {
+      "name": "LightCraft",
+      "repository": "storytold/lightcraft",
+      "url": "https://github.com/storytold/lightcraft",
+      "purpose": "Photo library and RAW development",
+      "maturity": "in-development",
+      "companies": [
+        "media-studio",
+        "creator-hub",
+        "archive-spire",
+        "portfolio-company",
+        "vfx-editing-co"
+      ]
+    },
+    {
+      "name": "PdfCraft",
+      "repository": "storytold/pdfcraft",
+      "url": "https://github.com/storytold/pdfcraft",
+      "purpose": "PDF reading, editing and document workflows",
+      "maturity": "early-alpha",
+      "companies": [
+        "grand-library",
+        "publishing-house",
+        "legal-services",
+        "customer-success",
+        "ecc-team",
+        "data-vault",
+        "vyom-construction",
+        "architecture-studio"
+      ]
+    },
+    {
+      "name": "EffectCraft",
+      "repository": "storytold/effectcraft",
+      "url": "https://github.com/storytold/effectcraft",
+      "purpose": "Motion graphics and visual effects",
+      "maturity": "in-development",
+      "companies": [
+        "vfx-editing-co",
+        "animation-movie",
+        "animation-anime",
+        "animation-cartoon",
+        "media-studio",
+        "creator-hub"
+      ]
+    },
+    {
+      "name": "AniCraft",
+      "repository": "storytold/anicraft",
+      "url": "https://github.com/storytold/anicraft",
+      "purpose": "2D vector animation",
+      "maturity": "early-alpha",
+      "companies": [
+        "animation-anime",
+        "animation-cartoon",
+        "animation-movie"
+      ]
+    },
+    {
+      "name": "DesignCraft",
+      "repository": "storytold/designcraft",
+      "url": "https://github.com/storytold/designcraft",
+      "purpose": "Page layout and publishing design",
+      "maturity": "in-development",
+      "companies": [
+        "design-studio",
+        "portfolio-company",
+        "social-nexus",
+        "publishing-house",
+        "education-academy"
+      ]
+    },
+    {
+      "name": "FigCraft",
+      "repository": "storytold/figcraft",
+      "url": "https://github.com/storytold/figcraft",
+      "purpose": "Interface design and prototyping",
+      "maturity": "early-alpha",
+      "companies": [
+        "app-company",
+        "website-company",
+        "product-lab",
+        "automation-company",
+        "design-studio"
+      ]
+    },
+    {
+      "name": "TextureCraft",
+      "repository": "storytold/texturecraft",
+      "url": "https://github.com/storytold/texturecraft",
+      "purpose": "3D texture painting",
+      "maturity": "in-development",
+      "companies": [
+        "innovation-garage",
+        "game-studio-b",
+        "vfx-editing-co",
+        "architecture-studio",
+        "vyom-construction",
+        "robotics-lab",
+        "animation-movie"
+      ]
+    },
+    {
+      "name": "MaterialCraft",
+      "repository": "storytold/materialcraft",
+      "url": "https://github.com/storytold/materialcraft",
+      "purpose": "Procedural material and shader authoring",
+      "maturity": "in-development",
+      "companies": [
+        "innovation-garage",
+        "game-studio-b",
+        "vfx-editing-co",
+        "architecture-studio",
+        "vyom-construction",
+        "robotics-lab",
+        "animation-movie"
+      ]
+    },
+    {
+      "name": "SoundCraft",
+      "repository": "storytold/soundcraft",
+      "url": "https://github.com/storytold/soundcraft",
+      "purpose": "Audio recording, editing and mixing",
+      "maturity": "in-development",
+      "companies": [
+        "music-production",
+        "animation-anime",
+        "animation-cartoon",
+        "animation-movie",
+        "media-studio",
+        "creator-hub",
+        "culture-theatre"
+      ]
+    },
+    {
+      "name": "WordCraft",
+      "repository": "storytold/wordcraft",
+      "url": "https://github.com/storytold/wordcraft",
+      "purpose": "Word processing and document authoring",
+      "maturity": "in-development",
+      "companies": [
+        "publishing-house",
+        "education-academy",
+        "legal-services",
+        "ecc-team",
+        "grand-library",
+        "customer-success"
+      ]
+    },
+    {
+      "name": "DeckCraft",
+      "repository": "storytold/deckcraft",
+      "url": "https://github.com/storytold/deckcraft",
+      "purpose": "Presentations and slide decks",
+      "maturity": "in-development",
+      "companies": [
+        "tech-research-co",
+        "product-lab",
+        "education-academy",
+        "portfolio-company",
+        "social-nexus",
+        "royal-palace-hq"
+      ]
+    },
+    {
+      "name": "CADCraft",
+      "repository": "storytold/cadcraft",
+      "url": "https://github.com/storytold/cadcraft",
+      "purpose": "Computer-aided design and technical drafting",
+      "maturity": "in-development",
+      "companies": [
+        "vyom-construction",
+        "architecture-studio",
+        "robotics-lab",
+        "product-lab",
+        "cloud-infrastructure"
+      ]
+    },
+    {
+      "name": "GridCraft",
+      "repository": "storytold/gridcraft",
+      "url": "https://github.com/storytold/gridcraft",
+      "purpose": "Spreadsheets and data analysis",
+      "maturity": "in-development",
+      "companies": [
+        "finance-analytics",
+        "commerce-exchange",
+        "royal-treasury-bank",
+        "data-science",
+        "operations-tower",
+        "transport-hub",
+        "cloud-infrastructure"
+      ]
+    },
+    {
+      "name": "Craft Anything",
+      "repository": "storytold/craft-anything",
+      "url": "https://github.com/storytold/craft-anything",
+      "purpose": "Study a website, app or game and build a clean-room recreation, compare it against the reference, then refine it",
+      "maturity": "early-alpha",
+      "companies": [
+        "clone-lab",
+        "product-lab",
+        "tech-research-co",
+        "app-company",
+        "website-company"
+      ]
+    }
+  ],
+  "clone_anything_workflow": {
+    "company_slug": "clone-lab",
+    "primary_upstream": "storytold/craft-anything",
+    "stages": [
+      "reference-intake-and-rights-check",
+      "study-and-evidence-capture",
+      "requirements-and-feature-map",
+      "clean-room-build-in-a-new-repository",
+      "visual-and-functional-comparison",
+      "test-and-refine",
+      "originality-and-security-review",
+      "client-handoff"
+    ],
+    "default_mode": "clean-room",
+    "deep_mode_rule": "Use only for targets and files the client owns or is explicitly authorized to inspect.",
+    "source_code_rule": "Do not copy proprietary source code, private data, credentials, trademarks, logos, or copyrighted assets. Rebuild independently using observed behavior and original/replacement assets.",
+    "delivery_rule": "Each client build gets its own repository; never overwrite or mix the upstream Craft Anything repository with client deliverables.",
+    "integration_status": "catalogued-only; no runtime installation, MCP connection, agent dispatch, or production validation is claimed."
+  }
+}
