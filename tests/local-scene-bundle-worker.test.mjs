@@ -12,7 +12,7 @@ test('local scene worker is syntax-valid and dispatches a bundle with bounded vi
   const source = readFileSync(script, 'utf8');
   assert.match(source, /\/v1\/models/);
   assert.match(source, /scene-runs\//);
-  assert.match(source, /workflow', 'run'/);
+  assert.match(source, /A push to scene-runs/);
   assert.match(source, /run', 'watch'/);
   assert.match(source, /run', 'download'/);
   assert.match(source, /iteration <= 3/);
