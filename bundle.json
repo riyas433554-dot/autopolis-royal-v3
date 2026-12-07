@@ -1,0 +1,6 @@
+{
+  "schema_version": 1,
+  "executor": "script",
+  "generated_by": "deterministic-ci-smoke-retest",
+  "llm_calls_in_ci": 0
+}
