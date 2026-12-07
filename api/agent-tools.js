@@ -31,12 +31,12 @@ export async function executeAgentTool(name, args = {}, context) {
     const repository = getTeamRepository(task.team_id, task.company_id);
     const ref = args.ref || 'main';
     const maxEntries = args.max_entries ?? 200;
-    const { data: cachedRows, error: cacheError } = await supabase.rpc('list_cached_repository_files', {
+    const { data: cachedRows, error: cacheError } = ref === 'main' ? await supabase.rpc('list_cached_repository_files', {
       p_repository: repository,
       p_ref: ref,
       p_path: path,
       p_limit: maxEntries + 1,
-    });
+    }) : { data: null, error: null };
     if (cacheError) throw new Error('Private repository cache lookup failed: ' + cacheError.message);
     const cachedResult = formatCachedRepositoryFiles(cachedRows, { repository, ref, path, maxEntries });
     if (cachedResult) {
@@ -63,13 +63,13 @@ export async function executeAgentTool(name, args = {}, context) {
 
   if (name === 'read_repository_file') {
     requireCompanyContext(task, profile);
-    const repository = getTeamRepository(task.team_id);
+    const repository = getTeamRepository(task.team_id, task.company_id);
     const ref = args.ref || 'main';
-    const { data: cachedRows, error: cacheError } = await supabase.rpc('read_cached_repository_file', {
+    const { data: cachedRows, error: cacheError } = ref === 'main' ? await supabase.rpc('read_cached_repository_file', {
       p_repository: repository,
       p_ref: ref,
       p_path: args.path,
-    });
+    }) : { data: null, error: null };
     if (cacheError) throw new Error('Private repository cache lookup failed: ' + cacheError.message);
     const cachedResult = formatCachedRepositoryFile(cachedRows, {
       repository,
