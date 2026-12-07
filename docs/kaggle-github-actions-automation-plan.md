@@ -5,7 +5,7 @@
 ## Implemented files
 - `kaggle/video-company-p3/kernel-metadata.json`: private Python notebook, GPU + internet enabled, T4 machine shape. The workflow substitutes the authenticated Kaggle owner at runtime; no username is hard-coded.
 - `kaggle/video-company-p3/autopolis_video_company.ipynb`: ComfyUI + Wan 2.1 T2V 1.3B fp16; one 49-frame 832×480 shot at 16 fps (~3.06 sec); FFmpeg Lanczos upscale to 1920×1080; ffprobe checks and `receipt.json`.
-- `.github/workflows/kaggle-video-company.yml`: manual `workflow_dispatch` and agent-callable `repository_dispatch` event `kaggle-video-run`; installs Kaggle CLI 2.2.5; authenticates from `KAGGLE_USERNAME` + `KAGGLE_KEY`; pushes and polls the private kernel; downloads output; verifies MP4/receipt; uploads only MP4 + receipt on success.
+- `.github/workflows/kaggle-video-company.yml`: manual `workflow_dispatch` and agent-callable `repository_dispatch` event `kaggle-video-run`; installs Kaggle CLI 1.6.17; authenticates from `KAGGLE_USERNAME` + `KAGGLE_KEY`; pushes and polls the private kernel; downloads output; verifies MP4/receipt; uploads only MP4 + receipt on success.
 - `.github/workflows/kaggle-video-kernel-validate.yml` and `tests/test_kaggle_video_kernel.py`: notebook syntax and contract checks on branch pushes / PRs.
 
 ## Triggering
