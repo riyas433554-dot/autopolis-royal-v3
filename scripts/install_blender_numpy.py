@@ -6,6 +6,7 @@ import argparse
 import json
 import os
 import re
+import sys
 import subprocess
 from pathlib import Path
 
@@ -30,15 +31,13 @@ def install(blender: str, target: Path) -> dict:
     if not exe_match or not version_match:
         raise RuntimeError("Could not discover Blender's embedded Python executable/version:\n" + probe.stdout[-5000:])
     python_exe = Path(exe_match.group(1).strip())
-    if not python_exe.is_file():
-        raise RuntimeError(f"Blender reported a missing Python executable: {python_exe}")
     target.mkdir(parents=True, exist_ok=True)
-    pip = subprocess.run([str(python_exe), "-m", "pip", "--version"], text=True,
-                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
-    if pip.returncode:
-        run([str(python_exe), "-m", "ensurepip", "--upgrade"], 300)
-    run([str(python_exe), "-m", "pip", "install", "--disable-pip-version-check",
-         "--no-warn-script-location", "--target", str(target), "numpy==1.26.4"], 600)
+    version_tag = version_match.group(1).replace(".", "")
+    run([sys.executable, "-m", "pip", "install", "--disable-pip-version-check",
+         "--no-warn-script-location", "--only-binary=:all:", "--no-deps",
+         "--python-version", version_tag, "--implementation", "cp",
+         "--abi", "cp" + version_tag, "--platform", "manylinux2014_x86_64",
+         "--target", str(target), "numpy==1.26.4"], 600)
     os.environ["PYTHONPATH"] = str(target) + os.pathsep + os.environ.get("PYTHONPATH", "")
     verify = run([blender, "--background", "--factory-startup", "--python-expr",
                   "import numpy; print('AUTOPOLIS_NUMPY_VERSION=' + numpy.__version__)"], 120)
