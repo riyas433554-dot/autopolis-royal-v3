@@ -101,6 +101,11 @@ jobs:
               assert sum(item['bytes'] for item in receipt['outputs']) < 50 * 1024 * 1024
           else:
               assert receipt['resolution'] == '1920x1080'
+              assert receipt['outputs'][0]['metadata']['video_codec'] == 'h264'
+          evidence = [Path('scene.py'), Path('shot-plan.json'), Path('bundle.json'), Path('review.json')]
+          evidence += [p for p in Path('review-loops').rglob('*') if p.is_file()] if Path('review-loops').exists() else []
+          evidence += [p for p in root.rglob('*.png') if 'assets' not in p.parts]
+          assert sum(p.stat().st_size for p in evidence if p.is_file()) < 50 * 1024 * 1024
           PY
       - name: Verify receipt and draft-only publishing contract
         if: ${{ inputs.scene_bundle_branch == '' && !startsWith(github.ref, 'refs/heads/scene-runs/') }}
