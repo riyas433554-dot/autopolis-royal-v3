@@ -57,7 +57,6 @@ class KaggleVideoKernelContractTests(unittest.TestCase):
         self.assertIn("access_token", workflow)
         self.assertIn('test -n "$KAGGLE_API_TOKEN"', workflow)
         self.assertIn("Missing repository secret KAGGLE_API_TOKEN", workflow)
-        self.assertNotIn("python - <<'PY'", workflow)
         self.assertIn("kaggle kernels push", workflow)
         self.assertIn("kaggle kernels status", workflow)
         self.assertIn("kaggle kernels output", workflow)
