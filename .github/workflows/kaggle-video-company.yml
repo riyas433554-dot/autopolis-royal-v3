@@ -54,24 +54,12 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$KAGGLE_USERNAME" || { echo "::error::Missing repository secret KAGGLE_USERNAME (needed for kernel ownership)"; exit 1; }
+          test -n "$KAGGLE_API_TOKEN" || { echo "::error::Missing repository secret KAGGLE_API_TOKEN. Add a fresh token from Kaggle Settings > API."; exit 1; }
           mkdir -p "$HOME/.kaggle"
-          if [[ -n "$KAGGLE_API_TOKEN" ]]; then
-            printf '%s' "$KAGGLE_API_TOKEN" > "$HOME/.kaggle/access_token"
-            chmod 600 "$HOME/.kaggle/access_token"
-            test -s "$HOME/.kaggle/access_token"
-            echo "Kaggle API token configured; value is not displayed."
-          elif [[ -n "$KAGGLE_KEY" ]]; then
-            python - <<'PY'
-            import json, os
-            with open(os.path.expanduser("~/.kaggle/kaggle.json"), "w", encoding="utf-8") as f:
-                json.dump({"username": os.environ["KAGGLE_USERNAME"], "key": os.environ["KAGGLE_KEY"]}, f)
-            PY
-            chmod 600 "$HOME/.kaggle/kaggle.json"
-            echo "Legacy Kaggle API credentials configured; values are not displayed."
-          else
-            echo "::error::Missing KAGGLE_API_TOKEN (preferred) or legacy KAGGLE_KEY secret."
-            exit 1
-          fi
+          printf '%s' "$KAGGLE_API_TOKEN" > "$HOME/.kaggle/access_token"
+          chmod 600 "$HOME/.kaggle/access_token"
+          test -s "$HOME/.kaggle/access_token"
+          echo "Kaggle API token configured; value is not displayed."
       - name: Set the authenticated owner in kernel metadata
         run: |
           python - <<'PY'
@@ -165,4 +153,4 @@ jobs:
           retention-days: 7
       - name: Remove Kaggle credentials
         if: always()
-        run: rm -f "$HOME/.kaggle/kaggle.json"
+        run: rm -f "$HOME/.kaggle/kaggle.json" "$HOME/.kaggle/access_token"
