@@ -63,22 +63,19 @@ async function verifyVision(config, imagePath) {
     throw error;
   }
 }
-async function dispatchAndDownload(repo, workflowRef, bundleBranch, mode, outputDir, cloneDir) {
-  const beforeRaw = await exec('gh', ['run', 'list', '--workflow', 'video-production-e2e.yml', '--branch', workflowRef,
-    '--limit', '20', '--json', 'databaseId,event'], cloneDir);
-  const beforeIds = new Set(JSON.parse(beforeRaw || '[]').map(item => String(item.databaseId)));
-  await exec('gh', ['workflow', 'run', 'video-production-e2e.yml', '--ref', workflowRef,
-    '-f', 'scene_bundle_branch=' + bundleBranch, '-f', 'render_mode=' + mode], cloneDir);
+async function waitForPushRun(bundleBranch, expectedSha, outputDir, cloneDir) {
+  // A push to scene-runs/<id> is the dispatch event. workflow_dispatch itself
+  // requires the workflow to exist on the repository default branch.
   let run = null;
   for (let attempt = 0; attempt < 60; attempt += 1) {
-    const raw = await exec('gh', ['run', 'list', '--workflow', 'video-production-e2e.yml', '--branch', workflowRef,
-      '--limit', '20', '--json', 'databaseId,createdAt,event,status'], cloneDir);
+    const raw = await exec('gh', ['run', 'list', '--workflow', 'video-production-e2e.yml', '--branch', bundleBranch,
+      '--limit', '20', '--json', 'databaseId,headSha,event,status'], cloneDir);
     const runs = JSON.parse(raw || '[]');
-    run = runs.find(item => item.event === 'workflow_dispatch' && !beforeIds.has(String(item.databaseId)));
+    run = runs.find(item => item.event === 'push' && item.headSha === expectedSha);
     if (run) break;
     await delay(5000);
   }
-  if (!run) throw new Error('Timed out waiting for the workflow_dispatch run ID.');
+  if (!run) throw new Error('Timed out waiting for the scene-runs push workflow run.');
   await exec('gh', ['run', 'watch', String(run.databaseId), '--exit-status'], cloneDir, 1800000);
   await fs.mkdir(outputDir, { recursive: true });
   await exec('gh', ['run', 'download', String(run.databaseId), '--name', 'autopolis-scene-bundle-proof', '--dir', outputDir], cloneDir, 180000);
@@ -87,9 +84,11 @@ async function dispatchAndDownload(repo, workflowRef, bundleBranch, mode, output
 async function commitPush(cloneDir, branch, message) {
   await exec('git', ['add', '-A'], cloneDir);
   const status = await exec('git', ['status', '--porcelain'], cloneDir);
-  if (!status) return;
-  await exec('git', ['commit', '-m', message], cloneDir);
-  await exec('git', ['push', '-u', 'origin', branch], cloneDir, 180000);
+  if (status) {
+    await exec('git', ['commit', '-m', message], cloneDir);
+    await exec('git', ['push', '-u', 'origin', branch], cloneDir, 180000);
+  }
+  return exec('git', ['rev-parse', 'HEAD'], cloneDir);
 }
 
 async function main() {
@@ -125,13 +124,15 @@ async function main() {
       schema_version: 1, executor: 'llm_agent', shot_id: shot.shot_id,
       generated_by: 'freellmapi-local', llm_calls_in_ci: 0
     }, null, 2) + '\n');
-    await commitPush(cloneDir, branch, 'scene-run: submit initial llm_agent bundle');
+    let nextSha = await commitPush(cloneDir, branch, 'scene-run: submit initial llm_agent bundle');
     const runIds = [];
     let approved = false;
+    let reviewLoops = 0;
+    let finalRun = null;
     for (let iteration = 1; iteration <= 3; iteration += 1) {
-      const started = Date.now();
+      reviewLoops = iteration;
       const artifactDir = path.join(outputDir, 'loop-' + iteration, 'artifact');
-      const run = await dispatchAndDownload(args.repo, args['workflow-ref'], branch, 'stills', artifactDir, cloneDir);
+      const run = await waitForPushRun(branch, nextSha, artifactDir, cloneDir);
       runIds.push(run.databaseId);
       const stillDir = path.join(artifactDir, 'artifacts', 'scene-bundle', shot.shot_id);
       const postStill = path.join(stillDir, 'post.png');
@@ -149,10 +150,17 @@ async function main() {
         runtime: reviewResult.runtime, still_file: 'post.png' };
       await fs.mkdir(path.join(cloneDir, 'review-loops', 'loop-' + iteration), { recursive: true });
       await fs.copyFile(postStill, path.join(cloneDir, 'review-loops', 'loop-' + iteration, 'still.png'));
-      await fs.writeFile(path.join(cloneDir, 'review-loops', 'loop-' + iteration, 'review.json'), JSON.stringify(review, null, 2) + '\n');
-      await fs.writeFile(path.join(cloneDir, 'review.json'), JSON.stringify(review, null, 2) + '\n');
-      await fs.writeFile(path.join(outputDir, 'loop-' + iteration, 'review.json'), JSON.stringify(review, null, 2) + '\n');
-      if (review.approved) { approved = true; await commitPush(cloneDir, branch, 'scene-run: save vision approval receipt'); break; }
+      await fs.writeFile(path.join(cloneDir, 'review-loops', 'loop-' + iteration, 'review.json'), JSON.stringify(review, null, 2) + '\\n');
+      await fs.writeFile(path.join(cloneDir, 'review.json'), JSON.stringify(review, null, 2) + '\\n');
+      await fs.writeFile(path.join(outputDir, 'loop-' + iteration, 'review.json'), JSON.stringify(review, null, 2) + '\\n');
+      if (review.approved) {
+        approved = true;
+        nextSha = await commitPush(cloneDir, branch, 'scene-run: save vision approval receipt');
+        const finalArtifactDir = path.join(outputDir, 'final-artifact');
+        finalRun = await waitForPushRun(branch, nextSha, finalArtifactDir, cloneDir);
+        runIds.push(finalRun.databaseId);
+        break;
+      }
       if (iteration < 3) {
         const revised = await runSceneAgent({
           action: 'scene_artist', task: { brief: 'Improve this Blender shot using the reviewer feedback.' },
@@ -161,17 +169,16 @@ async function main() {
         if (!revised.available || !revised.source) throw new Error('Scene Artist correction failed.');
         sceneSource = validateSceneSource(revised.source);
         await fs.writeFile(path.join(cloneDir, 'scene.py'), sceneSource, 'utf8');
-        await commitPush(cloneDir, branch, 'scene-run: apply vision review correction ' + iteration);
+        nextSha = await commitPush(cloneDir, branch, 'scene-run: apply vision review correction ' + iteration);
       } else {
-        await commitPush(cloneDir, branch, 'scene-run: save final rejected vision review');
+        nextSha = await commitPush(cloneDir, branch, 'scene-run: save final rejected vision review');
+        const finalArtifactDir = path.join(outputDir, 'final-artifact');
+        finalRun = await waitForPushRun(branch, nextSha, finalArtifactDir, cloneDir);
+        runIds.push(finalRun.databaseId);
       }
     }
-    const finalStarted = Date.now();
-    const finalArtifactDir = path.join(outputDir, 'final-artifact');
-    const finalRun = await dispatchAndDownload(args.repo, args['workflow-ref'], branch, 'stills', finalArtifactDir, cloneDir);
-    runIds.push(finalRun.databaseId);
     const summary = { status: approved ? 'vision_approved' : 'rejected_after_3_review_loops',
-      executor: 'llm_agent', branch, run_ids: runIds, approved, review_loops: Math.min(runIds.length - 1, 3),
+      executor: 'llm_agent', branch, run_ids: runIds, approved, review_loops: reviewLoops,
       final_artifact: finalArtifactDir, api_key_persisted: false };
     await fs.writeFile(path.join(outputDir, 'worker-receipt.json'), JSON.stringify(summary, null, 2) + '\n');
     if (approved) await exec('git', ['push', 'origin', '--delete', branch], cloneDir, 180000);
