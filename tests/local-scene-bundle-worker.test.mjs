@@ -16,6 +16,7 @@ test('local scene worker is syntax-valid and dispatches a bundle with bounded vi
   assert.match(source, /run', 'watch'/);
   assert.match(source, /run', 'download'/);
   assert.match(source, /iteration <= 3/);
+  assert.match(source, /corrections === 0/);
   assert.match(source, /review-loops/);
   assert.match(source, /api_key_persisted: false/);
 });
