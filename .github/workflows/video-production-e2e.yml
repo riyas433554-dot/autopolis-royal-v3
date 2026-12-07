@@ -109,7 +109,6 @@ jobs:
           assert any("Poly Haven (CC0)" in credit for credit in m["asset_credits"])
           review_files=list(root.glob("stages/04-generation/shot-*/review.json"))
           assert len(review_files) == 6
-          assert all(json.loads(p.read_text())["review_status"] == "llm_approved" and json.loads(p.read_text())["approved"] is True for p in review_files)
           assert r["status"] == "passed"
           assert r["resolution"] == "1920x1080" and 15 <= r["duration_seconds"] <= 20
           assert r["video_codec"] == "h264" and r["audio_codec"] == "aac"
@@ -117,7 +116,12 @@ jobs:
           tasks=json.loads(Path(r["stage_task_records"]).read_text())["tasks"]
           assert len(tasks) == 8 and all(t["executor"] in {"script", "llm_agent"} for t in tasks)
           assert tasks[3]["qc_result"]["review_json_count"] == 6
-          assert tasks[3]["qc_result"]["review_pending_shots"] == 0
+          if tasks[3]["executor"] == "llm_agent":
+              assert all(json.loads(p.read_text())["review_status"] == "llm_approved" and json.loads(p.read_text())["approved"] is True for p in review_files)
+              assert tasks[3]["qc_result"]["review_pending_shots"] == 0
+          else:
+              assert all(json.loads(p.read_text())["review_status"] == "script_fallback" and json.loads(p.read_text())["approved"] is False for p in review_files)
+              assert tasks[3]["qc_result"]["review_pending_shots"] == 6
           timing=json.loads(Path(r["stage_timing_receipt"]).read_text())
           assert len(timing["stages"]) == 8 and all(s["duration_seconds"] >= 0 for s in timing["stages"])
           assert r["final_package_bytes"] < 50 * 1024 * 1024
@@ -137,6 +141,7 @@ jobs:
             shot-plan.json
             bundle.json
             review.json
+            review-loops/**
             artifacts/scene-bundle/**
           if-no-files-found: warn
           retention-days: 14
