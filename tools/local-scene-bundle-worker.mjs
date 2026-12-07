@@ -76,9 +76,17 @@ async function waitForPushRun(bundleBranch, expectedSha, outputDir, cloneDir) {
     await delay(5000);
   }
   if (!run) throw new Error('Timed out waiting for the scene-runs push workflow run.');
-  await exec('gh', ['run', 'watch', String(run.databaseId), '--exit-status'], cloneDir, 1800000);
+  await exec('gh', ['run', 'watch', String(run.databaseId)], cloneDir, 1800000);
   await fs.mkdir(outputDir, { recursive: true });
-  await exec('gh', ['run', 'download', String(run.databaseId), '--name', 'autopolis-scene-bundle-proof', '--dir', outputDir], cloneDir, 180000);
+  let downloadFailure = null;
+  try {
+    await exec('gh', ['run', 'download', String(run.databaseId), '--name', 'autopolis-scene-bundle-proof', '--dir', outputDir], cloneDir, 180000);
+  } catch (error) {
+    downloadFailure = error;
+  }
+  const conclusion = await exec('gh', ['run', 'view', String(run.databaseId), '--json', 'conclusion', '--jq', '.conclusion'], cloneDir);
+  if (downloadFailure) throw new Error('Run ' + run.databaseId + ' concluded ' + conclusion + '; artifact download failed: ' + downloadFailure.message);
+  if (conclusion !== 'success') throw new Error('Run ' + run.databaseId + ' concluded ' + conclusion + '; failure evidence downloaded to ' + outputDir);
   return run;
 }
 async function commitPush(cloneDir, branch, message) {
