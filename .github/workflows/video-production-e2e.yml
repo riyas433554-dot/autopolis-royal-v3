@@ -8,8 +8,14 @@ on:
   push:
     branches:
       - feat/video-llm-scene-artists-fog-20261206
+      - "scene-runs/**"
     paths:
       - "workflow-dispatch/PR162-one-shot.txt"
+      - "scene.py"
+      - "shot-plan.json"
+      - "bundle.json"
+      - "review.json"
+      - "review-loops/**"
   workflow_dispatch:
     inputs:
       scene_bundle_branch:
@@ -68,10 +74,10 @@ jobs:
           node --test tests/video_scene_agents.test.mjs
           python -m pytest -q tests/test_render_scene_bundle.py
       - name: Render submitted scene bundle (no CI LLM calls)
-        if: ${{ inputs.scene_bundle_branch != '' }}
+        if: ${{ inputs.scene_bundle_branch != '' || startsWith(github.ref, 'refs/heads/scene-runs/') }}
         run: python scripts/render_scene_bundle.py --bundle . --output artifacts/scene-bundle --mode "${{ inputs.render_mode || 'stills' }}"
       - name: Execute script fallback / legacy full pipeline
-        if: ${{ inputs.scene_bundle_branch == '' }}
+        if: ${{ inputs.scene_bundle_branch == '' && !startsWith(github.ref, 'refs/heads/scene-runs/') }}
         env:
           AUTOPOLIS_LLM_API_KEY: ${{ secrets.AUTOPOLIS_LLM_API_KEY }}
           AUTOPOLIS_LLM_BASE_URL: ${{ vars.AUTOPOLIS_LLM_BASE_URL }}
@@ -135,7 +141,7 @@ jobs:
           PY
 
       - name: Upload scene bundle proof for local worker review
-        if: ${{ inputs.scene_bundle_branch != '' && always() }}
+        if: ${{ inputs.scene_bundle_branch != '' || startsWith(github.ref, 'refs/heads/scene-runs/') }} && always()
         uses: actions/upload-artifact@v4
         with:
           name: autopolis-scene-bundle-proof
