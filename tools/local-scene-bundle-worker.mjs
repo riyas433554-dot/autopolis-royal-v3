@@ -114,6 +114,10 @@ async function main() {
   const cloneDir = await fs.mkdtemp(path.join(os.tmpdir(), 'autopolis-scene-run-'));
   try {
     await exec('gh', ['repo', 'clone', args.repo, cloneDir, '--', '--branch', args['workflow-ref']], process.cwd(), 180000);
+    const gitLogin = await exec('gh', ['api', 'user', '--jq', '.login'], cloneDir);
+    const gitUserId = await exec('gh', ['api', 'user', '--jq', '.id'], cloneDir);
+    await exec('git', ['config', 'user.name', gitLogin], cloneDir);
+    await exec('git', ['config', 'user.email', gitUserId + '+' + gitLogin + '@users.noreply.github.com'], cloneDir);
     await exec('git', ['checkout', '-b', branch], cloneDir);
     const artist = await runSceneAgent({ action: 'scene_artist', task: { brief: 'One cinematic 3D city shot; improve visual quality while preserving scene contract.' }, shot, current_scene_py: initialSource }, { config });
     if (!artist.available || !artist.source) throw new Error('Scene Artist did not return scene.py');
