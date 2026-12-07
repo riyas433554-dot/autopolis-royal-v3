@@ -118,7 +118,9 @@ async function main() {
     }, null, 2) + '\n');
     let nextSha = await commitPush(cloneDir, branch, 'scene-run: submit initial llm_agent bundle');
     const runIds = [];
-    let approved = false;\n    let reviewerConfig = null;\n    let reviewerSelection = null;
+    let approved = false;
+    let reviewerConfig = null;
+    let reviewerSelection = null;
     let reviewLoops = 0;
     let corrections = 0;
     let finalRun = null;
