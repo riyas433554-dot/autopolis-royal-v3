@@ -1,0 +1,40 @@
+name: Q3 reviewer selector checks
+on:
+  push:
+    branches:
+      - feat/q3-vision-reviewer-selector-20261207
+    paths:
+      - "tools/**"
+      - "scripts/video_scene_agents.mjs"
+      - "tests/**"
+      - "api/llm-runtime.js"
+      - ".github/workflows/q3-reviewer-checks.yml"
+  pull_request:
+    branches:
+      - feat/q3-local-bundle-bridge-20261207
+    paths:
+      - "tools/**"
+      - "scripts/video_scene_agents.mjs"
+      - "tests/**"
+      - "api/llm-runtime.js"
+      - ".github/workflows/q3-reviewer-checks.yml"
+permissions:
+  contents: read
+jobs:
+  reviewer-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install dependencies
+        run: npm ci
+      - name: Syntax and shell checks
+        run: |
+          node --check tools/vision-reviewer-selector.mjs
+          node --check tools/local-scene-bundle-worker.mjs
+          node --check scripts/video_scene_agents.mjs
+          bash -n tools/run-q3-one-shot.sh
+      - name: Reviewer and worker tests
+        run: node --test tests/vision-reviewer-selector.test.mjs tests/video-scene-reviewer.test.mjs tests/video_scene_agents.test.mjs tests/local-scene-bundle-worker.test.mjs
