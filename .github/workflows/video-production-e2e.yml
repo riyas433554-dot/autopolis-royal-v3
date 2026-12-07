@@ -86,7 +86,7 @@ jobs:
           PIPER_MODEL: ${{ runner.temp }}/piper/en_US-lessac-medium.onnx
         run: python scripts/video_production_pipeline.py --model "$PIPER_MODEL" --output artifacts/video-production
       - name: Verify submitted scene bundle
-        if: ${{ inputs.scene_bundle_branch != '' }}
+        if: ${{ inputs.scene_bundle_branch != '' || startsWith(github.ref, 'refs/heads/scene-runs/') }}
         run: |
           python - <<'PY'
           import json
@@ -103,7 +103,7 @@ jobs:
               assert receipt['resolution'] == '1920x1080'
           PY
       - name: Verify receipt and draft-only publishing contract
-        if: ${{ inputs.scene_bundle_branch == '' }}
+        if: ${{ inputs.scene_bundle_branch == '' && !startsWith(github.ref, 'refs/heads/scene-runs/') }}
         run: |
           python - <<'PY'
           import json
