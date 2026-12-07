@@ -8,7 +8,8 @@ def run(cmd: list[str], log: Path, timeout: int = 1800) -> str:
     p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=timeout, check=False)
     log.write_text(p.stdout, encoding="utf-8")
     if p.returncode:
-        raise RuntimeError(f"exit={p.returncode}: {' '.join(cmd)}; log={log}")
+        diagnostic = log.read_text(encoding="utf-8", errors="replace")[-6000:] if log.exists() else "(no diagnostic log)"
+        raise RuntimeError(f"exit={p.returncode}: {' '.join(cmd)}; log={log}; diagnostic_tail=\\n{diagnostic}")
     return p.stdout
 
 def main() -> None:
@@ -26,7 +27,9 @@ def main() -> None:
 import bpy, math
 from mathutils import Vector
 bpy.ops.object.select_all(action='SELECT'); bpy.ops.object.delete(use_global=False)
-scene=bpy.context.scene\nengine_ids={item.identifier for item in bpy.types.RenderSettings.bl_rna.properties['engine'].enum_items}\nscene.render.engine='BLENDER_EEVEE_NEXT' if 'BLENDER_EEVEE_NEXT' in engine_ids else 'BLENDER_EEVEE'
+scene=bpy.context.scene
+engine_ids={item.identifier for item in bpy.types.RenderSettings.bl_rna.properties['engine'].enum_items}
+scene.render.engine='BLENDER_EEVEE_NEXT' if 'BLENDER_EEVEE_NEXT' in engine_ids else 'BLENDER_EEVEE'
 scene.render.resolution_x=1920; scene.render.resolution_y=1080; scene.render.resolution_percentage=100
 scene.render.fps=24; scene.frame_start=1; scene.frame_end=240; scene.render.image_settings.file_format='PNG'
 scene.render.filepath=r'""" + str(frames/"frame_") + r"""'
@@ -59,9 +62,14 @@ bpy.ops.object.light_add(type='AREA',location=(-9,3,8)); fill=bpy.context.object
 scene.view_settings.view_transform='Standard'; scene.render.image_settings.color_mode='RGB'; scene.render.image_settings.compression=20
 scene.render.filepath=r'""" + str(frames/"frame_") + r"""'; scene.render.use_file_extension=True; bpy.ops.render.render(animation=True)
 """,encoding="utf-8")
-    run([a.blender,"--background","--factory-startup","--python",str(blend)],out/"blender-render.log",2400)
+    blender_log=out/"blender-render.log"
+    run([a.blender,"--background","--factory-startup","--python",str(blend)],blender_log,2400)
+    rendered_frames=sorted(frames.glob("frame_*.png"))
+    if len(rendered_frames) != 240:
+        diagnostic=blender_log.read_text(encoding="utf-8",errors="replace")[-6000:] if blender_log.exists() else "(no Blender log)"
+        raise RuntimeError(f"Blender expected 240 frames but produced {len(rendered_frames)}; diagnostic_tail={diagnostic}")
     video=out/"video-company-shot-10s-1080p.mp4"
-    run(["ffmpeg","-y","-hide_banner","-loglevel","error","-framerate","24","-i",str(frames/"frame_%04d.png"),"-i",str(wav),"-t","10","-vf","eq=contrast=1.08:saturation=1.15:brightness=-0.015,format=yuv420p","-c:v","libx264","-preset","medium","-crf","19","-af","apad","-c:a","aac","-b:a","192k",str(video)],out/"ffmpeg-assemble.log",900)
+    run(["ffmpeg","-y","-hide_banner","-loglevel","error","-framerate","24","-start_number","1","-i",str(frames/"frame_%04d.png"),"-i",str(wav),"-t","10","-vf","eq=contrast=1.08:saturation=1.15:brightness=-0.015,format=yuv420p","-c:v","libx264","-preset","medium","-crf","19","-af","apad","-c:a","aac","-b:a","192k",str(video)],out/"ffmpeg-assemble.log",900)
     probe=json.loads(run(["ffprobe","-v","error","-show_streams","-show_format","-of","json",str(video)],out/"ffprobe.log",120))
     vs=next(s for s in probe["streams"] if s["codec_type"]=="video")
     aud=next(s for s in probe["streams"] if s["codec_type"]=="audio")
