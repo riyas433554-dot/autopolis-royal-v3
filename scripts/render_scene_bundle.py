@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -48,8 +47,26 @@ def run(command: list[str], log: Path, timeout: int = 900, env: dict | None = No
         raise RuntimeError(f"command failed ({result.returncode}): {' '.join(command)}; log={log}")
 
 
+def verify_final(ffprobe: str, video: Path, expected_duration: float) -> dict:
+    result = subprocess.run([ffprobe, "-v", "error", "-show_streams", "-show_format", "-of", "json", str(video)],
+                            text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120, check=False)
+    if result.returncode:
+        raise RuntimeError("ffprobe failed: " + result.stdout[-2000:])
+    data = json.loads(result.stdout)
+    stream = next(item for item in data.get("streams", []) if item.get("codec_type") == "video")
+    duration = float(data.get("format", {}).get("duration", 0))
+    metadata = {"resolution": f'{stream.get("width")}x{stream.get("height")}',
+                "video_codec": stream.get("codec_name"), "duration_seconds": duration,
+                "bytes": video.stat().st_size}
+    if metadata["resolution"] != "1920x1080" or metadata["video_codec"] != "h264":
+        raise RuntimeError("final bundle render must be 1920x1080 H.264: " + json.dumps(metadata))
+    if abs(duration - expected_duration) > 0.2:
+        raise RuntimeError("final bundle render duration mismatch: " + json.dumps(metadata))
+    return metadata
+
+
 def render_bundle(bundle_dir: Path | str, output_dir: Path | str, mode: str,
-                  blender: str = "blender", ffmpeg: str = "ffmpeg") -> dict:
+                  blender: str = "blender", ffmpeg: str = "ffmpeg", ffprobe: str = "ffprobe") -> dict:
     if mode not in {"stills", "final"}:
         raise ValueError("mode must be stills or final")
     bundle = validate_bundle(bundle_dir)
@@ -93,7 +110,8 @@ def render_bundle(bundle_dir: Path | str, output_dir: Path | str, mode: str,
              "-vf", "scale=1920:1080:flags=lanczos,fps=24,format=yuv420p",
              "-t", str(shot["duration_seconds"]), "-c:v", "libx264", "-preset",
              "veryfast", "-crf", "22", "-an", str(output)], shot_dir / "encode.log", 900)
-        stills.append({"step": "final", "path": str(output), "bytes": output.stat().st_size})
+        metadata = verify_final(ffprobe, output, float(shot["duration_seconds"]))
+        stills.append({"step": "final", "path": str(output), "bytes": output.stat().st_size, "metadata": metadata})
     receipt = {
         "status": "passed", "mode": mode, "executor": bundle["executor"],
         "shot_id": shot_id, "duration_seconds": shot["duration_seconds"],
@@ -113,8 +131,9 @@ def main() -> int:
     parser.add_argument("--mode", choices=("stills", "final"), default="stills")
     parser.add_argument("--blender", default="blender")
     parser.add_argument("--ffmpeg", default="ffmpeg")
+    parser.add_argument("--ffprobe", default="ffprobe")
     args = parser.parse_args()
-    receipt = render_bundle(args.bundle, args.output, args.mode, args.blender, args.ffmpeg)
+    receipt = render_bundle(args.bundle, args.output, args.mode, args.blender, args.ffmpeg, args.ffprobe)
     print(json.dumps(receipt, indent=2))
     return 0
 
