@@ -44,7 +44,8 @@ def run(command: list[str], log: Path, timeout: int = 900, env: dict | None = No
                             stderr=subprocess.STDOUT, timeout=timeout, check=False, env=env)
     log.write_text(result.stdout, encoding="utf-8")
     if result.returncode:
-        raise RuntimeError(f"command failed ({result.returncode}): {' '.join(command)}; log={log}")
+        detail = log.read_text(encoding="utf-8", errors="replace")[-5000:]
+        raise RuntimeError(f"command failed ({result.returncode}): {' '.join(command)}; log={log}; output={detail}")
 
 
 def verify_final(ffprobe: str, video: Path, expected_duration: float) -> dict:
@@ -92,7 +93,9 @@ def render_bundle(bundle_dir: Path | str, output_dir: Path | str, mode: str,
                        "preview", step, str(shot["duration_seconds"])]
             run(command, log, env=env)
             if not target.is_file():
-                raise RuntimeError(f"Blender did not produce progressive still: {step}")
+                candidates = sorted(item.name for item in target.parent.glob(target.stem + "*"))
+                detail = log.read_text(encoding="utf-8", errors="replace")[-5000:]
+                raise RuntimeError(f"Blender did not produce progressive still: {step}; expected={target}; nearby_files={candidates}; blender_log={detail}")
             with Image.open(target) as image:
                 if image.size != (854, 480):
                     raise RuntimeError(f"{step} still is {image.size}, expected 854x480")
