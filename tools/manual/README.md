@@ -54,7 +54,17 @@ The check first calls `GET /v1/models`, prints registry vision hints, then makes
 
 ### Dispatch one shot, review it locally, and save the final artifact
 
-Run from a clean clone of this repository with GitHub CLI authenticated (`gh auth status` must pass). Supply a starting Blender scene and a one-shot JSON plan:
+Run from a clean clone of this repository with GitHub CLI authenticated (`gh auth status` must pass). If you do not already have a starter scene, generate the existing deterministic Blender scene template:
+
+```sh
+PYTHONPATH=scripts python - <<'PY'
+from pathlib import Path
+import video_production_pipeline as pipeline
+pipeline.make_blender_scene(Path('scene-seed.py'), 1)
+PY
+```
+
+Create the one-shot JSON plan:
 
 ```json
 {
