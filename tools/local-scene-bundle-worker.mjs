@@ -82,7 +82,7 @@ async function dispatchAndDownload(repo, workflowRef, bundleBranch, mode, output
   return run;
 }
 async function commitPush(cloneDir, branch, message) {
-  await exec('git', ['add', 'scene.py', 'shot-plan.json', 'bundle.json', 'review.json', 'review-loops'], cloneDir);
+  await exec('git', ['add', '-A'], cloneDir);
   const status = await exec('git', ['status', '--porcelain'], cloneDir);
   if (!status) return;
   await exec('git', ['commit', '-m', message], cloneDir);
@@ -110,7 +110,6 @@ async function main() {
   const runId = 'q3-' + Date.now().toString(36);
   const branch = 'scene-runs/' + runId;
   const cloneDir = await fs.mkdtemp(path.join(os.tmpdir(), 'autopolis-scene-run-'));
-  const sourceRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'autopolis-scene-input-'));
   try {
     await exec('gh', ['repo', 'clone', args.repo, cloneDir, '--', '--branch', args['workflow-ref']], process.cwd(), 180000);
     await exec('git', ['checkout', '-b', branch], cloneDir);
@@ -118,7 +117,6 @@ async function main() {
     if (!artist.available || !artist.source) throw new Error('Scene Artist did not return scene.py');
     let sceneSource = validateSceneSource(artist.source);
     await fs.writeFile(path.join(cloneDir, 'scene.py'), sceneSource, 'utf8');
-    await fs.copyFile(path.resolve(args['shot-plan']), path.join(cloneDir, 'shot-plan.json'));
     await fs.writeFile(path.join(cloneDir, 'shot-plan.json'), JSON.stringify(shot, null, 2) + '\n');
     await fs.writeFile(path.join(cloneDir, 'bundle.json'), JSON.stringify({
       schema_version: 1, executor: 'llm_agent', shot_id: shot.shot_id,
@@ -178,7 +176,6 @@ async function main() {
     if (!approved) process.exitCode = 2;
   } finally {
     await fs.rm(cloneDir, { recursive: true, force: true });
-    await fs.rm(sourceRoot, { recursive: true, force: true });
   }
 }
 main().catch(error => { console.error(error.stack || String(error)); process.exitCode = 1; });
