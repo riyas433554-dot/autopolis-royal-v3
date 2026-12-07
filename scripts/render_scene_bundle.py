@@ -77,6 +77,9 @@ def render_bundle(bundle_dir: Path | str, output_dir: Path | str, mode: str,
     asset_manifest = asset_downloader.prepare_assets(assets_dir)
     env = os.environ.copy()
     env["AUTOPOLIS_ASSET_MANIFEST"] = str(asset_manifest)
+    blender_site = os.environ.get("AUTOPOLIS_BLENDER_SITE")
+    if blender_site:
+        env["PYTHONPATH"] = os.pathsep.join([blender_site, env.get("PYTHONPATH", "")]).strip(os.pathsep)
     shot = bundle["shot"]
     shot_id = shot["shot_id"]
     shot_dir = root / shot_id
