@@ -22,7 +22,9 @@ def write_json(path,data):
 def run(cmd,log,timeout=3600,input_text=None):
  log.parent.mkdir(parents=True,exist_ok=True)
  try:
-  p=subprocess.run(cmd,input=input_text,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=timeout,check=False)
+  env=os.environ.copy(); blender_site=env.get("AUTOPOLIS_BLENDER_SITE")
+  if blender_site: env["PYTHONPATH"]=os.pathsep.join([blender_site,env.get("PYTHONPATH","")]).strip(os.pathsep)
+  p=subprocess.run(cmd,input=input_text,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=timeout,check=False,env=env)
  except subprocess.TimeoutExpired as exc:
   captured=exc.stdout or b""
   if isinstance(captured,bytes): captured=captured.decode("utf-8",errors="replace")
