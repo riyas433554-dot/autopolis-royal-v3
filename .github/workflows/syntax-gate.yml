@@ -6,6 +6,15 @@ on:
       - "scripts/**"
       - "tests/**"
       - "api/**"
+      - "tools/**"
+      - ".github/workflows/**"
+  push:
+    branches: [feat/q3-local-bundle-bridge-20261207]
+    paths:
+      - "scripts/**"
+      - "tests/**"
+      - "api/**"
+      - "tools/**"
       - ".github/workflows/**"
 
 concurrency:
@@ -36,6 +45,7 @@ jobs:
         run: |
           find api scripts tests -type f -print0 | xargs -0 -r -n1 sh -c 'case "$1" in *.js|*.mjs|*.cjs) node --check "$1";; esac' _
           node --check tools/manual/freellmapi-vision-check.mjs
+          node --check tools/local-scene-bundle-worker.mjs
       - name: Collect pytest tests (10 second limit)
         run: timeout 10s python -m pytest --collect-only -q tests/test_video_production_pipeline.py tests/test_video_asset_download.py
 
