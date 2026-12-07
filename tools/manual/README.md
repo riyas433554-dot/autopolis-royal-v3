@@ -66,7 +66,8 @@ PY
 
 Create the one-shot JSON plan:
 
-```json
+```sh
+cat > shot-plan.json <<'JSON'
 {
   "shot_id": "shot-01",
   "shot_index": 1,
@@ -74,6 +75,7 @@ Create the one-shot JSON plan:
   "camera": "wide establishing dolly",
   "visual": "rainy futuristic city alley at blue hour"
 }
+JSON
 ```
 
 Then run:
