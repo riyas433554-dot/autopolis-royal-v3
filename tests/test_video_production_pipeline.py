@@ -29,6 +29,13 @@ def test_motion_score_distinguishes_changed_frames(tmp_path):
     assert pipeline.motion_score(a,b)>1.0
 
 
+def test_shot_plan_has_six_three_second_varied_camera_shots():
+    shots = pipeline.build_shot_plan("blender")
+    assert len(shots) == 6
+    assert sum(s["duration_seconds"] for s in shots) == 18
+    assert len({s["camera"] for s in shots}) == 6
+    assert all(s["lens_mm"] > 0 and s["angle"] for s in shots)
+
 def test_task_record_rejects_unknown_executor():
     import pytest
     with pytest.raises(ValueError, match="executor must be script or llm_agent"):
@@ -67,8 +74,8 @@ def test_alley_scene_profile_uses_cheap_preview_and_low_resolution_animation():
     source = scene.read_text()
     assert 'resolution_x=854 if mode=="preview" else 960' in source
     assert 'resolution_y=480 if mode=="preview" else 540' in source
-    assert 'scene.render.fps=12' in source and 'scene.frame_end=72' in source
-    for token in ("wet road", "left pavement", "parked car body", "lamp post", "Thin warm alley haze", "Dusk gradient sky"):
+    assert 'scene.render.fps=12' in source and 'scene.frame_end=36' in source
+    for token in ("wet road", "left pavement", "Poly Haven asset group", "covered_car", "street_lamp_01", "Low-density volumetric alley mist", "Poly Haven city dusk HDRI"):
         assert token in source
     assert 'bpy.ops.render.render(write_still=True)' in source
 
@@ -112,3 +119,36 @@ def test_post_filtergraph_executes_in_ffmpeg_lavfi(tmp_path):
 def test_post_filtergraph_separates_video_and_audio_chains():
     graph = pipeline.build_post_filtergraph("captions.srt", include_audio=True)
     assert "[v];\n[1:a]volume=1.0[vo]" in graph
+
+def test_scene_requires_poly_haven_asset_manifest_and_no_placeholder_facade_boxes():
+    import tempfile
+    scene=Path(tempfile.gettempdir())/'polyhaven-scene-contract.py'
+    pipeline.make_blender_scene(scene,1)
+    source=scene.read_text()
+    import ast
+    ast.parse(source)
+    assert 'AUTOPOLIS_ASSET_MANIFEST' in source
+    assert 'bpy.ops.import_scene.gltf' in source
+    assert 'append_asset_material' in source
+    assert 'ShaderNodeTexEnvironment' in source
+    assert 'cube("brick alley facade"' not in source
+    assert 'cube("parked car body"' not in source
+    assert 'cube("wet road"' not in source
+    assert 'cube("left pavement"' not in source
+    assert 'bpy.ops.preferences.addon_enable(module="io_scene_gltf2")' in source
+
+def test_pipeline_requires_llm_reviewer_and_writes_review_receipt():
+    code=(Path(__file__).resolve().parents[1]/"scripts/video_production_pipeline.py").read_text()
+    assert "LLM Scene Artist/Reviewer credentials are required" in code
+    assert 'write_json(final_review_path' in code
+    assert '"review_status":"llm_approved"' in code
+
+def test_scene_uses_volume_scatter_and_sun_bounce():
+    import tempfile
+    scene=Path(tempfile.gettempdir())/'volume-fog-scene.py'
+    pipeline.make_blender_scene(scene,1)
+    source=scene.read_text()
+    assert 'ShaderNodeVolumePrincipled' in source
+    assert 'cube("thin fog layer"' not in source
+    assert 'sun glow bounce' in source
+    assert 'step=args[3]' in source
