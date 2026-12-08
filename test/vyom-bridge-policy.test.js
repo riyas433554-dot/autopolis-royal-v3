@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import { isBridgeAuthorized, validateBridgeTask } from '../api/vyom-bridge-policy.js';
 
 test('bridge auth rejects missing configuration and wrong tokens', () => {
-  assert.equal(isBridgeAuthorized('Bearer secret', ''), false);
-  assert.equal(isBridgeAuthorized('', 'secret'), false);
-  assert.equal(isBridgeAuthorized('Bearer wrong', 'secret'), false);
-  assert.equal(isBridgeAuthorized('Bearer secret', 'secret'), true);
+  const token = 's'.repeat(40);
+  assert.equal(isBridgeAuthorized('Bearer ' + token, ''), false);
+  assert.equal(isBridgeAuthorized('', token), false);
+  assert.equal(isBridgeAuthorized('Bearer wrong', token), false);
+  assert.equal(isBridgeAuthorized('Bearer ' + token, token), true);
 });
 
 test('bridge task input requires a bounded title', () => {
