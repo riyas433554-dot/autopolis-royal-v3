@@ -3,7 +3,7 @@ import { isBridgeAuthorized, validateBridgeTask } from './vyom-bridge-policy.js'
 
 const VYOM_COMPANY_ID = 16;
 const VYOM_TEAM_ID = '14f3c3a4-2862-4985-a43b-f0c9be8ac8c9';
-const TASK_FIELDS = 'id,title,description,status,progress,priority,deliverable_type,agent_name,created_at,updated_at,started_at,completed_at,error';
+const TASK_FIELDS = 'id,title,description,status,progress,priority,deliverable_type,agent_name,created_at,updated_at,started_at,completed_at';
 
 function unauthorized(res) {
   return res.status(401).json({ error: 'Unauthorized bridge request' });
