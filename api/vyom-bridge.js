@@ -25,6 +25,7 @@ export default async function handler(req, res) {
       const { data: rows, error } = await supabase.from('tasks')
         .select(TASK_FIELDS)
         .in('team_id', teamIds)
+        .not('status', 'in', '(completed,cancelled)')
         .order('created_at', { ascending: false })
         .limit(50);
       if (error) throw error;
