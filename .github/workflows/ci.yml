@@ -32,6 +32,8 @@ jobs:
         run: |
           pip install -r render-worker/requirements-dev.txt
           PYTHONPATH=render-worker:voice-studio-api pytest -q render-worker/tests
+      - name: Video delivery and company role dry-run tests
+        run: pytest -q tests/test_company_role_registry_dry_run.py tests/test_gpt_video_delivery_contract.py
       - name: Lint
         run: npm run lint
       - name: Production build
