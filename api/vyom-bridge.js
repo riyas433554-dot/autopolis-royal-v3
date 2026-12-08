@@ -3,7 +3,7 @@ import { isBridgeAuthorized, validateBridgeTask } from './vyom-bridge-policy.js'
 
 const VYOM_COMPANY_ID = 16;
 const VYOM_TEAM_ID = '14f3c3a4-2862-4985-a43b-f0c9be8ac8c9';
-const TASK_FIELDS = 'id,title,description,status,progress,priority,deliverable_type,agent_name,created_at,updated_at,started_at,completed_at';
+const TASK_FIELDS = 'id,title,description,status,progress,priority,deliverable_type,agent_name,company_id,team_id,created_at,updated_at,started_at,completed_at';
 
 function unauthorized(res) {
   return res.status(401).json({ error: 'Unauthorized bridge request' });
@@ -15,14 +15,33 @@ export default async function handler(req, res) {
   }
   try {
     if (req.method === 'GET') {
-      const { data, error } = await supabase.from('tasks')
+      const { data: teams, error: teamError } = await supabase.from('agent_teams')
+        .select('id,company_id,name')
+        .not('company_id', 'is', null);
+      if (teamError) throw teamError;
+      const teamIds = (teams || []).map(team => team.id);
+      if (!teamIds.length) return res.status(200).json({ tasks: [] });
+
+      const { data: rows, error } = await supabase.from('tasks')
         .select(TASK_FIELDS)
-        .eq('company_id', VYOM_COMPANY_ID)
-        .eq('team_id', VYOM_TEAM_ID)
+        .in('team_id', teamIds)
         .order('created_at', { ascending: false })
         .limit(50);
       if (error) throw error;
-      return res.status(200).json({ tasks: data || [] });
+
+      const companyIds = [...new Set((rows || []).map(task => Number(task.company_id)).filter(Number.isInteger))];
+      const { data: companies, error: companyError } = companyIds.length
+        ? await supabase.from('companies').select('id,name').in('id', companyIds)
+        : { data: [], error: null };
+      if (companyError) throw companyError;
+      const companyNames = new Map((companies || []).map(company => [Number(company.id), company.name]));
+      const teamNames = new Map((teams || []).map(team => [String(team.id), team.name]));
+      const tasks = (rows || []).map(task => ({
+        ...task,
+        company_name: companyNames.get(Number(task.company_id)) || '',
+        team_name: teamNames.get(String(task.team_id)) || '',
+      }));
+      return res.status(200).json({ tasks });
     }
 
     if (req.method === 'POST') {
