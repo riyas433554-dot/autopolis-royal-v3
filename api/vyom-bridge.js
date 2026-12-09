@@ -52,6 +52,8 @@ function githubToken() {
 }
 
 async function listTasks(res) {
+  const recovery = await supabase.rpc('recover_stale_vyom_tasks', { p_now: new Date().toISOString() });
+  if (recovery.error && !['42883', 'PGRST202'].includes(recovery.error.code)) throw recovery.error;
   const [{ data: teams, error: teamError }, { data: companies, error: companyError }] = await Promise.all([
     supabase.from('agent_teams').select('id,company_id,name').not('company_id', 'is', null),
     supabase.from('companies').select('id,name'),
