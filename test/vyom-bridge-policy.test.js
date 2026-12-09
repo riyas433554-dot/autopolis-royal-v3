@@ -167,11 +167,11 @@ test('Vyom verification requires explicit bounded passing checks', () => {
 
 
 test('Vyom mission eligibility excludes Vyom Construction and already-assigned tasks', () => {
-  assert.equal(isVyomEligibleTask({ status: 'queued', assigned_agent_id: null, company_id: 5, team_id: 'f22f48dd-2085-4260-9b0e-cdedc11ef20b' }), true);
-  assert.equal(isVyomEligibleTask({ status: 'queued', assigned_agent_id: null, company_id: 16, team_id: 'f22f48dd-2085-4260-9b0e-cdedc11ef20b' }), false);
-  assert.equal(isVyomEligibleTask({ status: 'queued', assigned_agent_id: null, company_id: 5, team_id: '14f3c3a4-2862-4985-a43b-f0c9be8ac8c9' }), false);
-  assert.equal(isVyomEligibleTask({ status: 'queued', assigned_agent_id: 99, company_id: 5, team_id: 'f22f48dd-2085-4260-9b0e-cdedc11ef20b' }), false);
-  assert.equal(isVyomEligibleTask({ status: 'running', assigned_agent_id: null, company_id: 5 }), false);
+  assert.equal(isVyomEligibleTask({ id: 42, status: 'queued', assigned_agent_id: null, company_id: 5, team_id: 'f22f48dd-2085-4260-9b0e-cdedc11ef20b' }), true);
+  assert.equal(isVyomEligibleTask({ id: 43, status: 'queued', assigned_agent_id: null, company_id: 16, team_id: 'f22f48dd-2085-4260-9b0e-cdedc11ef20b' }), false);
+  assert.equal(isVyomEligibleTask({ id: 44, status: 'queued', assigned_agent_id: null, company_id: 5, team_id: '14f3c3a4-2862-4985-a43b-f0c9be8ac8c9' }), false);
+  assert.equal(isVyomEligibleTask({ id: 45, status: 'queued', assigned_agent_id: 99, company_id: 5, team_id: 'f22f48dd-2085-4260-9b0e-cdedc11ef20b' }), false);
+  assert.equal(isVyomEligibleTask({ id: 46, status: 'running', assigned_agent_id: null, company_id: 5 }), false);
 });
 
 test('Vyom may reclaim only unassigned queued tasks or failed tasks whose previous agent is idle/error', () => {
@@ -192,7 +192,7 @@ test('Vyom lifecycle migration has balanced function bodies and source-revision 
 
   assert.equal(count('create or replace function '), 8);
   assert.equal(count('language plpgsql'), 8);
-  assert.equal(count('end $;'), 8);
+  assert.equal(count('\nend\n$;'), 8);
   assert.equal(sql.includes('end $;'), false);
   assert.equal(sql.includes('vyom_claimed_revision = vyom_source_revision'), true);
   assert.equal(sql.includes('vyom_previous_assigned_agent_id'), true);
