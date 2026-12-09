@@ -210,6 +210,38 @@ export function isVyomEligibleTask(task = {}) {
 }
 
 
+export function buildVyomScopeTaskDrafts(companies = []) {
+  if (!Array.isArray(companies)) throw new Error('companies must be an array');
+  return companies
+    .filter(company => {
+      const id = Number(company?.id);
+      return Number.isSafeInteger(id) && id >= 14 && id <= 50 &&
+        id !== VYOM_CONSTRUCTION_COMPANY_ID;
+    })
+    .sort((a, b) => Number(a.id) - Number(b.id))
+    .map(company => {
+      const id = Number(company.id);
+      const name = String(company.name || ('Company ' + id)).trim().slice(0, 120);
+      const industry = String(company.industry || 'Unspecified industry').trim().slice(0, 180);
+      const building = String(company.building_slug || 'unassigned').trim().slice(0, 120);
+      return {
+        scope_key: 'autopolis-royal-v3:company:' + id + ':baseline-v1',
+        title: 'Autopolis completion audit and repair — ' + name,
+        company_id: id,
+        deliverable_type: 'code',
+        priority: 'high',
+        description: [
+          'Permanent Autopolis Royal V3 completion mission; company ID ' + id + '.',
+          'Company: ' + name + '. Industry: ' + industry + '. Building: ' + building + '.',
+          'Inspect the explicitly mapped company repository and compare its real implementation against the Autopolis Royal V3 master plan.',
+          'Implement the highest-priority missing software capabilities in small, test-first changes. Add regression tests, run the repository checks, and publish a draft pull request with source and CI evidence.',
+          'For database/data gaps, create reviewed, reversible migration code and tests in the draft pull request; never apply migrations, modify production data, merge, or deploy.',
+          'Do not invent completed capabilities, reuse another company repository, use Vyom Construction employees, or mark complete without server-verified evidence.'
+        ].join(' ')
+      };
+    });
+}
+
 export function buildAutopolisScopeAudit(input = {}) {
   const companies = Array.isArray(input.companies) ? input.companies : [];
   const buildings = Array.isArray(input.buildings) ? input.buildings : [];
