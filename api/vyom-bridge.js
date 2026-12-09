@@ -143,11 +143,11 @@ async function auditScope() {
     ? [{
         key: 'AUTOPOLIS_VYOM_REPOSITORY_MAP',
         config_key: 'AUTOPOLIS_VYOM_REPOSITORY_MAP',
-        title: 'Complete explicit repository bindings for active Autopolis companies and teams',
+        title: 'Map all 36 eligible Autopolis execution companies and their teams to repositories',
         destination: 'Autopolis server and Hermes server',
         missing_company_ids: missingRepositoryCompanyIds,
         missing_team_ids: missingRepositoryTeamIds,
-        instructions: 'Add explicit repository bindings for every active company ID 14–50 and every active team not covered by its parent company binding. Do not map unrelated companies or teams to a shared repository.'
+        instructions: 'Add explicit repository bindings for eligible company IDs 14–50 excluding company 16 (Vyom Construction), and every execution team not covered by its parent company binding. Do not map unrelated companies or teams to a shared repository.'
       }]
     : [];
   return { audit, configuration_requirements };
