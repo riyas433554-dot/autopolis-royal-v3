@@ -248,8 +248,8 @@ begin
 
   select count(*) into n from jsonb_array_elements(p_evidence->'checks');
   select count(*) into bad
-    from jsonb_array_elements(p_evidence->'checks') item
-    where item->>'passed' is distinct from 'true';
+    from jsonb_array_elements(p_evidence->'checks') as items(value)
+    where value->>'passed' is distinct from 'true';
 
   state := case when p_evidence->>'passed' = 'true' and n > 0 and bad = 0
     then 'verified' else 'rejected' end;
