@@ -325,6 +325,6 @@ test('Vyom lifecycle migration has balanced function bodies and source-revision 
   assert.equal(sql.includes('vyom_previous_assigned_agent_id'), true);
   assert.equal(sql.includes("t.status not in ('queued', 'error')"), true);
   assert.equal(sql.includes('coalesce(t.attempts, 0) >= 5'), true);
-  assert.equal(sql.includes('updated_at'), false);
+  assert.equal(sql.includes('updated_at'), true);
   assert.equal(sql.includes('revoke all on function public.complete_vyom_task'), true);
 });
