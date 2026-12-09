@@ -32,6 +32,7 @@ begin
     if old.status = 'running'
        and old.agent_name = 'Vyom'
        and old.claimed_agent_id is null
+       and new.status = 'running'
        and old.vyom_claimed_revision is not null then
       new.status := 'queued';
       new.progress := 0;
@@ -251,6 +252,10 @@ begin
       and v.lease_token = p_lease_token and v.status = 'verified'
   ) then
     return false;
+  end if;
+
+  if exists (select 1 from public.tasks t where t.id = p_task_id and t.status = 'done') then
+    return true;
   end if;
 
   update public.tasks set
