@@ -383,7 +383,7 @@ async function runAction(action) {
 
   const task = await activeTask(action.task_id, action.lease_token, now);
   if (action.action === 'list_repository_files') {
-    const scopeId = requireRepositoryBinding(repositoryScope(task));
+    const scopeId = requireRepositoryBinding(repositoryScope(task), task.company_id);
     const branch = await ensureTeamRepositoryBranch(scopeId, { token: githubToken(), companyId: task.company_id });
     return listRepositoryFiles(action.path, {
       teamId: scopeId,
@@ -395,9 +395,10 @@ async function runAction(action) {
 
   if (action.action === 'read_repository_file') {
     const scopeId = requireRepositoryBinding(repositoryScope(task));
-    const branch = await ensureTeamRepositoryBranch(scopeId, { token: githubToken() });
+    const branch = await ensureTeamRepositoryBranch(scopeId, { token: githubToken(), companyId: task.company_id });
     return readRepositoryFile(action.path, {
       teamId: scopeId,
+      companyId: task.company_id,
       ref: branch.branch,
       startLine: action.start_line,
       maxLines: action.max_lines,
