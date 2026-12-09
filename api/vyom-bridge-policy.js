@@ -8,13 +8,13 @@ const DELIVERABLE_TYPES = new Set([
   'blender', 'vfx', 'cgi', '3d',
 ]);
 
-export function isArtifactFromCurrentAttempt(artifact, startedAt) {
+export function isArtifactFromCurrentAttempt(artifact, leaseToken) {
   const size = Number(artifact?.size_bytes);
-  const attemptStart = Date.parse(startedAt || '');
-  const artifactUpdate = Date.parse(artifact?.updated_at || '');
+  const expectedLease = String(leaseToken || '');
+  const artifactLease = String(artifact?.vyom_lease_token || '');
   return Number.isFinite(size) && size > 0 &&
-    Number.isFinite(attemptStart) && Number.isFinite(artifactUpdate) &&
-    artifactUpdate > attemptStart;
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(expectedLease) &&
+    artifactLease === expectedLease;
 }
 
 export function isBridgeAuthorized(header, configuredToken) {
