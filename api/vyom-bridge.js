@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import supabase from './db-client.js';
 import { isBridgeAuthorized, validateVyomBridgeAction } from './vyom-bridge-policy.js';
 import {
@@ -82,7 +81,7 @@ async function listTasks(res) {
 async function runAction(action) {
   const now = new Date();
   if (action.action === 'claim') {
-    const leaseToken = randomUUID();
+    const leaseToken = action.lease_token;
     const { data, error } = await supabase.rpc('claim_vyom_task', {
       p_task_id: action.task_id,
       p_lease_token: leaseToken,
