@@ -191,12 +191,18 @@ async function listTasks(res) {
   if (teamError) throw teamError;
   if (companyError) throw companyError;
 
-  const { data: rows, error } = await supabase.from('tasks')
-    .select(TASK_FIELDS + ',assigned_agent:agents!tasks_assigned_agent_id_fkey(id,status)')
-    .in('status', ['queued', 'error', 'awaiting_preview', 'awaiting_review'])
-    .order('created_at', { ascending: true })
-    .limit(500);
-  if (error) throw error;
+  const rows = [];
+  const pageSize = 500;
+  for (let offset = 0; offset < 5000; offset += pageSize) {
+    const { data: page, error } = await supabase.from('tasks')
+      .select(TASK_FIELDS + ',assigned_agent:agents!tasks_assigned_agent_id_fkey(id,status)')
+      .not('status', 'in', '("done","completed","cancelled","archived")')
+      .order('created_at', { ascending: true })
+      .range(offset, offset + pageSize - 1);
+    if (error) throw error;
+    rows.push(...(page || []));
+    if (!Array.isArray(page) || page.length < pageSize) break;
+  }
 
   const companyNames = new Map((companies || []).map(company => [Number(company.id), company.name]));
   const teamNames = new Map((teams || []).map(team => [String(team.id), team.name]));
@@ -227,7 +233,7 @@ async function listTasks(res) {
         repository_binding_error,
       };
     });
-  return res.status(200).json({ tasks, executor: 'Vyom', source_of_truth: 'Autopolis', recovered_stale_tasks: Array.isArray(recovery.data) ? recovery.data.length : 0, truncated: (rows || []).length >= 500 });
+  return res.status(200).json({ tasks, executor: 'Vyom', source_of_truth: 'Autopolis', recovered_stale_tasks: Array.isArray(recovery.data) ? recovery.data.length : 0, truncated: rows.length >= 5000 });
 }
 
 async function runAction(action) {
