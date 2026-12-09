@@ -431,6 +431,8 @@ $scope$;
 revoke all on function public.ensure_vyom_scope_tasks(jsonb) from public, anon, authenticated;
 grant execute on function public.ensure_vyom_scope_tasks(jsonb) to service_role;
 
+alter table autopolis_private.company_deliverable_files add column if not exists vyom_lease_token text;
+
 drop function if exists public.list_company_artifact_files_for_task(integer);
 create function public.list_company_artifact_files_for_task(p_task_id integer)
 returns table(path text, mime_type text, size_bytes integer, updated_at timestamptz, vyom_lease_token text)
