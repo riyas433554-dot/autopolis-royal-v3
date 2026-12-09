@@ -183,18 +183,6 @@ export function validateVyomBridgeAction(body = {}) {
 }
 
 
-const VYOM_CONSTRUCTION_COMPANY_ID = 16;
-const VYOM_CONSTRUCTION_TEAM_ID = '14f3c3a4-2862-4985-a43b-f0c9be8ac8c9';
-const LEGACY_COMPANY_MIN_ID = 1;
-const LEGACY_COMPANY_MAX_ID = 13;
-
-function isExcludedAutopolisTaskScope(task = {}) {
-  const companyId = task.company_id == null ? null : Number(task.company_id);
-  return (companyId != null && companyId >= LEGACY_COMPANY_MIN_ID && companyId <= LEGACY_COMPANY_MAX_ID) ||
-    companyId === VYOM_CONSTRUCTION_COMPANY_ID ||
-    String(task.team_id || '') === VYOM_CONSTRUCTION_TEAM_ID;
-}
-
 function isSupersededTask(task = {}) {
   return task.superseded_at != null || task.superseded_by_task_id != null ||
     /superseded/i.test(String(task.error || ''));
@@ -203,18 +191,15 @@ function isSupersededTask(task = {}) {
 export function isVyomBacklogVisibleTask(task = {}) {
   if (!task || !Number.isSafeInteger(Number(task.id)) || Number(task.id) <= 0) return false;
   if (!['queued', 'error', 'awaiting_preview', 'awaiting_review'].includes(String(task.status || ''))) return false;
-  if (isExcludedAutopolisTaskScope(task) || isSupersededTask(task)) return false;
+  if (isSupersededTask(task)) return false;
   return true;
 }
 
 export function isVyomEligibleTask(task = {}) {
   if (!task || !Number.isSafeInteger(Number(task.id)) || Number(task.id) <= 0) return false;
   if (!['queued', 'error'].includes(String(task.status || ''))) return false;
-  if (isExcludedAutopolisTaskScope(task) || isSupersededTask(task)) return false;
-  if (task.assigned_agent_id != null) {
-    if (task.status !== 'error') return false;
-    if (!['idle', 'error'].includes(String(task.assigned_agent?.status || '').toLowerCase())) return false;
-  }
+  if (isSupersededTask(task)) return false;
+  // Vyom owns a source-task lease; it does not depend on Factory agent assignment or company identity.
   return true;
 }
 
@@ -224,8 +209,7 @@ export function buildVyomScopeTaskDrafts(companies = []) {
   return companies
     .filter(company => {
       const id = Number(company?.id);
-      return Number.isSafeInteger(id) && id >= 14 && id <= 50 &&
-        id !== VYOM_CONSTRUCTION_COMPANY_ID;
+      return Number.isSafeInteger(id) && id >= 14 && id <= 50;
     })
     .sort((a, b) => Number(a.id) - Number(b.id))
     .map(company => {
@@ -242,7 +226,7 @@ export function buildVyomScopeTaskDrafts(companies = []) {
           'Inspect only the explicitly mapped company repository and compare its real implementation against the Autopolis Royal V3 master plan.',
           'Implement the highest-priority missing software capabilities in small, test-first changes. Add regression tests, run the repository checks, and publish a draft pull request with source and CI evidence.',
           'For database/data gaps, create reviewed, reversible migration code and tests in the draft pull request; never apply migrations, modify production data, merge, or deploy.',
-          'Do not invent completed capabilities, reuse another company repository, use Vyom Construction employees, or mark complete without server-verified evidence.'
+          'Do not invent completed capabilities, reuse another company repository, depend on Factory workers, or mark complete without server-verified evidence.'
         ].join(' ')
       };
     })
@@ -280,9 +264,8 @@ export function buildAutopolisScopeAudit(input = {}) {
     ? input.missingRepositoryTeamIds.map(String)
     : [];
   const activeCompanies = companies.filter(company => Number(company.id) >= 14 && Number(company.id) <= 50);
-  const executionCompanies = activeCompanies.filter(company => Number(company.id) !== VYOM_CONSTRUCTION_COMPANY_ID);
-  const missingExecutionRepositoryCompanyIds = missingRepositoryCompanyIds.filter(id =>
-    id >= 14 && id <= 50 && id !== VYOM_CONSTRUCTION_COMPANY_ID);
+  const executionCompanies = activeCompanies;
+  const missingExecutionRepositoryCompanyIds = missingRepositoryCompanyIds.filter(id => id >= 14 && id <= 50);
   const legacyCompanies = companies.filter(company => Number(company.id) >= 1 && Number(company.id) <= 13);
   const activeCompanyIds = new Set(activeCompanies.map(company => Number(company.id)));
   const executionCompanyIds = new Set(executionCompanies.map(company => Number(company.id)));
@@ -395,11 +378,11 @@ export function buildAutopolisScopeAudit(input = {}) {
     activeMembers.length, 1480, activeSeatGap);
   addFinding('company_task_coverage', 'high',
     'Active execution companies have no Autopolis task',
-    'Create an auditable company-level inspection and remediation task for each uncovered company; Vyom Construction is excluded from the execution workforce.',
+    'Create an auditable company-level inspection and remediation task for every active company in the master scope.',
     executionCompanies.length - companiesWithoutTasks.length, executionCompanies.length, companiesWithoutTasks.length);
   addFinding('repository_bindings', 'high',
     'Eligible execution companies lack explicit repository bindings',
-    'Add explicit repository bindings for the 36 eligible execution companies; company 16 is excluded from Vyom execution.',
+    'Add explicit repository bindings for all 37 active execution companies in the master scope.',
     executionCompanies.length - missingExecutionRepositoryCompanyIds.length,
     executionCompanies.length,
     missingExecutionRepositoryCompanyIds.length);
