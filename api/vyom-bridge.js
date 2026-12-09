@@ -98,11 +98,12 @@ async function auditScope() {
     selectAuditRows('agent_teams', 'id,company_id,name')
   ]);
   const activeCompanyIds = companies
-    .filter(company => Number(company.id) >= 14 && Number(company.id) <= 50)
+    .filter(company => Number(company.id) >= 14 && Number(company.id) <= 50 && Number(company.id) !== 16)
     .map(company => Number(company.id));
   let repositoryMapValid = true;
   const missingRepositoryCompanyIds = [];
-  const activeTeams = teams.filter(team => Number(team.company_id) >= 14 && Number(team.company_id) <= 50);
+  const executionCompanyIds = new Set(activeCompanyIds);
+  const activeTeams = teams.filter(team => executionCompanyIds.has(Number(team.company_id)));
   const missingRepositoryTeamIds = [];
   for (const companyId of activeCompanyIds) {
     try {
