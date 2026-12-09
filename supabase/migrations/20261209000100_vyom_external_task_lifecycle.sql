@@ -205,6 +205,7 @@ as $$
 begin
   update public.tasks set
     status = 'error',
+    vyom_last_progress = greatest(coalesce(vyom_last_progress, 0), coalesce(progress, 0)),
     progress = 0,
     completed_at = p_now,
     claimed_agent_id = null,
