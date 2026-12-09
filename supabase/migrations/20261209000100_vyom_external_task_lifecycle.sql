@@ -449,9 +449,6 @@ $artifact$;
 revoke all on function public.list_company_artifact_files_for_task(integer) from public, anon, authenticated;
 grant execute on function public.list_company_artifact_files_for_task(integer) to service_role;
 
-alter table autopolis_private.company_deliverable_files
-  add column if not exists vyom_lease_token text;
-
 create or replace function public.write_company_artifact_file(
   p_task_id integer, p_path text, p_content text, p_mime_type text
 ) returns jsonb
