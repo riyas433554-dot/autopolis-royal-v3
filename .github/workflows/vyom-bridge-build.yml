@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - feature/vyom-direct-execution-bridge-20261209
+  pull_request:
+    types: [opened, synchronize, reopened]
 
 permissions:
   contents: read
