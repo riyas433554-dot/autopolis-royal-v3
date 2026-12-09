@@ -260,8 +260,10 @@ export function buildAutopolisScopeAudit(input = {}) {
     ? input.missingRepositoryTeamIds.map(String)
     : [];
   const activeCompanies = companies.filter(company => Number(company.id) >= 14 && Number(company.id) <= 50);
+  const executionCompanies = activeCompanies.filter(company => Number(company.id) !== VYOM_CONSTRUCTION_COMPANY_ID);
   const legacyCompanies = companies.filter(company => Number(company.id) >= 1 && Number(company.id) <= 13);
   const activeCompanyIds = new Set(activeCompanies.map(company => Number(company.id)));
+  const executionCompanyIds = new Set(executionCompanies.map(company => Number(company.id)));
   const activeMembers = companyMembers.filter(member => member.is_active === true && activeCompanyIds.has(Number(member.company_id)));
   const companiesWithMembers = new Set(activeMembers.map(member => Number(member.company_id)));
   const agentsById = new Map(agents.map(agent => [Number(agent.id), agent]));
@@ -271,11 +273,11 @@ export function buildAutopolisScopeAudit(input = {}) {
     return (membership.assigned_building_slug ?? null) !== (agent.building_slug ?? null);
   });
   const activeCompanyTasks = tasks.filter(task =>
-    activeCompanyIds.has(Number(task.company_id)) && Number(task.company_id) !== 16 &&
+    executionCompanyIds.has(Number(task.company_id)) &&
     !/superseded/i.test(String(task.error || ''))
   );
   const companiesWithTasks = new Set(activeCompanyTasks.map(task => Number(task.company_id)));
-  const companiesWithoutTasks = activeCompanies
+  const companiesWithoutTasks = executionCompanies
     .filter(company => !companiesWithTasks.has(Number(company.id)))
     .map(company => ({ id: Number(company.id), name: String(company.name || '') }));
   const countBy = (items, key) => items.reduce((counts, item) => {
@@ -370,9 +372,9 @@ export function buildAutopolisScopeAudit(input = {}) {
     'Allocate the planned 1,480 company seats across all 37 active companies.',
     activeMembers.length, 1480, activeSeatGap);
   addFinding('company_task_coverage', 'high',
-    'Active companies have no Autopolis execution task',
-    'Create an auditable company-level inspection and remediation task for each uncovered company.',
-    activeCompanies.length - companiesWithoutTasks.length, activeCompanies.length, companiesWithoutTasks.length);
+    'Active execution companies have no Autopolis task',
+    'Create an auditable company-level inspection and remediation task for each uncovered company; Vyom Construction is excluded from the execution workforce.',
+    executionCompanies.length - companiesWithoutTasks.length, executionCompanies.length, companiesWithoutTasks.length);
   addFinding('repository_bindings', 'high',
     'Active companies lack explicit repository bindings',
     'Add explicit company-to-repository bindings; never fall back to a shared repository.',
