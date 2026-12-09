@@ -1,5 +1,5 @@
 import supabase from './db-client.js';
-import { isBridgeAuthorized, validateVyomBridgeAction, isVyomEligibleTask } from './vyom-bridge-policy.js';
+import { isBridgeAuthorized, validateVyomBridgeAction, isVyomEligibleTask, isVyomBacklogVisibleTask } from './vyom-bridge-policy.js';
 import {
   getTeamRepository,
   ensureTeamRepositoryBranch,
