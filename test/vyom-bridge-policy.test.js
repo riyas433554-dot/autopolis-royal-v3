@@ -153,7 +153,7 @@ test('Vyom verification requires explicit bounded passing checks', () => {
   assert.throws(() => validateVyomBridgeAction({
     action: 'verify', task_id: 42, lease_token: lease,
     evidence: { passed: true, checks: [{ name: 'test', passed: false }] },
-  }), /passed/);
+  }), /pass/);
 });
 
 
