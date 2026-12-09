@@ -144,7 +144,7 @@ test('Vyom repository inspection is lease-bound and bounded', () => {
 
 test('Vyom verification requires explicit bounded passing checks', () => {
   const lease = '123e4567-e89b-42d3-a456-426614174000';
-  const evidence = { passed: true, checks: [{ name: 'unit tests', passed: true, details: 'All tests passed' }] };
+  const evidence = { passed: true, checks: [{ name: 'artifact review', passed: true, details: 'Independent review passed' }], artifacts: [{ path: 'deliverables/report.md', sha256: 'a'.repeat(64) }] };
   assert.deepEqual(validateVyomBridgeAction({
     action: 'verify', task_id: 42, lease_token: lease, evidence,
   }), { action: 'verify', task_id: 42, lease_token: lease, evidence });
@@ -153,8 +153,16 @@ test('Vyom verification requires explicit bounded passing checks', () => {
   }), /checks/);
   assert.throws(() => validateVyomBridgeAction({
     action: 'verify', task_id: 42, lease_token: lease,
-    evidence: { passed: true, checks: [{ name: 'test', passed: false }] },
+    evidence: { passed: true, checks: [{ name: 'test', passed: false }], artifacts: [{ path: 'deliverables/report.md' }] },
   }), /pass/);
+  assert.throws(() => validateVyomBridgeAction({
+    action: 'verify', task_id: 42, lease_token: lease,
+    evidence: { passed: true, checks: [{ name: 'review', passed: true }] },
+  }), /draft pull request or at least one private artifact/);
+  assert.throws(() => validateVyomBridgeAction({
+    action: 'verify', task_id: 42, lease_token: lease,
+    evidence: { passed: true, checks: [{ name: 'review', passed: true }], artifacts: [] },
+  }), /1 to 20 artifacts/);
 });
 
 
