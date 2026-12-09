@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isBridgeAuthorized, validateBridgeTask } from '../api/vyom-bridge-policy.js';
+import { isBridgeAuthorized, validateBridgeTask, validateVyomBridgeAction, isVyomEligibleTask } from '../api/vyom-bridge-policy.js';
 
 test('bridge auth rejects missing configuration and wrong tokens', () => {
   const token = 's'.repeat(40);
