@@ -1,17 +1,17 @@
 import supabase from './db-client.js';
+import { createOwnerAuthorizer } from './owner-auth.js';
 import { normalizeReferenceUrl } from './video-renderer.js';
 import { canPassMediaTask, requiresPreviewReview } from './media-acceptance.js';
 
-function isOwner(req) {
-  const token = process.env.AUTOPOLIS_LIFECYCLE_ADMIN_TOKEN || '';
-  return Boolean(token && req.headers?.authorization === 'Bearer ' + token);
-}
+const authorizeOwner = createOwnerAuthorizer({ supabaseClient: supabase });
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
   if (req.method === 'OPTIONS') return res.status(204).end();
+  const owner = await authorizeOwner(req);
+  if (!owner.ok) return res.status(owner.status).json({ error: owner.error });
   try {
     if (req.method === 'GET') {
       const { data, error } = await supabase.from('tasks').select('*').order('id', { ascending: false });
@@ -20,7 +20,7 @@ export default async function handler(req, res) {
     }
     if (req.method === 'POST') {
       const body = req.body || {};
-      if ((body.youtube_account_id || body.reference_url) && !isOwner(req)) return res.status(401).json({ error: 'Owner lifecycle token required to configure video publishing' });
+      if ((body.youtube_account_id || body.reference_url) && !owner.ok) return res.status(401).json({ error: 'Owner lifecycle token required to configure video publishing' });
       const title = typeof body.title === 'string' ? body.title.trim() : '';
       const description = typeof body.description === 'string' ? body.description.trim().slice(0, 12000) : '';
       let building_slug = typeof body.building_slug === 'string' ? body.building_slug : '';
@@ -84,7 +84,7 @@ export default async function handler(req, res) {
     if (req.method === 'PUT') {
       const body = req.body || {};
       const { id, status, progress, agent_name } = body;
-      if ((Object.hasOwn(body, 'youtube_account_id') || Object.hasOwn(body, 'reference_url')) && !isOwner(req)) {
+      if ((Object.hasOwn(body, 'youtube_account_id') || Object.hasOwn(body, 'reference_url')) && !owner.ok) {
         return res.status(401).json({ error: 'Owner lifecycle token required to configure video publishing' });
       }
       const patch = {};
@@ -94,7 +94,7 @@ export default async function handler(req, res) {
         if (existingTaskError) throw existingTaskError;
         if (!existingTask) return res.status(404).json({ error: 'Task not found' });
         if (requiresPreviewReview(existingTask)) {
-          if (!isOwner(req)) return res.status(401).json({ error: 'Owner lifecycle token required to pass a media preview' });
+          if (!owner.ok) return res.status(401).json({ error: 'Owner lifecycle token required to pass a media preview' });
           if (req.body?.acceptance_action !== 'pass_after_preview') {
             return res.status(409).json({ error: 'Media tasks can only pass after the owner reviews the actual preview.' });
           }
