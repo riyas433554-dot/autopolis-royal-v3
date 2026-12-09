@@ -39,6 +39,7 @@ export function validateBridgeTask(body = {}) {
 
 const TASK_ID_PATTERN = /^[1-9][0-9]{0,8}$/;
 const LEASE_TOKEN_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const SOURCE_REVISION_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function taskId(value) {
   if (!Number.isSafeInteger(value) || value <= 0 || !TASK_ID_PATTERN.test(String(value))) {
@@ -68,7 +69,7 @@ export function validateVyomBridgeAction(body = {}) {
 
   if (action === 'claim') {
     const source_revision = boundedText(body.source_revision, 'source_revision', 64);
-    if (!Number.isFinite(Date.parse(source_revision))) throw new Error('source_revision must be a valid timestamp');
+    if (!SOURCE_REVISION_PATTERN.test(source_revision)) throw new Error('source_revision must be a valid UUID');
     return { action, task_id: id, lease_token: leaseToken(body.lease_token), source_revision };
   }
 
