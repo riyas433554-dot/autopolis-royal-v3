@@ -113,6 +113,7 @@ test('Vyom complete requires server-issued verification evidence ID', () => {
     action: 'complete', task_id: 42, lease_token: lease, verification_id: verification,
   }), {
     action: 'complete', task_id: 42, lease_token: lease, verification_id: verification,
+    result: 'Completed by Vyom with verified evidence',
   });
   assert.throws(() => validateVyomBridgeAction({
     action: 'complete', task_id: 42, lease_token: lease, verification_id: 'fake',
