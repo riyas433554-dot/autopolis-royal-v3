@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildAutopolisScopeAudit } from '../api/vyom-bridge-policy.js';
 
-test('repository binding audit excludes company 16 while active-company inventory still includes it', () => {
+test('repository binding audit includes all 37 active companies, including company 16', () => {
   const companies = Array.from({ length: 37 }, (_, index) => ({
     id: index + 14,
     name: 'Company ' + (index + 14),
@@ -14,8 +14,8 @@ test('repository binding audit excludes company 16 while active-company inventor
 
   assert.equal(audit.actual.companies.active_scope, 37);
   const finding = audit.findings.find(item => item.key === 'repository_bindings');
-  assert.equal(finding.expected, 36);
-  assert.equal(finding.actual, 35);
+  assert.equal(finding.expected, 37);
+  assert.equal(finding.actual, 36);
   assert.equal(finding.gap, 1);
 
   const excludedScopes = buildAutopolisScopeAudit({
@@ -23,7 +23,7 @@ test('repository binding audit excludes company 16 while active-company inventor
     missingRepositoryCompanyIds: [15, 16, 51],
   });
   const eligibleFinding = excludedScopes.findings.find(item => item.key === 'repository_bindings');
-  assert.equal(eligibleFinding.expected, 36);
+  assert.equal(eligibleFinding.expected, 37);
   assert.equal(eligibleFinding.actual, 35);
-  assert.equal(eligibleFinding.gap, 1);
+  assert.equal(eligibleFinding.gap, 2);
 });
