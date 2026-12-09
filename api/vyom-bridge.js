@@ -165,13 +165,23 @@ async function listTasks(res) {
         : task.company_id != null
           ? 'company-' + Number(task.company_id)
           : null;
+      let target_repository = null;
+      let repository_binding_error = null;
+      if (repository_scope) {
+        try {
+          target_repository = getTeamRepository(repository_scope);
+        } catch (bindingError) {
+          repository_binding_error = bindingError?.code || 'autopolis_vyom_repository_binding_missing';
+        }
+      }
       return {
         ...task,
         source_revision: task.vyom_source_revision || null,
         company_name: companyNames.get(Number(task.company_id)) || '',
         team_name: teamNames.get(String(task.team_id)) || '',
         repository_scope,
-        target_repository: repository_scope ? getTeamRepository(repository_scope) : null,
+        target_repository,
+        repository_binding_error,
       };
     });
   return res.status(200).json({ tasks, executor: 'Vyom', source_of_truth: 'Autopolis', recovered_stale_tasks: Array.isArray(recovery.data) ? recovery.data.length : 0, truncated: (rows || []).length >= 500 });
