@@ -430,3 +430,19 @@ $scope$;
 
 revoke all on function public.ensure_vyom_scope_tasks(jsonb) from public, anon, authenticated;
 grant execute on function public.ensure_vyom_scope_tasks(jsonb) to service_role;
+
+drop function if exists public.list_company_artifact_files_for_task(integer);
+create function public.list_company_artifact_files_for_task(p_task_id integer)
+returns table(path text, mime_type text, size_bytes integer, updated_at timestamptz)
+language sql
+security definer
+set search_path = pg_catalog, autopolis_private
+as $artifact$
+  select f.path, f.mime_type, octet_length(f.content), f.updated_at
+  from autopolis_private.company_deliverable_files f
+  where f.task_id = p_task_id
+  order by f.path;
+$artifact$;
+
+revoke all on function public.list_company_artifact_files_for_task(integer) from public, anon, authenticated;
+grant execute on function public.list_company_artifact_files_for_task(integer) to service_role;
