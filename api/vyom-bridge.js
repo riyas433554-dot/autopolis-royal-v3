@@ -1,83 +1,275 @@
+import { randomUUID } from 'node:crypto';
 import supabase from './db-client.js';
-import { isBridgeAuthorized, validateBridgeTask } from './vyom-bridge-policy.js';
+import { isBridgeAuthorized, validateVyomBridgeAction } from './vyom-bridge-policy.js';
+import {
+  getTeamRepository,
+  listRepositoryFiles,
+  readRepositoryFile,
+  isAllowedRepositoryWritePath,
+  writeTeamRepositoryFile,
+  openTeamRepositoryPullRequest,
+} from './repository-access.js';
+import { normalizeArtifactPath, artifactMimeType, validateArtifactContent } from './artifact-utils.js';
 
-const VYOM_COMPANY_ID = 16;
-const VYOM_TEAM_ID = '14f3c3a4-2862-4985-a43b-f0c9be8ac8c9';
-const TASK_FIELDS = 'id,title,description,status,progress,priority,deliverable_type,agent_name,company_id,team_id,created_at,updated_at,started_at,completed_at';
+const TASK_FIELDS = 'id,title,description,status,progress,priority,deliverable_type,agent_name,building_slug,company_id,team_id,assigned_agent_id,parent_task_id,created_at,updated_at,started_at,completed_at';
 
 function unauthorized(res) {
   return res.status(401).json({ error: 'Unauthorized bridge request' });
+}
+
+function fail(res, status, error) {
+  return res.status(status).json({ error });
+}
+
+async function activeTask(taskId, leaseToken, now = new Date()) {
+  const { data, error } = await supabase.from('tasks')
+    .select(TASK_FIELDS + ',lease_token,lease_expires_at')
+    .eq('id', taskId)
+    .eq('status', 'running')
+    .eq('agent_name', 'Vyom')
+    .eq('lease_token', leaseToken)
+    .maybeSingle();
+  if (error) throw error;
+  const expiry = Date.parse(data?.lease_expires_at || '');
+  if (!data || data.claimed_agent_id != null || !Number.isFinite(expiry) || expiry <= now.getTime()) {
+    const error = new Error('Vyom task lease is missing, expired or no longer owned');
+    error.statusCode = 409;
+    error.code = 'vyom_lease_invalid';
+    throw error;
+  }
+  return data;
+}
+
+function githubToken() {
+  const token = String(process.env.AUTOPOLIS_VYOM_GITHUB_TOKEN || '').trim();
+  if (!token) {
+    const error = new Error('AUTOPOLIS_VYOM_GITHUB_TOKEN is required for Vyom repository writes');
+    error.statusCode = 503;
+    error.code = 'autopolis_vyom_github_token_missing';
+    throw error;
+  }
+  return token;
+}
+
+async function listTasks(res) {
+  const [{ data: teams, error: teamError }, { data: companies, error: companyError }] = await Promise.all([
+    supabase.from('agent_teams').select('id,company_id,name').not('company_id', 'is', null),
+    supabase.from('companies').select('id,name'),
+  ]);
+  if (teamError) throw teamError;
+  if (companyError) throw companyError;
+
+  const { data: rows, error } = await supabase.from('tasks')
+    .select(TASK_FIELDS)
+    .eq('status', 'queued')
+    .is('assigned_agent_id', null)
+    .order('created_at', { ascending: true })
+    .limit(50);
+  if (error) throw error;
+
+  const companyNames = new Map((companies || []).map(company => [Number(company.id), company.name]));
+  const teamNames = new Map((teams || []).map(team => [String(team.id), team.name]));
+  const tasks = (rows || []).map(task => ({
+    ...task,
+    source_revision: task.updated_at || task.created_at || null,
+    company_name: companyNames.get(Number(task.company_id)) || '',
+    team_name: teamNames.get(String(task.team_id)) || '',
+    target_repository: task.team_id ? getTeamRepository(String(task.team_id)) : null,
+  }));
+  return res.status(200).json({ tasks, executor: 'Vyom', read_only: true });
+}
+
+async function runAction(action) {
+  const now = new Date();
+  if (action.action === 'claim') {
+    const leaseToken = randomUUID();
+    const { data, error } = await supabase.rpc('claim_vyom_task', {
+      p_task_id: action.task_id,
+      p_lease_token: leaseToken,
+      p_now: now.toISOString(),
+    });
+    if (error) {
+      if (error.code === '42883' || error.code === 'PGRST202') {
+        const missing = new Error('Vyom lifecycle migration is not installed');
+        missing.statusCode = 503;
+        missing.code = 'autopolis_vyom_lifecycle_not_migrated';
+        throw missing;
+      }
+      throw error;
+    }
+    if (!data?.claimed) {
+      const conflict = new Error('Source task is not eligible for Vyom claim');
+      conflict.statusCode = 409;
+      conflict.code = 'vyom_task_not_eligible';
+      throw conflict;
+    }
+    return { claimed: true, task: data.task, lease_token: leaseToken };
+  }
+
+  if (action.action === 'heartbeat') {
+    const { data, error } = await supabase.rpc('heartbeat_vyom_task', {
+      p_task_id: action.task_id,
+      p_lease_token: action.lease_token,
+      p_progress: action.progress,
+      p_now: now.toISOString(),
+    });
+    if (error) throw error;
+    if (data !== true) {
+      const conflict = new Error('Vyom lease expired or was replaced');
+      conflict.statusCode = 409;
+      conflict.code = 'vyom_lease_invalid';
+      throw conflict;
+    }
+    return { ok: true, lease_expires_in_seconds: 600 };
+  }
+
+  if (action.action === 'release') {
+    const { data, error } = await supabase.rpc('release_vyom_task', {
+      p_task_id: action.task_id,
+      p_lease_token: action.lease_token,
+      p_reason: action.reason,
+      p_now: now.toISOString(),
+    });
+    if (error) throw error;
+    if (data !== true) {
+      const conflict = new Error('Vyom lease expired or was replaced');
+      conflict.statusCode = 409;
+      conflict.code = 'vyom_lease_invalid';
+      throw conflict;
+    }
+    return { ok: true, status: 'queued' };
+  }
+
+  if (action.action === 'complete') {
+    const { data, error } = await supabase.rpc('complete_vyom_task', {
+      p_task_id: action.task_id,
+      p_lease_token: action.lease_token,
+      p_verification_id: action.verification_id,
+      p_result: action.result || 'Completed by Vyom with verified evidence',
+      p_now: now.toISOString(),
+    });
+    if (error) throw error;
+    if (data !== true) {
+      const conflict = new Error('Verified evidence is missing or the Vyom lease is no longer active');
+      conflict.statusCode = 409;
+      conflict.code = 'vyom_completion_not_verified';
+      throw conflict;
+    }
+    return { ok: true, status: 'done' };
+  }
+
+  if (action.action === 'verify') {
+    await activeTask(action.task_id, action.lease_token, now);
+    const { data, error } = await supabase.rpc('record_vyom_task_verification', {
+      p_task_id: action.task_id,
+      p_lease_token: action.lease_token,
+      p_evidence: action.evidence,
+      p_now: now.toISOString(),
+    });
+    if (error) throw error;
+    return data;
+  }
+
+  const task = await activeTask(action.task_id, action.lease_token, now);
+  if (action.action === 'list_repository_files') {
+    if (!task.team_id) {
+      const error = new Error('This task has no approved team/repository binding');
+      error.statusCode = 409;
+      error.code = 'vyom_repository_binding_missing';
+      throw error;
+    }
+    return listRepositoryFiles(action.path, {
+      teamId: String(task.team_id),
+      maxEntries: action.max_entries,
+    });
+  }
+
+  if (action.action === 'read_repository_file') {
+    if (!task.team_id) {
+      const error = new Error('This task has no approved team/repository binding');
+      error.statusCode = 409;
+      error.code = 'vyom_repository_binding_missing';
+      throw error;
+    }
+    return readRepositoryFile(action.path, {
+      teamId: String(task.team_id),
+      startLine: action.start_line,
+      maxLines: action.max_lines,
+    });
+  }
+
+  if (action.action === 'write_repository_file') {
+    if (!task.team_id) {
+      const error = new Error('This task has no approved team/repository binding');
+      error.statusCode = 409;
+      error.code = 'vyom_repository_binding_missing';
+      throw error;
+    }
+    if (!isAllowedRepositoryWritePath(action.path, String(task.team_id))) {
+      const error = new Error('Repository write path is outside the team allowlist');
+      error.statusCode = 403;
+      error.code = 'vyom_repository_path_blocked';
+      throw error;
+    }
+    return writeTeamRepositoryFile(String(task.team_id), action.path, action.content, action.message, {
+      token: githubToken(),
+    });
+  }
+
+  if (action.action === 'write_artifact_file') {
+    const path = normalizeArtifactPath(action.path);
+    const content = validateArtifactContent(action.content);
+    const { data, error } = await supabase.rpc('write_company_artifact_file', {
+      p_task_id: task.id,
+      p_path: path,
+      p_content: content,
+      p_mime_type: artifactMimeType(path),
+    });
+    if (error) throw error;
+    return { ok: true, path, mime_type: artifactMimeType(path), file_count: data?.file_count, total_bytes: data?.total_bytes };
+  }
+
+  if (action.action === 'open_pull_request') {
+    if (!task.team_id) {
+      const error = new Error('This task has no approved team/repository binding');
+      error.statusCode = 409;
+      error.code = 'vyom_repository_binding_missing';
+      throw error;
+    }
+    return openTeamRepositoryPullRequest(
+      String(task.team_id),
+      action.title,
+      action.body,
+      { token: githubToken() },
+    );
+  }
+
+  throw new Error('Unsupported Vyom bridge action');
 }
 
 export default async function handler(req, res) {
   if (!isBridgeAuthorized(req.headers?.authorization, process.env.AUTOPOLIS_VYOM_BRIDGE_TOKEN)) {
     return unauthorized(res);
   }
+  res.setHeader('Cache-Control', 'no-store');
   try {
-    if (req.method === 'GET') {
-      const { data: teams, error: teamError } = await supabase.from('agent_teams')
-        .select('id,company_id,name')
-        .not('company_id', 'is', null);
-      if (teamError) throw teamError;
-      const teamIds = (teams || []).map(team => team.id);
-      if (!teamIds.length) return res.status(200).json({ tasks: [] });
-
-      const { data: rows, error } = await supabase.from('tasks')
-        .select(TASK_FIELDS)
-        .in('team_id', teamIds)
-        .not('status', 'in', '(completed,cancelled)')
-        .order('created_at', { ascending: false })
-        .limit(50);
-      if (error) throw error;
-
-      const companyIds = [...new Set((rows || []).map(task => Number(task.company_id)).filter(Number.isInteger))];
-      const { data: companies, error: companyError } = companyIds.length
-        ? await supabase.from('companies').select('id,name').in('id', companyIds)
-        : { data: [], error: null };
-      if (companyError) throw companyError;
-      const companyNames = new Map((companies || []).map(company => [Number(company.id), company.name]));
-      const teamNames = new Map((teams || []).map(team => [String(team.id), team.name]));
-      const tasks = (rows || []).map(task => ({
-        ...task,
-        company_name: companyNames.get(Number(task.company_id)) || '',
-        team_name: teamNames.get(String(task.team_id)) || '',
-      }));
-      return res.status(200).json({ tasks });
+    if (req.method === 'GET') return await listTasks(res);
+    if (req.method !== 'POST') {
+      res.setHeader('Allow', 'GET, POST');
+      return fail(res, 405, 'Method not allowed');
     }
-
-    if (req.method === 'POST') {
-      let input;
-      try {
-        input = validateBridgeTask(req.body || {});
-      } catch (error) {
-        return res.status(400).json({ error: error.message });
-      }
-
-      const { data: company, error: companyError } = await supabase.from('companies')
-        .select('id,building_slug')
-        .eq('id', VYOM_COMPANY_ID)
-        .maybeSingle();
-      if (companyError) throw companyError;
-      if (!company) return res.status(503).json({ error: 'Vyom Construction company is not configured' });
-
-      const { data, error } = await supabase.from('tasks').insert({
-        ...input,
-        building_slug: company.building_slug || 'operations-tower',
-        agent_name: 'Vyom Autonomous Bridge',
-        company_id: VYOM_COMPANY_ID,
-        team_id: VYOM_TEAM_ID,
-        assigned_agent_id: null,
-        status: 'queued',
-        progress: 0,
-      }).select(TASK_FIELDS).single();
-      if (error) throw error;
-      return res.status(201).json({ task: data });
+    let action;
+    try {
+      action = validateVyomBridgeAction(req.body || {});
+    } catch (error) {
+      return fail(res, 400, error.message);
     }
-
-    res.setHeader('Allow', 'GET, POST');
-    return res.status(405).json({ error: 'Method not allowed' });
+    const result = await runAction(action);
+    return res.status(200).json(result);
   } catch (error) {
-    console.error('Vyom bridge API error:', error);
-    return res.status(500).json({ error: 'Vyom bridge request failed' });
+    const status = Number.isInteger(error?.statusCode) ? error.statusCode : 500;
+    const code = typeof error?.code === 'string' ? error.code : 'vyom_bridge_request_failed';
+    if (status >= 500) console.error('Vyom direct bridge error:', code, error?.message || error);
+    return fail(res, status, code);
   }
 }
