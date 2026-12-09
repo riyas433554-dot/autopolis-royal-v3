@@ -90,12 +90,47 @@ export function validateVyomBridgeAction(body = {}) {
     const content = validateArtifactContent(body.content);
     return { action, task_id: id, lease_token: lease, path, content };
   }
+  if (action === 'list_repository_files') {
+    const path = body.path === undefined ? '' : body.path;
+    if (typeof path !== 'string' || path.length > 240) throw new Error('path must be text up to 240 characters');
+    const max_entries = body.max_entries === undefined ? 100 : body.max_entries;
+    if (!Number.isInteger(max_entries) || max_entries < 1 || max_entries > 200) throw new Error('max_entries must be between 1 and 200');
+    return { action, task_id: id, lease_token: lease, path, max_entries };
+  }
+  if (action === 'read_repository_file') {
+    const path = normalizeRepositoryPath(body.path);
+    const start_line = body.start_line === undefined ? 1 : body.start_line;
+    const max_lines = body.max_lines === undefined ? 120 : body.max_lines;
+    if (!Number.isInteger(start_line) || start_line < 1 || start_line > 100000) throw new Error('start_line must be between 1 and 100000');
+    if (!Number.isInteger(max_lines) || max_lines < 1 || max_lines > 200) throw new Error('max_lines must be between 1 and 200');
+    return { action, task_id: id, lease_token: lease, path, start_line, max_lines };
+  }
   if (action === 'open_pull_request') {
     return {
       action, task_id: id, lease_token: lease,
       title: boundedText(body.title, 'title', 160),
       body: boundedText(body.body, 'body', 10000),
     };
+  }
+  if (action === 'verify') {
+    const evidence = body.evidence;
+    if (!evidence || typeof evidence !== 'object' || Array.isArray(evidence) ||
+        !Array.isArray(evidence.checks) || evidence.checks.length < 1 || evidence.checks.length > 20) {
+      throw new Error('Verification evidence must contain 1 to 20 checks');
+    }
+    const checks = evidence.checks.map((check, index) => {
+      if (!check || typeof check !== 'object' || Array.isArray(check) ||
+          typeof check.passed !== 'boolean') throw new Error('Every verification check needs a passed boolean');
+      return {
+        name: boundedText(check.name, 'check name', 100),
+        passed: check.passed,
+        ...(typeof check.details === 'string' ? { details: check.details.slice(0, 500) } : {}),
+      };
+    });
+    if (evidence.passed !== true || checks.some(check => !check.passed)) {
+      throw new Error('Verification checks must all pass');
+    }
+    return { action, task_id: id, lease_token: lease, evidence: { ...evidence, checks } };
   }
   if (action === 'complete') {
     if (typeof body.verification_id !== 'string' || !LEASE_TOKEN_PATTERN.test(body.verification_id)) {
