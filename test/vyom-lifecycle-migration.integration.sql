@@ -74,6 +74,7 @@ declare
   company16_revision uuid;
   company16_lease uuid := '323e4567-e89b-42d3-a456-426614174000';
   lease uuid := '123e4567-e89b-42d3-a456-426614174000';
+  recovered_count integer;
   verification_id uuid;
   current_status text;
   task_started_at timestamptz;
@@ -173,7 +174,7 @@ begin
   select id, vyom_source_revision into company16_task_id, company16_revision
   from public.tasks where vyom_scope_key = 'autopolis-royal-v3:company:16:baseline-v1';
   insert into public.agents(id, status) values (1600, 'running');
-  update public.tasks set assigned_agent_id = 1600 where id = company16_task_id;
+  update public.tasks set assigned_agent_id = 1600, attempts = 99 where id = company16_task_id;
   payload := public.claim_vyom_task(company16_task_id, company16_lease::text, company16_revision, now());
   if payload->>'claimed' <> 'true' then
     raise exception 'Vyom should claim company 16 without Factory workers';
@@ -182,13 +183,35 @@ begin
      (select vyom_previous_assigned_agent_id from public.tasks where id = company16_task_id) <> 1600 then
     raise exception 'Vyom did not safely take ownership from the previous Factory assignment';
   end if;
+  if (select attempts from public.tasks where id = company16_task_id) <> 100 or
+     (select vyom_attempts from public.tasks where id = company16_task_id) <> 1 then
+    raise exception 'Vyom retry accounting must be independent from the legacy Factory attempts counter';
+  end if;
 
   select id, vyom_source_revision into first_task_id, revision
   from public.tasks where vyom_scope_key = 'autopolis-royal-v3:company:14:baseline-v1';
+  update public.tasks set status = 'running', assigned_agent_id = 1600, agent_name = 'Factory',
+    attempts = 7, progress = 80, lease_token = 'factory-lease',
+    lease_expires_at = now() - interval '1 minute'
+  where id = first_task_id;
+  recovered_count := public.recover_stale_vyom_tasks(now());
+  if recovered_count <> 1 then
+    raise exception 'Vyom must recover an expired Factory lease without relying on Factory agent status';
+  end if;
+  if (select status from public.tasks where id = first_task_id) <> 'queued' or
+     (select assigned_agent_id from public.tasks where id = first_task_id) is not null or
+     (select progress from public.tasks where id = first_task_id) <> 80 or
+     (select vyom_last_progress from public.tasks where id = first_task_id) <> 80 then
+    raise exception 'Stale Factory recovery must preserve progress and clear the expired lease';
+  end if;
 
   payload := public.claim_vyom_task(first_task_id, lease::text, revision, now());
   if payload->>'claimed' <> 'true' then
     raise exception 'Expected task claim to succeed';
+  end if;
+  if (select attempts from public.tasks where id = first_task_id) <> 8 or
+     (select vyom_attempts from public.tasks where id = first_task_id) <> 1 then
+    raise exception 'Vyom claim must increment its own retry counter without depending on Factory attempts';
   end if;
   if not public.heartbeat_vyom_task(first_task_id, lease::text, 40, now()) then
     raise exception 'Expected lease heartbeat to succeed';
