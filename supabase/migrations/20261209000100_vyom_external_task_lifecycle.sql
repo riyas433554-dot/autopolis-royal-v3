@@ -383,7 +383,10 @@ begin
     v_description := item->>'description';
 
     if v_company_id is null or v_company_id < 14 or v_company_id > 50 or v_company_id = 16
-       or v_scope_key is distinct from ('autopolis-royal-v3:company:' || v_company_id::text || ':baseline-v1')
+       or not (
+         v_scope_key = ('autopolis-royal-v3:company:' || v_company_id::text || ':baseline-v1')
+         or (v_company_id = 18 and v_scope_key = 'autopolis-royal-v3:company:18:citywide-db-v1')
+       )
        or coalesce(length(btrim(v_title)), 0) not between 1 and 120
        or coalesce(length(btrim(v_description)), 0) not between 1 and 5000
        or item->>'deliverable_type' is distinct from 'code'
