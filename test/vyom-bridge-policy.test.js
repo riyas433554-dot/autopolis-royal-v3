@@ -152,3 +152,12 @@ test('Vyom verification requires explicit bounded passing checks', () => {
     evidence: { passed: true, checks: [{ name: 'test', passed: false }] },
   }), /passed/);
 });
+
+
+test('Vyom mission eligibility excludes Vyom Construction and already-assigned tasks', () => {
+  assert.equal(isVyomEligibleTask({ status: 'queued', assigned_agent_id: null, company_id: 5, team_id: 'f22f48dd-2085-4260-9b0e-cdedc11ef20b' }), true);
+  assert.equal(isVyomEligibleTask({ status: 'queued', assigned_agent_id: null, company_id: 16, team_id: 'f22f48dd-2085-4260-9b0e-cdedc11ef20b' }), false);
+  assert.equal(isVyomEligibleTask({ status: 'queued', assigned_agent_id: null, company_id: 5, team_id: '14f3c3a4-2862-4985-a43b-f0c9be8ac8c9' }), false);
+  assert.equal(isVyomEligibleTask({ status: 'queued', assigned_agent_id: 99, company_id: 5, team_id: 'f22f48dd-2085-4260-9b0e-cdedc11ef20b' }), false);
+  assert.equal(isVyomEligibleTask({ status: 'running', assigned_agent_id: null, company_id: 5 }), false);
+});
