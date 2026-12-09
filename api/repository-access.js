@@ -33,13 +33,17 @@ function repositoryMap() {
   return parsed;
 }
 
-function repositoryForTeam(scopeId, required = true) {
+function repositoryForTeam(scopeId, required = true, companyId = null) {
   if (scopeId === ANDROID_TEAM_ID) return ANDROID_REPOSITORY;
   const scope = String(scopeId || '');
   const map = repositoryMap();
-  const repo = /^[0-9a-f-]{36}$/i.test(scope)
-    ? map.teams[scope]
-    : /^company-[1-9][0-9]{0,8}$/.test(scope)
+  const isTeamScope = /^[0-9a-f-]{36}$/i.test(scope);
+  const isCompanyScope = /^company-[1-9][0-9]{0,8}$/.test(scope);
+  const repo = isTeamScope
+    ? map.teams[scope] || (Number.isSafeInteger(Number(companyId)) && Number(companyId) > 0
+      ? map.companies[String(Number(companyId))]
+      : null)
+    : isCompanyScope
       ? map.companies[scope.slice('company-'.length)]
       : null;
   if (repo) return repo;
@@ -50,12 +54,12 @@ function repositoryForTeam(scopeId, required = true) {
   throw error;
 }
 
-export function getTeamRepository(scopeId) {
-  return repositoryForTeam(scopeId, false);
+export function getTeamRepository(scopeId, companyId = null) {
+  return repositoryForTeam(scopeId, false, companyId);
 }
 
-function apiBaseForTeam(scopeId) {
-  return 'https://api.github.com/repos/' + repositoryForTeam(scopeId);
+function apiBaseForTeam(scopeId, companyId = null) {
+  return 'https://api.github.com/repos/' + repositoryForTeam(scopeId, true, companyId);
 }
 const REF = 'main';
 const MAX_RETURNED_CHARS = 100000;
@@ -148,6 +152,7 @@ export async function listRepositoryFiles(value = '', {
   fetchImpl = fetch,
   ref = REF,
   teamId,
+  companyId = null,
   maxEntries = 200,
   token,
 } = {}) {
@@ -156,7 +161,7 @@ export async function listRepositoryFiles(value = '', {
     throw new Error('max_entries must be an integer between 1 and 500');
   }
   const safeRef = validateRepositoryRef(ref, teamId);
-  const repository = repositoryForTeam(teamId);
+  const repository = repositoryForTeam(teamId, true, companyId);
   const url = 'https://api.github.com/repos/' + repository + '/git/trees/' +
     encodeURIComponent(safeRef) + '?recursive=1';
   const headers = token ? githubHeaders(token) : {
@@ -212,6 +217,7 @@ export async function readRepositoryFile(value, {
   maxLines = 120,
   ref = REF,
   teamId,
+  companyId = null,
 } = {}) {
   const path = normalizeRepositoryPath(value);
   if (!Number.isInteger(startLine) || startLine < 1 || startLine > 100000) {
@@ -221,7 +227,7 @@ export async function readRepositoryFile(value, {
     throw new Error('max_lines must be an integer between 1 and 200');
   }
   const safeRef = validateRepositoryRef(ref, teamId);
-  const repository = repositoryForTeam(teamId);
+  const repository = repositoryForTeam(teamId, true, companyId);
   const encodedPath = path.split('/').map(encodeURIComponent).join('/');
   const url = 'https://raw.githubusercontent.com/' + repository + '/' + safeRef + '/' + encodedPath;
   const response = await fetchImpl(url, {
@@ -267,9 +273,9 @@ export async function readRepositoryFile(value, {
   };
 }
 
-export async function ensureTeamRepositoryBranch(teamId, { token, fetchImpl = fetch } = {}) {
+export async function ensureTeamRepositoryBranch(teamId, { token, fetchImpl = fetch, companyId = null } = {}) {
   const branch = teamRepositoryBranch(teamId);
-  const apiBase = apiBaseForTeam(teamId);
+  const apiBase = apiBaseForTeam(teamId, companyId);
   const refUrl = apiBase + '/git/ref/heads/' + branch;
   const existing = await githubRequest(refUrl, { token, fetchImpl });
   if (existing.status === 200) return { branch, created: false };
@@ -297,10 +303,11 @@ export async function ensureTeamRepositoryBranch(teamId, { token, fetchImpl = fe
 export async function writeTeamRepositoryFile(teamId, value, content, message, {
   token,
   fetchImpl = fetch,
+  companyId = null,
 } = {}) {
   const path = normalizeRepositoryPath(value);
-  const apiBase = apiBaseForTeam(teamId);
-  const repository = repositoryForTeam(teamId);
+  const apiBase = apiBaseForTeam(teamId, companyId);
+  const repository = repositoryForTeam(teamId, true, companyId);
   if (!isAllowedRepositoryWritePath(path, teamId)) {
     throw new Error('Repository write path is outside the allowed source, test, migration and documentation areas');
   }
@@ -310,7 +317,7 @@ export async function writeTeamRepositoryFile(teamId, value, content, message, {
   if (typeof message !== 'string' || !message.trim() || message.trim().length > 160) {
     throw new Error('Commit message must be non-empty text up to 160 characters');
   }
-  const { branch, created: branchCreated } = await ensureTeamRepositoryBranch(teamId, { token, fetchImpl });
+  const { branch, created: branchCreated } = await ensureTeamRepositoryBranch(teamId, { token, fetchImpl, companyId });
   const encodedPath = path.split('/').map(encodeURIComponent).join('/');
   const contentUrl = apiBase + '/contents/' + encodedPath + '?ref=' + encodeURIComponent(branch);
   const current = await githubRequest(contentUrl, { token, fetchImpl });
@@ -347,10 +354,11 @@ export async function writeTeamRepositoryFile(teamId, value, content, message, {
 export async function openTeamRepositoryPullRequest(teamId, title, body, {
   token,
   fetchImpl = fetch,
+  companyId = null,
 } = {}) {
   const branch = teamRepositoryBranch(teamId);
-  const apiBase = apiBaseForTeam(teamId);
-  const repository = repositoryForTeam(teamId);
+  const apiBase = apiBaseForTeam(teamId, companyId);
+  const repository = repositoryForTeam(teamId, true, companyId);
   const owner = repository.split('/')[0];
   if (typeof title !== 'string' || !title.trim() || title.trim().length > 160) {
     throw new Error('Pull request title must be non-empty text up to 160 characters');
@@ -381,13 +389,14 @@ export async function openTeamRepositoryPullRequest(teamId, title, body, {
 export async function verifyTeamRepositoryPullRequest(teamId, pullRequestNumber, {
   token,
   fetchImpl = fetch,
+  companyId = null,
 } = {}) {
   if (!Number.isSafeInteger(pullRequestNumber) || pullRequestNumber <= 0) {
     throw new Error('A valid pull request number is required');
   }
-  const repository = repositoryForTeam(teamId);
+  const repository = repositoryForTeam(teamId, true, companyId);
   const branch = teamRepositoryBranch(teamId);
-  const apiBase = apiBaseForTeam(teamId);
+  const apiBase = apiBaseForTeam(teamId, companyId);
   const prResult = await githubRequest(apiBase + '/pulls/' + pullRequestNumber, { token, fetchImpl });
   if (prResult.status !== 200 || !prResult.payload) {
     return { verified: false, reason: 'pull_request_unavailable', checks: [] };
