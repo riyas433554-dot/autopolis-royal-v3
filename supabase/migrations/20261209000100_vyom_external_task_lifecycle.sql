@@ -370,8 +370,11 @@ declare
   v_results jsonb := '[]'::jsonb;
   v_count integer := 0;
 begin
-  if jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) > 50 then
-    raise exception 'Vyom scope tasks must be an array of at most 50 items';
+  if p_items is null or jsonb_typeof(p_items) is distinct from 'array' then
+    raise exception 'Vyom scope tasks must be a JSON array';
+  end if;
+  if jsonb_array_length(p_items) > 50 then
+    raise exception 'Vyom scope tasks must contain at most 50 items';
   end if;
 
   for item in select value from jsonb_array_elements(p_items)
@@ -383,9 +386,9 @@ begin
     v_description := item->>'description';
 
     if v_company_id is null or v_company_id < 14 or v_company_id > 50 or v_company_id = 16
-       or not (
-         v_scope_key = ('autopolis-royal-v3:company:' || v_company_id::text || ':baseline-v1')
-         or (v_company_id = 18 and v_scope_key = 'autopolis-royal-v3:company:18:citywide-db-v1')
+       or (
+         v_scope_key is distinct from ('autopolis-royal-v3:company:' || v_company_id::text || ':baseline-v1')
+         and (v_company_id <> 18 or v_scope_key is distinct from 'autopolis-royal-v3:company:18:citywide-db-v1')
        )
        or coalesce(length(btrim(v_title)), 0) not between 1 and 120
        or coalesce(length(btrim(v_description)), 0) not between 1 and 5000
