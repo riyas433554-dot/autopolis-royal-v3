@@ -23,7 +23,7 @@ function fail(res, status, error) {
 
 async function activeTask(taskId, leaseToken, now = new Date()) {
   const { data, error } = await supabase.from('tasks')
-    .select(TASK_FIELDS + ',lease_token,lease_expires_at')
+    .select(TASK_FIELDS + ',lease_token,lease_expires_at,vyom_source_revision')
     .eq('id', taskId)
     .eq('status', 'running')
     .eq('agent_name', 'Vyom')
@@ -31,7 +31,10 @@ async function activeTask(taskId, leaseToken, now = new Date()) {
     .maybeSingle();
   if (error) throw error;
   const expiry = Date.parse(data?.lease_expires_at || '');
-  if (!data || data.claimed_agent_id != null || !Number.isFinite(expiry) || expiry <= now.getTime()) {
+  const currentRevision = Date.parse(data?.updated_at || data?.created_at || '');
+  const claimedRevision = Date.parse(data?.vyom_source_revision || '');
+  if (!data || data.claimed_agent_id != null || !Number.isFinite(expiry) || expiry <= now.getTime() ||
+      !Number.isFinite(currentRevision) || claimedRevision !== currentRevision) {
     const error = new Error('Vyom task lease is missing, expired or no longer owned');
     error.statusCode = 409;
     error.code = 'vyom_lease_invalid';
