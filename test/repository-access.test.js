@@ -8,6 +8,7 @@ import {
   ensureTeamRepositoryBranch,
   writeTeamRepositoryFile,
   openTeamRepositoryPullRequest,
+  verifyTeamRepositoryPullRequest,
 } from '../api/repository-access.js';
 
 const TEAM_ID = 'f22f48dd-2085-4260-9b0e-cdedc11ef20b';
