@@ -231,6 +231,8 @@ test('read-only Autopolis scope audit identifies master-plan gaps without mutati
   assert.equal(audit.missing_repository_company_ids.length, 2);
   assert.ok(audit.findings.some(item => item.key === 'company_staffing' && item.gap === 1478));
   assert.ok(audit.findings.some(item => item.key === 'company_task_coverage' && item.gap === 36));
+  assert.ok(audit.findings.some(item => item.key === 'reserve_pool_alignment' && item.gap === 519));
+  assert.ok(audit.findings.some(item => item.key === 'fleet_capacity_configuration' && item.gap === 1350));
 });
 
 test('audit_scope bridge action does not require a task ID or lease', () => {
