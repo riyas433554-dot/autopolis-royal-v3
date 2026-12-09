@@ -7,6 +7,7 @@ import {
   isAllowedRepositoryWritePath,
   writeTeamRepositoryFile,
   openTeamRepositoryPullRequest,
+  verifyTeamRepositoryPullRequest,
 } from './repository-access.js';
 import { normalizeArtifactPath, artifactMimeType, validateArtifactContent } from './artifact-utils.js';
 
@@ -158,11 +159,52 @@ async function runAction(action) {
   }
 
   if (action.action === 'verify') {
-    await activeTask(action.task_id, action.lease_token, now);
+    const task = await activeTask(action.task_id, action.lease_token, now);
+    const codeTypes = new Set(['app', 'website', 'automation', 'game', 'code']);
+    let serverEvidence;
+    if (codeTypes.has(String(task.deliverable_type || '').toLowerCase())) {
+      const number = Number(action.evidence.pull_request?.number);
+      if (!Number.isSafeInteger(number) || number <= 0 || !task.team_id) {
+        const invalid = new Error('A scoped team draft pull request is required for code-task verification');
+        invalid.statusCode = 409;
+        invalid.code = 'vyom_pull_request_evidence_required';
+        throw invalid;
+      }
+      const github = await verifyTeamRepositoryPullRequest(String(task.team_id), number, {
+        token: githubToken(),
+      });
+      if (!github.verified) {
+        const pending = new Error('Draft pull request CI is not verified: ' + github.reason);
+        pending.statusCode = 409;
+        pending.code = github.reason === 'checks_failed' ? 'vyom_pull_request_checks_failed' : 'vyom_pull_request_checks_pending';
+        throw pending;
+      }
+      serverEvidence = { type: 'github_draft_pr_checks', ...github };
+    } else {
+      const { data: files, error: filesError } = await supabase.rpc('list_company_artifact_files_for_task', {
+        p_task_id: task.id,
+      });
+      if (filesError) throw filesError;
+      const artifacts = Array.isArray(files) ? files : [];
+      const totalBytes = artifacts.reduce((sum, item) => sum + Math.max(0, Number(item.size_bytes) || 0), 0);
+      if (!artifacts.length || totalBytes <= 0) {
+        const missing = new Error('No non-empty private deliverable artifacts were saved for this task');
+        missing.statusCode = 409;
+        missing.code = 'vyom_artifact_evidence_missing';
+        throw missing;
+      }
+      serverEvidence = {
+        type: 'private_artifact_inventory',
+        artifact_count: artifacts.length,
+        total_bytes: totalBytes,
+        paths: artifacts.map(item => item.path),
+      };
+    }
+    const verifiedEvidence = { ...action.evidence, server_verification: serverEvidence };
     const { data, error } = await supabase.rpc('record_vyom_task_verification', {
       p_task_id: action.task_id,
       p_lease_token: action.lease_token,
-      p_evidence: action.evidence,
+      p_evidence: verifiedEvidence,
       p_now: now.toISOString(),
     });
     if (error) throw error;
