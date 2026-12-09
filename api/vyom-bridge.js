@@ -394,7 +394,7 @@ async function runAction(action) {
   }
 
   if (action.action === 'read_repository_file') {
-    const scopeId = requireRepositoryBinding(repositoryScope(task));
+    const scopeId = requireRepositoryBinding(repositoryScope(task), task.company_id);
     const branch = await ensureTeamRepositoryBranch(scopeId, { token: githubToken(), companyId: task.company_id });
     return readRepositoryFile(action.path, {
       teamId: scopeId,
@@ -406,7 +406,7 @@ async function runAction(action) {
   }
 
   if (action.action === 'write_repository_file') {
-    const scopeId = requireRepositoryBinding(repositoryScope(task));
+    const scopeId = requireRepositoryBinding(repositoryScope(task), task.company_id);
     if (!isAllowedRepositoryWritePath(action.path, scopeId)) {
       const error = new Error('Repository write path is outside the approved scope allowlist');
       error.statusCode = 403;
@@ -433,7 +433,7 @@ async function runAction(action) {
   }
 
   if (action.action === 'open_pull_request') {
-    const scopeId = requireRepositoryBinding(repositoryScope(task));
+    const scopeId = requireRepositoryBinding(repositoryScope(task), task.company_id);
     return openTeamRepositoryPullRequest(
       scopeId,
       action.title,
