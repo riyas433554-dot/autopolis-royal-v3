@@ -223,6 +223,10 @@ export function buildAutopolisScopeAudit(input = {}) {
   const missingRepositoryCompanyIds = Array.isArray(input.missingRepositoryCompanyIds)
     ? input.missingRepositoryCompanyIds.map(Number).filter(Number.isSafeInteger)
     : [];
+  const activeTeamIds = Array.isArray(input.activeTeamIds) ? input.activeTeamIds.map(String) : [];
+  const missingRepositoryTeamIds = Array.isArray(input.missingRepositoryTeamIds)
+    ? input.missingRepositoryTeamIds.map(String)
+    : [];
   const activeCompanies = companies.filter(company => Number(company.id) >= 14 && Number(company.id) <= 50);
   const legacyCompanies = companies.filter(company => Number(company.id) >= 1 && Number(company.id) <= 13);
   const activeCompanyIds = new Set(activeCompanies.map(company => Number(company.id)));
@@ -341,6 +345,10 @@ export function buildAutopolisScopeAudit(input = {}) {
     'Active companies lack explicit repository bindings',
     'Add explicit company-to-repository bindings; never fall back to a shared repository.',
     activeCompanies.length - missingRepositoryCompanyIds.length, activeCompanies.length, missingRepositoryCompanyIds.length);
+  addFinding('team_repository_bindings', 'high',
+    'Active teams lack explicit repository bindings',
+    'Add explicit team bindings or ensure each team is covered by its parent company repository binding.',
+    activeTeamIds.length - missingRepositoryTeamIds.length, activeTeamIds.length, missingRepositoryTeamIds.length);
   const maintenanceBuildings = buildings.filter(building => String(building.status || '').toLowerCase() !== 'operational').length;
   addFinding('building_operations', 'medium',
     'Buildings are not all operational',
