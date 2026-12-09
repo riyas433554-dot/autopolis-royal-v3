@@ -213,3 +213,69 @@ test('reports missing repository files clearly', async () => {
     /not found on main/,
   );
 });
+
+
+test('verifies a Vyom draft PR only when its team branch and all GitHub checks pass', async () => {
+  const calls = [];
+  const result = await verifyTeamRepositoryPullRequest(TEAM_ID, 456, {
+    token: 'test-token',
+    fetchImpl: async (url) => {
+      const value = String(url);
+      calls.push(value);
+      if (value.endsWith('/pulls/456')) return jsonResponse(200, {
+        number: 456, state: 'open', draft: true,
+        base: { ref: 'main' }, head: { ref: BRANCH, sha: 'a'.repeat(40) },
+      });
+      if (value.includes('/check-runs')) return jsonResponse(200, {
+        check_runs: [{ name: 'CI', status: 'completed', conclusion: 'success' }],
+      });
+      if (value.endsWith('/status')) return jsonResponse(200, { state: 'success', statuses: [] });
+      throw new Error('Unexpected GitHub URL: ' + value);
+    },
+  });
+  assert.equal(result.verified, true);
+  assert.equal(result.pull_request, 456);
+  assert.equal(result.head_sha, 'a'.repeat(40));
+  assert.equal(result.checks.length, 1);
+  assert.equal(calls.length, 3);
+});
+
+test('does not verify a draft PR while checks are pending or failing', async () => {
+  const common = {
+    number: 457, state: 'open', draft: true,
+    base: { ref: 'main' }, head: { ref: BRANCH, sha: 'b'.repeat(40) },
+  };
+  const pending = await verifyTeamRepositoryPullRequest(TEAM_ID, 457, {
+    token: 'test-token',
+    fetchImpl: async url => String(url).endsWith('/pulls/457')
+      ? jsonResponse(200, common)
+      : String(url).includes('/check-runs')
+        ? jsonResponse(200, { check_runs: [{ name: 'CI', status: 'in_progress', conclusion: null }] })
+        : jsonResponse(200, { state: 'pending', statuses: [] }),
+  });
+  assert.equal(pending.verified, false);
+  assert.equal(pending.reason, 'checks_pending');
+
+  const failed = await verifyTeamRepositoryPullRequest(TEAM_ID, 457, {
+    token: 'test-token',
+    fetchImpl: async url => String(url).endsWith('/pulls/457')
+      ? jsonResponse(200, common)
+      : String(url).includes('/check-runs')
+        ? jsonResponse(200, { check_runs: [{ name: 'CI', status: 'completed', conclusion: 'failure' }] })
+        : jsonResponse(200, { state: 'failure', statuses: [] }),
+  });
+  assert.equal(failed.verified, false);
+  assert.equal(failed.reason, 'checks_failed');
+});
+
+test('rejects a PR outside the task team branch and main base', async () => {
+  const result = await verifyTeamRepositoryPullRequest(TEAM_ID, 458, {
+    token: 'test-token',
+    fetchImpl: async () => jsonResponse(200, {
+      number: 458, state: 'open', draft: true,
+      base: { ref: 'develop' }, head: { ref: 'work/other-team', sha: 'c'.repeat(40) },
+    }),
+  });
+  assert.equal(result.verified, false);
+  assert.equal(result.reason, 'pull_request_scope_mismatch');
+});
