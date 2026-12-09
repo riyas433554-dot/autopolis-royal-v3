@@ -9,7 +9,7 @@ export function createOwnerAuthorizer({ supabaseClient, env = process.env }) {
 
   return async function authorizeOwner(req, { allowInternalToken = true } = {}) {
     const authorization = req.headers?.authorization || req.headers?.Authorization || '';
-    const match = /^Bearer\\s+(.+)$/i.exec(String(authorization));
+    const match = /^Bearer\s+(.+)$/i.exec(String(authorization));
 
     if (allowInternalToken && internalToken && match?.[1] === internalToken) {
       return { ok: true, authType: 'internal', user: null };
