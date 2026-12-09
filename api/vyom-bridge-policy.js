@@ -169,8 +169,14 @@ const VYOM_CONSTRUCTION_COMPANY_ID = 16;
 const VYOM_CONSTRUCTION_TEAM_ID = '14f3c3a4-2862-4985-a43b-f0c9be8ac8c9';
 
 export function isVyomEligibleTask(task = {}) {
-  return task.status === 'queued' &&
-    task.assigned_agent_id == null &&
-    Number(task.company_id) !== VYOM_CONSTRUCTION_COMPANY_ID &&
-    String(task.team_id || '') !== VYOM_CONSTRUCTION_TEAM_ID;
+  if (!task || !Number.isSafeInteger(Number(task.id)) || Number(task.id) <= 0) return false;
+  if (!['queued', 'error'].includes(String(task.status || ''))) return false;
+  if (Number(task.company_id) === VYOM_CONSTRUCTION_COMPANY_ID ||
+      String(task.team_id || '') === VYOM_CONSTRUCTION_TEAM_ID) return false;
+  if (/superseded/i.test(String(task.error || ''))) return false;
+  if (task.assigned_agent_id != null) {
+    if (task.status !== 'error') return false;
+    if (!['idle', 'error'].includes(String(task.assigned_agent?.status || '').toLowerCase())) return false;
+  }
+  return true;
 }
