@@ -281,6 +281,8 @@ export function buildAutopolisScopeAudit(input = {}) {
     : [];
   const activeCompanies = companies.filter(company => Number(company.id) >= 14 && Number(company.id) <= 50);
   const executionCompanies = activeCompanies.filter(company => Number(company.id) !== VYOM_CONSTRUCTION_COMPANY_ID);
+  const missingExecutionRepositoryCompanyIds = missingRepositoryCompanyIds.filter(id =>
+    id >= 14 && id <= 50 && id !== VYOM_CONSTRUCTION_COMPANY_ID);
   const legacyCompanies = companies.filter(company => Number(company.id) >= 1 && Number(company.id) <= 13);
   const activeCompanyIds = new Set(activeCompanies.map(company => Number(company.id)));
   const executionCompanyIds = new Set(executionCompanies.map(company => Number(company.id)));
@@ -396,9 +398,11 @@ export function buildAutopolisScopeAudit(input = {}) {
     'Create an auditable company-level inspection and remediation task for each uncovered company; Vyom Construction is excluded from the execution workforce.',
     executionCompanies.length - companiesWithoutTasks.length, executionCompanies.length, companiesWithoutTasks.length);
   addFinding('repository_bindings', 'high',
-    'Active companies lack explicit repository bindings',
-    'Add explicit company-to-repository bindings; never fall back to a shared repository.',
-    activeCompanies.length - missingRepositoryCompanyIds.length, activeCompanies.length, missingRepositoryCompanyIds.length);
+    'Eligible execution companies lack explicit repository bindings',
+    'Add explicit repository bindings for the 36 eligible execution companies; company 16 is excluded from Vyom execution.',
+    executionCompanies.length - missingExecutionRepositoryCompanyIds.length,
+    executionCompanies.length,
+    missingExecutionRepositoryCompanyIds.length);
   addFinding('team_repository_bindings', 'high',
     'Active teams lack explicit repository bindings',
     'Add explicit team bindings or ensure each team is covered by its parent company repository binding.',
