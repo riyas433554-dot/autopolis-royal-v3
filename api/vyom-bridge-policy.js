@@ -190,7 +190,8 @@ function isSupersededTask(task = {}) {
 
 export function isVyomBacklogVisibleTask(task = {}) {
   if (!task || !Number.isSafeInteger(Number(task.id)) || Number(task.id) <= 0) return false;
-  if (!['queued', 'error', 'awaiting_preview', 'awaiting_review'].includes(String(task.status || ''))) return false;
+  const status = String(task.status || '').toLowerCase();
+  if (!status || ['done', 'completed', 'cancelled', 'archived'].includes(status)) return false;
   if (isSupersededTask(task)) return false;
   return true;
 }
