@@ -3,7 +3,8 @@ create schema if not exists autopolis_private;
 
 alter table public.tasks
   add column if not exists vyom_source_revision uuid,
-  add column if not exists vyom_claimed_revision uuid;
+  add column if not exists vyom_claimed_revision uuid,
+  add column if not exists vyom_previous_assigned_agent_id integer;
 
 update public.tasks
 set vyom_source_revision = gen_random_uuid()
@@ -20,11 +21,11 @@ security definer
 set search_path = pg_catalog, public, autopolis_private
 as $$
 begin
-  if (new.title, new.description, new.company_id, new.team_id, new.assigned_agent_id,
+  if (new.title, new.description, new.company_id, new.team_id,
       new.deliverable_type, new.priority, new.parent_task_id, new.building_slug,
       new.youtube_account_id, new.reference_url)
      is distinct from
-     (old.title, old.description, old.company_id, old.team_id, old.assigned_agent_id,
+     (old.title, old.description, old.company_id, old.team_id,
       old.deliverable_type, old.priority, old.parent_task_id, old.building_slug,
       old.youtube_account_id, old.reference_url) then
     new.vyom_source_revision := gen_random_uuid();
@@ -43,10 +44,21 @@ begin
       new.lease_token := null;
       new.vyom_claimed_revision := null;
     end if;
+  elsif new.assigned_agent_id is distinct from old.assigned_agent_id
+        and old.status = 'running' and old.agent_name = 'Vyom'
+        and old.claimed_agent_id is null and new.status = 'running' then
+    new.status := 'queued';
+    new.progress := 0;
+    new.started_at := null;
+    new.completed_at := null;
+    new.error := 'Task assignment changed during Vyom execution; requeued for a fresh claim.';
+    new.lease_expires_at := null;
+    new.lease_token := null;
+    new.vyom_claimed_revision := null;
   end if;
   return new;
 end
-$$;
+$;
 
 drop trigger if exists tasks_vyom_source_revision on public.tasks;
 create trigger tasks_vyom_source_revision
@@ -100,7 +112,13 @@ begin
     return jsonb_build_object('claimed', true, 'task', to_jsonb(t), 'duplicate', true);
   end if;
 
-  if t.status <> 'queued' or t.assigned_agent_id is not null
+  if t.status not in ('queued', 'error')
+     or (t.status = 'queued' and t.assigned_agent_id is not null)
+     or (t.status = 'error' and t.assigned_agent_id is not null and not exists (
+       select 1 from public.agents a
+       where a.id = t.assigned_agent_id and lower(a.status) in ('idle', 'error')
+     ))
+     or coalesce(t.error, '') ilike '%superseded%'
      or t.company_id is not distinct from 16
      or t.team_id is not distinct from '14f3c3a4-2862-4985-a43b-f0c9be8ac8c9'::uuid
      or t.vyom_source_revision <> p_source_revision then
@@ -116,6 +134,8 @@ begin
     result = null,
     attempts = coalesce(attempts, 0) + 1,
     agent_name = 'Vyom',
+    vyom_previous_assigned_agent_id = coalesce(vyom_previous_assigned_agent_id, assigned_agent_id),
+    assigned_agent_id = null,
     claimed_agent_id = null,
     lease_expires_at = p_now + interval '10 minutes',
     lease_token = p_lease_token,
