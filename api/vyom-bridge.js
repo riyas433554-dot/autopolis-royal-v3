@@ -91,7 +91,7 @@ async function listTasks(res) {
 
   const { data: rows, error } = await supabase.from('tasks')
     .select(TASK_FIELDS + ',assigned_agent:agents!tasks_assigned_agent_id_fkey(id,status)')
-    .in('status', ['queued', 'error'])
+    .in('status', ['queued', 'error', 'awaiting_preview', 'awaiting_review'])
     .order('created_at', { ascending: true })
     .limit(100);
   if (error) throw error;
@@ -99,7 +99,7 @@ async function listTasks(res) {
   const companyNames = new Map((companies || []).map(company => [Number(company.id), company.name]));
   const teamNames = new Map((teams || []).map(team => [String(team.id), team.name]));
   const tasks = (rows || [])
-    .filter(isVyomEligibleTask)
+    .filter(isVyomBacklogVisibleTask)
     .map(task => {
       const repository_scope = task.team_id
         ? String(task.team_id)
