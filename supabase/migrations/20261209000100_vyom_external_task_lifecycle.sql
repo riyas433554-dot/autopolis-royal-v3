@@ -112,7 +112,8 @@ begin
     return jsonb_build_object('claimed', true, 'task', to_jsonb(t), 'duplicate', true);
   end if;
 
-  if t.status not in ('queued', 'error')
+  if coalesce(t.attempts, 0) >= 5
+     or t.status not in ('queued', 'error')
      or (t.status = 'queued' and t.assigned_agent_id is not null)
      or (t.status = 'error' and t.assigned_agent_id is not null and not exists (
        select 1 from public.agents a
@@ -175,16 +176,19 @@ set search_path = pg_catalog, public
 as $$
 begin
   update public.tasks set
-    status = 'queued',
+    status = case when coalesce(attempts, 0) < 5 then 'queued' else 'error' end,
     progress = 0,
     started_at = null,
-    completed_at = null,
+    completed_at = case when coalesce(attempts, 0) < 5 then null else p_now end,
     claimed_agent_id = null,
+    assigned_agent_id = null,
     lease_expires_at = null,
     lease_token = null,
     vyom_claimed_revision = null,
     agent_name = 'Vyom',
-    error = left(coalesce(p_reason, 'Vyom released task'), 500)
+    error = case when coalesce(attempts, 0) < 5
+      then left(coalesce(p_reason, 'Vyom released task'), 500)
+      else left('Vyom reached the five-attempt safety limit. Owner review required. Last error: ' || coalesce(p_reason, 'execution failed'), 500) end
   where id = p_task_id and status = 'running' and agent_name = 'Vyom'
     and claimed_agent_id is null and lease_token = p_lease_token
     and lease_expires_at > p_now
