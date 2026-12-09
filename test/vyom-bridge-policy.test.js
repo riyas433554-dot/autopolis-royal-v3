@@ -261,8 +261,9 @@ test('read-only Autopolis scope audit identifies master-plan gaps without mutati
   assert.ok(audit.findings.some(item => item.key === 'fleet_capacity_configuration' && item.gap === 1350));
 });
 
-test('audit_scope bridge action does not require a task ID or lease', () => {
+test('audit and idempotent scope task generation actions do not require a task ID or lease', () => {
   assert.deepEqual(validateVyomBridgeAction({ action: 'audit_scope' }), { action: 'audit_scope' });
+  assert.deepEqual(validateVyomBridgeAction({ action: 'ensure_scope_tasks' }), { action: 'ensure_scope_tasks' });
 });
 
 test('Vyom lifecycle migration has balanced function bodies and source-revision guards', () => {
