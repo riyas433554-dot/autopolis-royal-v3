@@ -1,5 +1,5 @@
 import supabase from './db-client.js';
-import { createOwnerAuthorizer } from './owner-auth.js';
+import { createOwnerAuthorizer } from '../owner-auth.js';
 
 const authorizeOwner = createOwnerAuthorizer({ supabaseClient: supabase });
 
