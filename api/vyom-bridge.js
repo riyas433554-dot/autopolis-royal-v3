@@ -354,7 +354,7 @@ async function runAction(action) {
       const byPath = new Map(artifacts.map(item => [String(item.path || ''), item]));
       const expectedArtifacts = expectedPaths.map(path => byPath.get(path));
       const missingPaths = expectedPaths.filter((path, index) =>
-        !isArtifactFromCurrentAttempt(expectedArtifacts[index], task.started_at)
+        !isArtifactFromCurrentAttempt(expectedArtifacts[index], action.lease_token)
       );
       if (missingPaths.length) {
         const missing = new Error('One or more submitted private deliverable artifacts are missing or empty');
@@ -422,8 +422,9 @@ async function runAction(action) {
   if (action.action === 'write_artifact_file') {
     const path = normalizeArtifactPath(action.path);
     const content = validateArtifactContent(action.content);
-    const { data, error } = await supabase.rpc('write_company_artifact_file', {
+    const { data, error } = await supabase.rpc('write_vyom_artifact_file', {
       p_task_id: task.id,
+      p_lease_token: action.lease_token,
       p_path: path,
       p_content: content,
       p_mime_type: artifactMimeType(path),
