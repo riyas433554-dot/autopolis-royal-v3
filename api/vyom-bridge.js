@@ -93,7 +93,7 @@ async function listTasks(res) {
     .select(TASK_FIELDS + ',assigned_agent:agents!tasks_assigned_agent_id_fkey(id,status)')
     .in('status', ['queued', 'error', 'awaiting_preview', 'awaiting_review'])
     .order('created_at', { ascending: true })
-    .limit(100);
+    .limit(500);
   if (error) throw error;
 
   const companyNames = new Map((companies || []).map(company => [Number(company.id), company.name]));
@@ -115,7 +115,7 @@ async function listTasks(res) {
         target_repository: repository_scope ? getTeamRepository(repository_scope) : null,
       };
     });
-  return res.status(200).json({ tasks, executor: 'Vyom', read_only: true });
+  return res.status(200).json({ tasks, executor: 'Vyom', source_of_truth: 'Autopolis', recovered_stale_tasks: Array.isArray(recovery.data) ? recovery.data.length : 0, truncated: (rows || []).length >= 500 });
 }
 
 async function runAction(action) {
