@@ -6,13 +6,21 @@ import {
   listRepositoryFiles,
   isAllowedRepositoryWritePath,
   ensureTeamRepositoryBranch,
+  getTeamRepository,
+  teamRepositoryBranch,
   writeTeamRepositoryFile,
   openTeamRepositoryPullRequest,
+  verifyTeamRepositoryPullRequest,
 } from '../api/repository-access.js';
 
 const TEAM_ID = 'f22f48dd-2085-4260-9b0e-cdedc11ef20b';
 const ANDROID_TEAM_ID = '14f3c3a4-2862-4985-a43b-f0c9be8ac8c9';
 const BRANCH = 'work/vyom-repair/team-' + TEAM_ID;
+const ORIGINAL_REPOSITORY_MAP = process.env.AUTOPOLIS_VYOM_REPOSITORY_MAP;
+process.env.AUTOPOLIS_VYOM_REPOSITORY_MAP = JSON.stringify({
+  teams: { [TEAM_ID]: 'riyas433554-dot/autopolis-royal-v3' },
+  companies: { '10': 'riyas433554-dot/autopolis-royal-v3' },
+});
 
 function jsonResponse(status, payload = {}) {
   return {
@@ -22,6 +30,55 @@ function jsonResponse(status, payload = {}) {
     text: async () => JSON.stringify(payload),
   };
 }
+
+test('resolves repository bindings only from explicit team/company map entries', () => {
+  assert.equal(getTeamRepository(TEAM_ID), 'riyas433554-dot/autopolis-royal-v3');
+  assert.equal(getTeamRepository('company-10'), 'riyas433554-dot/autopolis-royal-v3');
+  assert.equal(getTeamRepository('company-11'), null);
+  assert.equal(teamRepositoryBranch('company-10'), 'work/vyom-repair/company-10');
+});
+
+
+test('team scopes inherit only their explicitly mapped parent company repository', () => {
+  const previous = process.env.AUTOPOLIS_VYOM_REPOSITORY_MAP;
+  try {
+    process.env.AUTOPOLIS_VYOM_REPOSITORY_MAP = JSON.stringify({
+      teams: {},
+      companies: { '10': 'riyas433554-dot/autopolis-royal-v3' },
+    });
+    assert.equal(getTeamRepository(TEAM_ID), null);
+    assert.equal(getTeamRepository(TEAM_ID, 10), 'riyas433554-dot/autopolis-royal-v3');
+    assert.equal(getTeamRepository(TEAM_ID, 11), null);
+    process.env.AUTOPOLIS_VYOM_REPOSITORY_MAP = JSON.stringify({
+      teams: { [TEAM_ID]: 'riyas433554-dot/vyom-android' },
+      companies: { '10': 'riyas433554-dot/autopolis-royal-v3' },
+    });
+    assert.equal(getTeamRepository(TEAM_ID, 10), 'riyas433554-dot/vyom-android');
+  } finally {
+    if (previous === undefined) delete process.env.AUTOPOLIS_VYOM_REPOSITORY_MAP;
+    else process.env.AUTOPOLIS_VYOM_REPOSITORY_MAP = previous;
+  }
+});
+
+test('fails closed for missing or malformed repository map entries', async () => {
+  const previous = process.env.AUTOPOLIS_VYOM_REPOSITORY_MAP;
+  try {
+    process.env.AUTOPOLIS_VYOM_REPOSITORY_MAP = JSON.stringify({ teams: {}, companies: {} });
+    assert.equal(getTeamRepository(TEAM_ID), null);
+    await assert.rejects(
+      ensureTeamRepositoryBranch(TEAM_ID, { token: 'x'.repeat(40) }),
+      error => error.code === 'autopolis_vyom_repository_binding_missing'
+    );
+    process.env.AUTOPOLIS_VYOM_REPOSITORY_MAP = '{invalid-json';
+    assert.throws(
+      () => getTeamRepository(TEAM_ID),
+      error => error.code === 'autopolis_vyom_repository_map_invalid'
+    );
+  } finally {
+    if (previous === undefined) delete process.env.AUTOPOLIS_VYOM_REPOSITORY_MAP;
+    else process.env.AUTOPOLIS_VYOM_REPOSITORY_MAP = previous;
+  }
+});
 
 test('normalizes safe repository paths', () => {
   assert.equal(normalizeRepositoryPath('src/worker/task-runner.js'), 'src/worker/task-runner.js');
@@ -93,9 +150,35 @@ test('routes the Android Control team to its standalone Vyom Android repository'
   assert.equal(requestedUrl, 'https://raw.githubusercontent.com/riyas433554-dot/vyom-android/main/README.md');
 });
 
-test('reads a selected source range only from the fixed public repository and main ref', async () => {
+
+test('reads a team task from its explicit parent company repository when no team override exists', async () => {
+  const previous = process.env.AUTOPOLIS_VYOM_REPOSITORY_MAP;
+  let requestedUrl = '';
+  try {
+    process.env.AUTOPOLIS_VYOM_REPOSITORY_MAP = JSON.stringify({
+      teams: {},
+      companies: { '10': 'riyas433554-dot/autopolis-royal-v3' },
+    });
+    const result = await readRepositoryFile('api/agent-run.js', {
+      teamId: TEAM_ID,
+      companyId: 10,
+      fetchImpl: async url => {
+        requestedUrl = String(url);
+        return { status: 200, ok: true, text: async () => 'company repository content' };
+      },
+    });
+    assert.equal(result.repository, 'riyas433554-dot/autopolis-royal-v3');
+    assert.equal(requestedUrl, 'https://raw.githubusercontent.com/riyas433554-dot/autopolis-royal-v3/main/api/agent-run.js');
+  } finally {
+    if (previous === undefined) delete process.env.AUTOPOLIS_VYOM_REPOSITORY_MAP;
+    else process.env.AUTOPOLIS_VYOM_REPOSITORY_MAP = previous;
+  }
+});
+
+test('reads a selected source range only from the explicitly bound repository and main ref', async () => {
   let requestedUrl = '';
   const result = await readRepositoryFile('api/agent-run.js', {
+    teamId: TEAM_ID,
     fetchImpl: async url => {
       requestedUrl = String(url);
       return { status: 200, ok: true, text: async () => 'line one\nline two\nline three' };
@@ -128,13 +211,14 @@ test('reads only the caller team branch when a non-main ref is requested', async
 });
 
 test('truncates oversized source chunks and reports the next readable line', async () => {
-  const content = Array.from({ length: 120 }, () => 'x'.repeat(100)).join('\n');
+  const content = Array.from({ length: 120 }, () => 'x'.repeat(1000)).join('\n');
   const result = await readRepositoryFile('server.js', {
+    teamId: TEAM_ID,
     fetchImpl: async () => ({ status: 200, ok: true, text: async () => content }),
     maxLines: 120,
   });
 
-  assert.equal(result.content.length, 9000);
+  assert.equal(result.content.length, 100000);
   assert.equal(result.truncated, true);
   assert.equal(result.has_more, true);
   assert.equal(result.next_start_line, result.line_end + 1);
@@ -205,11 +289,78 @@ test('opens one draft PR for the team branch and reuses an existing open PR', as
   assert.equal(calls, 2);
 });
 
-test('reports missing repository files clearly', async () => {
-  await assert.rejects(
-    readRepositoryFile('missing.js', {
-      fetchImpl: async () => ({ status: 404, ok: false, text: async () => '' }),
+test('reports a missing repository file as a safe new-file target', async () => {
+  const result = await readRepositoryFile('missing.js', {
+    teamId: TEAM_ID,
+    fetchImpl: async () => ({ status: 404, ok: false, text: async () => '' }),
+  });
+  assert.equal(result.exists, false);
+  assert.equal(result.content, '');
+  assert.equal(result.has_more, false);
+});
+
+
+test('verifies a Vyom draft PR only when its team branch and all GitHub checks pass', async () => {
+  const calls = [];
+  const result = await verifyTeamRepositoryPullRequest(TEAM_ID, 456, {
+    token: 'test-token',
+    fetchImpl: async (url) => {
+      const value = String(url);
+      calls.push(value);
+      if (value.endsWith('/pulls/456')) return jsonResponse(200, {
+        number: 456, state: 'open', draft: true,
+        base: { ref: 'main' }, head: { ref: BRANCH, sha: 'a'.repeat(40), repo: { full_name: 'riyas433554-dot/autopolis-royal-v3' } },
+      });
+      if (value.includes('/check-runs')) return jsonResponse(200, {
+        check_runs: [{ name: 'CI', status: 'completed', conclusion: 'success' }],
+      });
+      if (value.endsWith('/status')) return jsonResponse(200, { state: 'success', statuses: [] });
+      throw new Error('Unexpected GitHub URL: ' + value);
+    },
+  });
+  assert.equal(result.verified, true);
+  assert.equal(result.pull_request, 456);
+  assert.equal(result.head_sha, 'a'.repeat(40));
+  assert.equal(result.checks.length, 1);
+  assert.equal(calls.length, 3);
+});
+
+test('does not verify a draft PR while checks are pending or failing', async () => {
+  const common = {
+    number: 457, state: 'open', draft: true,
+    base: { ref: 'main' }, head: { ref: BRANCH, sha: 'b'.repeat(40), repo: { full_name: 'riyas433554-dot/autopolis-royal-v3' } },
+  };
+  const pending = await verifyTeamRepositoryPullRequest(TEAM_ID, 457, {
+    token: 'test-token',
+    fetchImpl: async url => String(url).endsWith('/pulls/457')
+      ? jsonResponse(200, common)
+      : String(url).includes('/check-runs')
+        ? jsonResponse(200, { check_runs: [{ name: 'CI', status: 'in_progress', conclusion: null }] })
+        : jsonResponse(200, { state: 'pending', statuses: [] }),
+  });
+  assert.equal(pending.verified, false);
+  assert.equal(pending.reason, 'checks_pending');
+
+  const failed = await verifyTeamRepositoryPullRequest(TEAM_ID, 457, {
+    token: 'test-token',
+    fetchImpl: async url => String(url).endsWith('/pulls/457')
+      ? jsonResponse(200, common)
+      : String(url).includes('/check-runs')
+        ? jsonResponse(200, { check_runs: [{ name: 'CI', status: 'completed', conclusion: 'failure' }] })
+        : jsonResponse(200, { state: 'failure', statuses: [] }),
+  });
+  assert.equal(failed.verified, false);
+  assert.equal(failed.reason, 'checks_failed');
+});
+
+test('rejects a PR outside the task team branch and main base', async () => {
+  const result = await verifyTeamRepositoryPullRequest(TEAM_ID, 458, {
+    token: 'test-token',
+    fetchImpl: async () => jsonResponse(200, {
+      number: 458, state: 'open', draft: true,
+      base: { ref: 'develop' }, head: { ref: 'work/other-team', sha: 'c'.repeat(40) },
     }),
-    /not found on main/,
-  );
+  });
+  assert.equal(result.verified, false);
+  assert.equal(result.reason, 'pull_request_scope_mismatch');
 });
