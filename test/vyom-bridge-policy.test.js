@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { isBridgeAuthorized, validateBridgeTask, validateVyomBridgeAction, isVyomEligibleTask, isVyomBacklogVisibleTask, buildAutopolisScopeAudit } from '../api/vyom-bridge-policy.js';
+import { isBridgeAuthorized, validateBridgeTask, validateVyomBridgeAction, isVyomEligibleTask, isVyomBacklogVisibleTask, buildAutopolisScopeAudit, buildVyomScopeTaskDrafts } from '../api/vyom-bridge-policy.js';
 
 test('bridge auth rejects missing configuration and wrong tokens', () => {
   const token = 's'.repeat(40);
@@ -198,6 +198,28 @@ test('Vyom may reclaim only unassigned queued tasks or failed tasks whose previo
   assert.equal(isVyomEligibleTask({ ...base, company_id: 16 }), false);
 });
 
+
+
+test('scope task generation creates one idempotent code task per active company and excludes Vyom Construction', () => {
+  const companies = [
+    { id: 14, name: 'Anime Studio', industry: 'Animation', building_slug: 'anime' },
+    { id: 16, name: 'Vyom Construction', industry: 'Construction', building_slug: 'vyom-construction' },
+    { id: 18, name: 'Royal Palace HQ', industry: 'City operations', building_slug: 'royal-palace-hq' },
+    { id: 50, name: 'Product Lab', industry: 'Product', building_slug: 'product-lab' },
+    { id: 51, name: 'Out of scope', industry: 'Other', building_slug: 'other' }
+  ];
+
+  const tasks = buildVyomScopeTaskDrafts(companies);
+
+  assert.deepEqual(tasks.map(item => item.company_id), [14, 18, 50]);
+  assert.equal(new Set(tasks.map(item => item.scope_key)).size, tasks.length);
+  assert.equal(tasks[0].scope_key, 'autopolis-royal-v3:company:14:baseline-v1');
+  assert.equal(tasks[0].deliverable_type, 'code');
+  assert.equal(tasks[0].priority, 'high');
+  assert.match(tasks[0].description, /mapped company repository/);
+  assert.match(tasks[0].description, /draft pull request/);
+  assert.match(tasks[0].description, /never apply database migrations/);
+});
 
 test('read-only Autopolis scope audit identifies master-plan gaps without mutating data', () => {
   const companies = Array.from({ length: 50 }, (_, index) => ({ id: index + 1, name: 'Company ' + (index + 1) }));
