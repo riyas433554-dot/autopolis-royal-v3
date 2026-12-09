@@ -12,7 +12,7 @@ import {
 } from './repository-access.js';
 import { normalizeArtifactPath, artifactMimeType, validateArtifactContent } from './artifact-utils.js';
 
-const TASK_FIELDS = 'id,title,description,status,progress,priority,deliverable_type,agent_name,building_slug,company_id,team_id,assigned_agent_id,parent_task_id,created_at,updated_at,started_at,completed_at';
+const TASK_FIELDS = 'id,title,description,status,progress,priority,deliverable_type,agent_name,building_slug,company_id,team_id,assigned_agent_id,parent_task_id,created_at,started_at,completed_at,vyom_source_revision';
 
 function unauthorized(res) {
   return res.status(401).json({ error: 'Unauthorized bridge request' });
@@ -24,7 +24,7 @@ function fail(res, status, error) {
 
 async function activeTask(taskId, leaseToken, now = new Date()) {
   const { data, error } = await supabase.from('tasks')
-    .select(TASK_FIELDS + ',lease_token,lease_expires_at,vyom_source_revision')
+    .select(TASK_FIELDS + ',lease_token,lease_expires_at,vyom_claimed_revision')
     .eq('id', taskId)
     .eq('status', 'running')
     .eq('agent_name', 'Vyom')
@@ -32,10 +32,10 @@ async function activeTask(taskId, leaseToken, now = new Date()) {
     .maybeSingle();
   if (error) throw error;
   const expiry = Date.parse(data?.lease_expires_at || '');
-  const currentRevision = Date.parse(data?.updated_at || data?.created_at || '');
-  const claimedRevision = Date.parse(data?.vyom_source_revision || '');
+  const currentRevision = String(data?.vyom_source_revision || '');
+  const claimedRevision = String(data?.vyom_claimed_revision || '');
   if (!data || data.claimed_agent_id != null || !Number.isFinite(expiry) || expiry <= now.getTime() ||
-      !Number.isFinite(currentRevision) || claimedRevision !== currentRevision) {
+      !currentRevision || claimedRevision !== currentRevision) {
     const error = new Error('Vyom task lease is missing, expired or no longer owned');
     error.statusCode = 409;
     error.code = 'vyom_lease_invalid';
@@ -57,7 +57,13 @@ function githubToken() {
 
 async function listTasks(res) {
   const recovery = await supabase.rpc('recover_stale_vyom_tasks', { p_now: new Date().toISOString() });
-  if (recovery.error && !['42883', 'PGRST202'].includes(recovery.error.code)) throw recovery.error;
+  if (recovery.error && ['42883', 'PGRST202', 'PGRST204'].includes(recovery.error.code)) {
+    const missing = new Error('Vyom lifecycle migration is not installed');
+    missing.statusCode = 503;
+    missing.code = 'autopolis_vyom_lifecycle_not_migrated';
+    throw missing;
+  }
+  if (recovery.error) throw recovery.error;
   const [{ data: teams, error: teamError }, { data: companies, error: companyError }] = await Promise.all([
     supabase.from('agent_teams').select('id,company_id,name').not('company_id', 'is', null),
     supabase.from('companies').select('id,name'),
@@ -79,7 +85,7 @@ async function listTasks(res) {
     .filter(isVyomEligibleTask)
     .map(task => ({
     ...task,
-    source_revision: task.updated_at || task.created_at || null,
+    source_revision: task.vyom_source_revision || null,
     company_name: companyNames.get(Number(task.company_id)) || '',
     team_name: teamNames.get(String(task.team_id)) || '',
     target_repository: task.team_id ? getTeamRepository(String(task.team_id)) : null,
