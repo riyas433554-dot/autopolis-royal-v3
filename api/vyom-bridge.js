@@ -1,5 +1,5 @@
 import supabase from './db-client.js';
-import { isBridgeAuthorized, validateVyomBridgeAction } from './vyom-bridge-policy.js';
+import { isBridgeAuthorized, validateVyomBridgeAction, isVyomEligibleTask } from './vyom-bridge-policy.js';
 import {
   getTeamRepository,
   listRepositoryFiles,
@@ -72,8 +72,7 @@ async function listTasks(res) {
   const companyNames = new Map((companies || []).map(company => [Number(company.id), company.name]));
   const teamNames = new Map((teams || []).map(team => [String(team.id), team.name]));
   const tasks = (rows || [])
-    .filter(task => Number(task.company_id) !== VYOM_CONSTRUCTION_COMPANY_ID &&
-      String(task.team_id || '') !== VYOM_CONSTRUCTION_TEAM_ID)
+    .filter(isVyomEligibleTask)
     .map(task => ({
     ...task,
     source_revision: task.updated_at || task.created_at || null,
