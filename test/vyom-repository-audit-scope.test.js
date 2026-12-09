@@ -17,4 +17,13 @@ test('repository binding audit excludes company 16 while active-company inventor
   assert.equal(finding.expected, 36);
   assert.equal(finding.actual, 35);
   assert.equal(finding.gap, 1);
+
+  const excludedScopes = buildAutopolisScopeAudit({
+    companies,
+    missingRepositoryCompanyIds: [15, 16, 51],
+  });
+  const eligibleFinding = excludedScopes.findings.find(item => item.key === 'repository_bindings');
+  assert.equal(eligibleFinding.expected, 36);
+  assert.equal(eligibleFinding.actual, 35);
+  assert.equal(eligibleFinding.gap, 1);
 });
