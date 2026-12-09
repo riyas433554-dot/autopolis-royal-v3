@@ -158,3 +158,14 @@ export function validateVyomBridgeAction(body = {}) {
   }
   throw new Error('Unsupported Vyom bridge action');
 }
+
+
+const VYOM_CONSTRUCTION_COMPANY_ID = 16;
+const VYOM_CONSTRUCTION_TEAM_ID = '14f3c3a4-2862-4985-a43b-f0c9be8ac8c9';
+
+export function isVyomEligibleTask(task = {}) {
+  return task.status === 'queued' &&
+    task.assigned_agent_id == null &&
+    Number(task.company_id) !== VYOM_CONSTRUCTION_COMPANY_ID &&
+    String(task.team_id || '') !== VYOM_CONSTRUCTION_TEAM_ID;
+}
