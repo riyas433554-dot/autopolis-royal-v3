@@ -225,7 +225,7 @@ test('verifies a Vyom draft PR only when its team branch and all GitHub checks p
       calls.push(value);
       if (value.endsWith('/pulls/456')) return jsonResponse(200, {
         number: 456, state: 'open', draft: true,
-        base: { ref: 'main' }, head: { ref: BRANCH, sha: 'a'.repeat(40) },
+        base: { ref: 'main' }, head: { ref: BRANCH, sha: 'a'.repeat(40), repo: { full_name: 'riyas433554-dot/autopolis-royal-v3' } },
       });
       if (value.includes('/check-runs')) return jsonResponse(200, {
         check_runs: [{ name: 'CI', status: 'completed', conclusion: 'success' }],
@@ -244,7 +244,7 @@ test('verifies a Vyom draft PR only when its team branch and all GitHub checks p
 test('does not verify a draft PR while checks are pending or failing', async () => {
   const common = {
     number: 457, state: 'open', draft: true,
-    base: { ref: 'main' }, head: { ref: BRANCH, sha: 'b'.repeat(40) },
+    base: { ref: 'main' }, head: { ref: BRANCH, sha: 'b'.repeat(40), repo: { full_name: 'riyas433554-dot/autopolis-royal-v3' } },
   };
   const pending = await verifyTeamRepositoryPullRequest(TEAM_ID, 457, {
     token: 'test-token',
