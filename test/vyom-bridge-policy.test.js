@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { isBridgeAuthorized, validateBridgeTask, validateVyomBridgeAction, isVyomEligibleTask, isVyomBacklogVisibleTask } from '../api/vyom-bridge-policy.js';
+import { isBridgeAuthorized, validateBridgeTask, validateVyomBridgeAction, isVyomEligibleTask, isVyomBacklogVisibleTask, buildAutopolisScopeAudit } from '../api/vyom-bridge-policy.js';
 
 test('bridge auth rejects missing configuration and wrong tokens', () => {
   const token = 's'.repeat(40);
@@ -196,6 +196,45 @@ test('Vyom may reclaim only unassigned queued tasks or failed tasks whose previo
   assert.equal(isVyomEligibleTask({ ...base, status: 'error', error: 'Superseded by retry task #23' }), false);
   assert.equal(isVyomEligibleTask({ ...base, status: 'blocked' }), false);
   assert.equal(isVyomEligibleTask({ ...base, company_id: 16 }), false);
+});
+
+
+test('read-only Autopolis scope audit identifies master-plan gaps without mutating data', () => {
+  const companies = Array.from({ length: 50 }, (_, index) => ({ id: index + 1, name: 'Company ' + (index + 1) }));
+  const buildings = Array.from({ length: 51 }, (_, index) => ({ id: index + 1, status: index === 50 ? 'maintenance' : 'operational' }));
+  const audit = buildAutopolisScopeAudit({
+    companies,
+    buildings,
+    agents: [{ id: 1, status: 'idle', building_slug: 'tower-a' }, { id: 2, status: 'error', building_slug: 'tower-b' }],
+    roleTemplates: [{ id: 1, source_agent_key: null }, { id: 2, source_agent_key: 'agent-2' }],
+    fleetMemberships: [
+      { agent_id: 1, role_template_id: null, assigned_building_slug: 'tower-x', pool_status: 'bench' },
+      { agent_id: 2, role_template_id: 2, assigned_building_slug: 'tower-b', pool_status: 'active' }
+    ],
+    lifecycleProfiles: [{ agent_id: 1, source_agent_key: null, role_template_id: null, assigned_building_slug: null, lifecycle_status: 'academy' }],
+    trainingCycles: [{ status: 'enrolled' }, { status: 'completed' }],
+    companyMembers: [{ company_id: 14, is_active: true }, { company_id: 14, is_active: true }],
+    tasks: [{ id: 1, company_id: 14, status: 'done' }, { id: 2, company_id: 16, status: 'error' }],
+    missingRepositoryCompanyIds: [14, 15],
+    fleetConfig: { target_capacity: 650 }
+  });
+
+  assert.equal(audit.expected.active_companies, 37);
+  assert.equal(audit.actual.companies.active_scope, 37);
+  assert.equal(audit.actual.companies.legacy_demo, 13);
+  assert.equal(audit.actual.role_templates.missing_source_agent_key, 1);
+  assert.equal(audit.actual.fleet_memberships.missing_role_template, 1);
+  assert.equal(audit.actual.fleet_memberships.building_mismatch, 1);
+  assert.equal(audit.actual.lifecycle_profiles.missing_source_agent_key, 1);
+  assert.equal(audit.actual.academy.completed, 1);
+  assert.equal(audit.actual.staffing.active_company_memberships, 2);
+  assert.equal(audit.missing_repository_company_ids.length, 2);
+  assert.ok(audit.findings.some(item => item.key === 'company_staffing' && item.gap === 1478));
+  assert.ok(audit.findings.some(item => item.key === 'company_task_coverage' && item.gap === 36));
+});
+
+test('audit_scope bridge action does not require a task ID or lease', () => {
+  assert.deepEqual(validateVyomBridgeAction({ action: 'audit_scope' }), { action: 'audit_scope' });
 });
 
 test('Vyom lifecycle migration has balanced function bodies and source-revision guards', () => {
