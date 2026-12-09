@@ -236,7 +236,21 @@ export function buildVyomScopeTaskDrafts(companies = []) {
           'Do not invent completed capabilities, reuse another company repository, use Vyom Construction employees, or mark complete without server-verified evidence.'
         ].join(' ')
       };
-    });
+    })
+    .concat([{
+      scope_key: 'autopolis-royal-v3:company:18:citywide-db-v1',
+      title: 'Autopolis citywide data integrity and completion remediation',
+      company_id: 18,
+      deliverable_type: 'code',
+      priority: 'high',
+      description: [
+        'Permanent citywide Autopolis Royal V3 database remediation task, routed through the explicitly mapped Royal Palace HQ company repository.',
+        'Audit the canonical database and master plan targets: 51 buildings, 37 active companies, 538 role templates, 2,054 agents, 1,480 active company seats, 520 reserve seats and 2,000 completed Academy training cycles.',
+        'Create test-first, reversible migration code and deterministic repair scripts for verified gaps in source mappings, staffing, fleet allocation, building assignments and Academy completion.',
+        'Use only canonical source-agent keys and verified records. Never fabricate agents, invent role mappings, assign unknown identities, or mark enrolled training as completed.',
+        'Publish a draft pull request with schema compatibility checks, before/after SQL assertions, rollback plan and CI evidence. Never apply migrations, modify production data, merge or deploy.'
+      ].join(' ')
+    }]);
 }
 
 export function buildAutopolisScopeAudit(input = {}) {
