@@ -129,7 +129,7 @@ test('reads only the caller team branch when a non-main ref is requested', async
 });
 
 test('truncates oversized source chunks and reports the next readable line', async () => {
-  const content = Array.from({ length: 120 }, () => 'x'.repeat(100)).join('\n');
+  const content = Array.from({ length: 120 }, () => 'x'.repeat(1000)).join('\n');
   const result = await readRepositoryFile('server.js', {
     fetchImpl: async () => ({ status: 200, ok: true, text: async () => content }),
     maxLines: 120,
