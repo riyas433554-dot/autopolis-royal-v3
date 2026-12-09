@@ -1,6 +1,9 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import supabase from './db-client.js';
+import { createOwnerAuthorizer } from '../owner-auth.js';
+
+const authorizeOwner = createOwnerAuthorizer({ supabaseClient: supabase });
 import { getLlmConfig, callChatCompletion, responseText } from './llm-runtime.js';
 
 const ECC_REPO = 'affaan-m/ECC';
@@ -131,6 +134,8 @@ export default async function handler(req, res) {
 
   try {
     if (req.method === 'GET') {
+      const owner = await authorizeOwner(req, { allowInternalToken: false });
+      if (!owner.ok) return res.status(owner.status).json({ error: owner.error });
       const { data, error } = await supabase
         .from('agent_lifecycle_profiles')
         .select('*, agent:agents(id,name,code,role,department,building_slug,status,current_task), company:companies(id,name,building_slug)')
