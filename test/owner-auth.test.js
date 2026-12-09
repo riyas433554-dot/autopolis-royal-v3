@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createOwnerAuthorizer } from '../api/owner-auth.js';
+import { createOwnerAuthorizer } from '../owner-auth.js';
 
 function makeRequest(authorization) {
   return { headers: authorization ? { authorization } : {} };
