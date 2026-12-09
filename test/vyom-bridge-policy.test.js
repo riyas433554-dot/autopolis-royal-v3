@@ -166,6 +166,18 @@ test('Vyom mission eligibility excludes Vyom Construction and already-assigned t
   assert.equal(isVyomEligibleTask({ status: 'running', assigned_agent_id: null, company_id: 5 }), false);
 });
 
+test('Vyom may reclaim only unassigned queued tasks or failed tasks whose previous agent is idle/error', () => {
+  const base = { id: 42, company_id: 5, team_id: null, status: 'queued', assigned_agent_id: null };
+  assert.equal(isVyomEligibleTask(base), true);
+  assert.equal(isVyomEligibleTask({ ...base, status: 'error', assigned_agent_id: 86, assigned_agent: { status: 'error' } }), true);
+  assert.equal(isVyomEligibleTask({ ...base, status: 'error', assigned_agent_id: 81, assigned_agent: { status: 'idle' } }), true);
+  assert.equal(isVyomEligibleTask({ ...base, status: 'error', assigned_agent_id: 86, assigned_agent: { status: 'running' } }), false);
+  assert.equal(isVyomEligibleTask({ ...base, status: 'queued', assigned_agent_id: 86, assigned_agent: { status: 'error' } }), false);
+  assert.equal(isVyomEligibleTask({ ...base, status: 'error', error: 'Superseded by retry task #23' }), false);
+  assert.equal(isVyomEligibleTask({ ...base, status: 'blocked' }), false);
+  assert.equal(isVyomEligibleTask({ ...base, company_id: 16 }), false);
+});
+
 test('Vyom lifecycle migration has balanced function bodies and source-revision guards', () => {
   const sql = readFileSync(new URL('../supabase/migrations/20261209000100_vyom_external_task_lifecycle.sql', import.meta.url), 'utf8');
   const count = marker => sql.split(marker).length - 1;
