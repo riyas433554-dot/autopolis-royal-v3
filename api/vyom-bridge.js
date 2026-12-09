@@ -12,7 +12,7 @@ import {
 } from './repository-access.js';
 import { normalizeArtifactPath, artifactMimeType, validateArtifactContent } from './artifact-utils.js';
 
-const TASK_FIELDS = 'id,title,description,status,progress,priority,deliverable_type,agent_name,building_slug,company_id,team_id,assigned_agent_id,parent_task_id,created_at,started_at,completed_at,error,vyom_source_revision';
+const TASK_FIELDS = 'id,title,description,status,progress,priority,deliverable_type,agent_name,building_slug,company_id,team_id,assigned_agent_id,parent_task_id,created_at,started_at,completed_at,error,attempts,vyom_source_revision';
 
 function unauthorized(res) {
   return res.status(401).json({ error: 'Unauthorized bridge request' });
