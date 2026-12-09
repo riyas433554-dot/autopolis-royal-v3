@@ -257,6 +257,7 @@ export function buildAutopolisScopeAudit(input = {}) {
     return counts;
   }, {});
   const completedTraining = trainingCycles.filter(cycle => String(cycle.status || '').toLowerCase() === 'completed').length;
+  const reserveCandidates = fleetMemberships.filter(item => String(item.pool_status || '').toLowerCase() === 'bench').length;
   const roleTemplatesMissingSource = roleTemplates.filter(item => !String(item.source_agent_key || '').trim()).length;
   const membershipsMissingRole = fleetMemberships.filter(item => item.role_template_id == null).length;
   const lifecycleMissingSource = lifecycleProfiles.filter(item => !String(item.source_agent_key || '').trim()).length;
@@ -274,6 +275,37 @@ export function buildAutopolisScopeAudit(input = {}) {
     if (gap > 0) findings.push({ key, severity, title, summary, actual, expected, gap });
   };
 
+  addFinding('active_company_scope', 'critical',
+    'Active company count differs from the master plan',
+    'Reconcile the 37 active newer companies (IDs 14–50); legacy/demo companies are not part of this scope.',
+    activeCompanies.length, 37, Math.abs(activeCompanies.length - 37));
+  addFinding('building_count', 'high',
+    'Building count differs from the master plan',
+    'Reconcile the building inventory to the 51-building target.',
+    buildings.length, 51, Math.abs(buildings.length - 51));
+  addFinding('agent_count', 'high',
+    'Agent count differs from the master plan',
+    'Reconcile the agent inventory to the 2,054-agent target.',
+    agents.length, 2054, Math.abs(agents.length - 2054));
+  addFinding('role_template_count', 'high',
+    'Role-template count differs from the master plan',
+    'Reconcile the role-template catalogue to the 538-template target.',
+    roleTemplates.length, 538, Math.abs(roleTemplates.length - 538));
+  addFinding('reserve_pool_alignment', 'high',
+    'Reserve pool does not match the 520-seat target',
+    'Reconcile bench/reserve membership to the 520-agent reserve allocation.',
+    reserveCandidates, 520, Math.abs(reserveCandidates - 520));
+  if (input.fleetConfig?.target_capacity != null && Number(input.fleetConfig.target_capacity) !== 2000) {
+    findings.push({
+      key: 'fleet_capacity_configuration',
+      severity: 'medium',
+      title: 'Fleet capacity configuration differs from the Academy target',
+      summary: 'Review whether the current fleet capacity setting should be aligned with the 2,000-profile Academy target before changing it.',
+      actual: Number(input.fleetConfig.target_capacity),
+      expected: 2000,
+      gap: Math.abs(Number(input.fleetConfig.target_capacity) - 2000)
+    });
+  }
   addFinding('role_template_source_mapping', 'critical',
     'Role templates lack source-agent mappings',
     'Map each role template to its canonical source agent before staffing or training agents.',
@@ -344,6 +376,7 @@ export function buildAutopolisScopeAudit(input = {}) {
       role_templates: { total: roleTemplates.length, missing_source_agent_key: roleTemplatesMissingSource },
       fleet_memberships: {
         total: fleetMemberships.length,
+        reserve_candidates: reserveCandidates,
         missing_role_template: membershipsMissingRole,
         building_mismatch: buildingMismatches.length,
         pool_statuses: fleetPoolStatuses
