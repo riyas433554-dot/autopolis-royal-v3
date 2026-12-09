@@ -4,7 +4,9 @@ create schema if not exists autopolis_private;
 alter table public.tasks
   add column if not exists vyom_source_revision uuid,
   add column if not exists vyom_claimed_revision uuid,
-  add column if not exists vyom_previous_assigned_agent_id integer;
+  add column if not exists vyom_previous_assigned_agent_id integer,
+  add column if not exists vyom_attempts integer not null default 0,
+  add column if not exists vyom_last_progress integer not null default 0;
 
 update public.tasks
 set vyom_source_revision = gen_random_uuid()
@@ -112,7 +114,7 @@ begin
     return jsonb_build_object('claimed', true, 'task', to_jsonb(t), 'duplicate', true);
   end if;
 
-  if coalesce(t.attempts, 0) >= 5
+  if coalesce(t.vyom_attempts, 0) >= 5
      or t.status not in ('queued', 'error')
      or coalesce(t.error, '') ilike '%superseded%'
      or t.vyom_source_revision <> p_source_revision then
@@ -127,6 +129,7 @@ begin
     error = null,
     result = null,
     attempts = coalesce(attempts, 0) + 1,
+    vyom_attempts = coalesce(vyom_attempts, 0) + 1,
     agent_name = 'Vyom',
     vyom_previous_assigned_agent_id = coalesce(vyom_previous_assigned_agent_id, assigned_agent_id),
     assigned_agent_id = null,
@@ -151,7 +154,8 @@ as $$
 begin
   update public.tasks set
     lease_expires_at = p_now + interval '10 minutes',
-    progress = greatest(progress, least(90, greatest(10, coalesce(p_progress, 10))))
+    progress = greatest(progress, least(90, greatest(10, coalesce(p_progress, 10)))),
+    vyom_last_progress = greatest(coalesce(vyom_last_progress, 0), least(90, greatest(10, coalesce(p_progress, 10))))
   where id = p_task_id and status = 'running' and agent_name = 'Vyom'
     and claimed_agent_id is null and lease_token = p_lease_token
     and lease_expires_at > p_now
@@ -169,17 +173,18 @@ set search_path = pg_catalog, public
 as $$
 begin
   update public.tasks set
-    status = case when coalesce(attempts, 0) < 5 then 'queued' else 'error' end,
+    status = case when coalesce(vyom_attempts, 0) < 5 then 'queued' else 'error' end,
+    vyom_last_progress = greatest(coalesce(vyom_last_progress, 0), coalesce(progress, 0)),
     progress = 0,
     started_at = null,
-    completed_at = case when coalesce(attempts, 0) < 5 then null else p_now end,
+    completed_at = case when coalesce(vyom_attempts, 0) < 5 then null else p_now end,
     claimed_agent_id = null,
     assigned_agent_id = null,
     lease_expires_at = null,
     lease_token = null,
     vyom_claimed_revision = null,
     agent_name = 'Vyom',
-    error = case when coalesce(attempts, 0) < 5
+    error = case when coalesce(vyom_attempts, 0) < 5
       then left(coalesce(p_reason, 'Vyom released task'), 500)
       else left('Vyom reached the five-attempt safety limit. Owner review required. Last error: ' || coalesce(p_reason, 'execution failed'), 500) end
   where id = p_task_id and status = 'running' and agent_name = 'Vyom'
@@ -278,6 +283,7 @@ begin
   update public.tasks set
     status = 'done',
     progress = 100,
+    vyom_last_progress = 100,
     completed_at = p_now,
     result = left(coalesce(p_result, 'Completed by Vyom with verified evidence'), 5000),
     error = null,
@@ -303,21 +309,25 @@ as $$
 declare n integer;
 begin
   update public.tasks set
-    status = case when coalesce(attempts, 0) < 5 then 'queued' else 'error' end,
+    status = case when coalesce(vyom_attempts, 0) < 5 then 'queued' else 'error' end,
+    vyom_last_progress = greatest(coalesce(vyom_last_progress, 0), coalesce(progress, 0)),
     progress = 0,
     started_at = null,
-    completed_at = case when coalesce(attempts, 0) < 5 then null else p_now end,
-    error = case when coalesce(attempts, 0) < 5
-      then 'Previous Vyom lease expired; retry will reconcile existing artifacts and draft PR.'
-      else 'Vyom lease expired after five attempts. Owner review is required before retry.' end,
+    completed_at = case when coalesce(vyom_attempts, 0) < 5 then null else p_now end,
+    error = case when coalesce(vyom_attempts, 0) < 5
+      then 'Previous worker lease expired; Vyom will recover the task and reconcile existing artifacts and draft PR.'
+      else 'Vyom lease expired after five Vyom attempts. Owner review is required before retry.' end,
+    vyom_previous_assigned_agent_id = coalesce(vyom_previous_assigned_agent_id, assigned_agent_id),
+    assigned_agent_id = null,
     claimed_agent_id = null,
     lease_expires_at = null,
     lease_token = null,
-    vyom_claimed_revision = null
-  where status = 'running' and agent_name = 'Vyom' and claimed_agent_id is null
-    and vyom_claimed_revision is not null
-    and lease_expires_at is not null and lease_expires_at < p_now;
-
+    vyom_claimed_revision = null,
+    agent_name = null
+  where status in ('running', 'in_progress', 'executing')
+    and lease_token is not null
+    and lease_expires_at is not null
+    and lease_expires_at <= p_now;
   get diagnostics n = row_count;
   return n;
 end
