@@ -38,13 +38,13 @@ test('resolves repository bindings only from explicit team/company map entries',
   assert.equal(teamRepositoryBranch('company-10'), 'work/vyom-repair/company-10');
 });
 
-test('fails closed for missing or malformed repository map entries', () => {
+test('fails closed for missing or malformed repository map entries', async () => {
   const previous = process.env.AUTOPOLIS_VYOM_REPOSITORY_MAP;
   try {
     process.env.AUTOPOLIS_VYOM_REPOSITORY_MAP = JSON.stringify({ teams: {}, companies: {} });
     assert.equal(getTeamRepository(TEAM_ID), null);
-    assert.throws(
-      () => ensureTeamRepositoryBranch(TEAM_ID, { token: 'x'.repeat(40) }),
+    await assert.rejects(
+      ensureTeamRepositoryBranch(TEAM_ID, { token: 'x'.repeat(40) }),
       error => error.code === 'autopolis_vyom_repository_binding_missing'
     );
     process.env.AUTOPOLIS_VYOM_REPOSITORY_MAP = '{invalid-json';
@@ -166,6 +166,7 @@ test('reads only the caller team branch when a non-main ref is requested', async
 test('truncates oversized source chunks and reports the next readable line', async () => {
   const content = Array.from({ length: 120 }, () => 'x'.repeat(1000)).join('\n');
   const result = await readRepositoryFile('server.js', {
+    teamId: TEAM_ID,
     fetchImpl: async () => ({ status: 200, ok: true, text: async () => content }),
     maxLines: 120,
   });
@@ -243,6 +244,7 @@ test('opens one draft PR for the team branch and reuses an existing open PR', as
 
 test('reports a missing repository file as a safe new-file target', async () => {
   const result = await readRepositoryFile('missing.js', {
+    teamId: TEAM_ID,
     fetchImpl: async () => ({ status: 404, ok: false, text: async () => '' }),
   });
   assert.equal(result.exists, false);
