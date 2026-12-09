@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { isBridgeAuthorized, validateBridgeTask, validateVyomBridgeAction, isVyomEligibleTask, isVyomBacklogVisibleTask, buildAutopolisScopeAudit, buildVyomScopeTaskDrafts } from '../api/vyom-bridge-policy.js';
+import { isBridgeAuthorized, validateBridgeTask, validateVyomBridgeAction, isVyomEligibleTask, isVyomBacklogVisibleTask, buildAutopolisScopeAudit, buildVyomScopeTaskDrafts, isArtifactFromCurrentAttempt } from '../api/vyom-bridge-policy.js';
 
 test('bridge auth rejects missing configuration and wrong tokens', () => {
   const token = 's'.repeat(40);
@@ -199,6 +199,28 @@ test('Vyom may reclaim only unassigned queued tasks or failed tasks whose previo
 });
 
 
+
+
+test('artifact verification rejects files not updated during the current task attempt', () => {
+  const startedAt = '2026-12-09T16:00:00.000Z';
+  assert.equal(isArtifactFromCurrentAttempt({
+    size_bytes: 100,
+    updated_at: '2026-12-09T16:00:00.001Z'
+  }, startedAt), true);
+  assert.equal(isArtifactFromCurrentAttempt({
+    size_bytes: 100,
+    updated_at: '2026-12-09T15:59:59.999Z'
+  }, startedAt), false);
+  assert.equal(isArtifactFromCurrentAttempt({
+    size_bytes: 100,
+    updated_at: startedAt
+  }, startedAt), false);
+  assert.equal(isArtifactFromCurrentAttempt({
+    size_bytes: 0,
+    updated_at: '2026-12-09T16:00:00.001Z'
+  }, startedAt), false);
+  assert.equal(isArtifactFromCurrentAttempt({ size_bytes: 100 }, startedAt), false);
+});
 
 test('scope task generation creates one idempotent code task per active company and excludes Vyom Construction', () => {
   const companies = [
