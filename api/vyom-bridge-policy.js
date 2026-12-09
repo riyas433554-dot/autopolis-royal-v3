@@ -184,13 +184,32 @@ export function validateVyomBridgeAction(body = {}) {
 
 const VYOM_CONSTRUCTION_COMPANY_ID = 16;
 const VYOM_CONSTRUCTION_TEAM_ID = '14f3c3a4-2862-4985-a43b-f0c9be8ac8c9';
+const LEGACY_COMPANY_MIN_ID = 1;
+const LEGACY_COMPANY_MAX_ID = 13;
+
+function isExcludedAutopolisTaskScope(task = {}) {
+  const companyId = task.company_id == null ? null : Number(task.company_id);
+  return (companyId != null && companyId >= LEGACY_COMPANY_MIN_ID && companyId <= LEGACY_COMPANY_MAX_ID) ||
+    companyId === VYOM_CONSTRUCTION_COMPANY_ID ||
+    String(task.team_id || '') === VYOM_CONSTRUCTION_TEAM_ID;
+}
+
+function isSupersededTask(task = {}) {
+  return task.superseded_at != null || task.superseded_by_task_id != null ||
+    /superseded/i.test(String(task.error || ''));
+}
+
+export function isVyomBacklogVisibleTask(task = {}) {
+  if (!task || !Number.isSafeInteger(Number(task.id)) || Number(task.id) <= 0) return false;
+  if (!['queued', 'error', 'awaiting_preview', 'awaiting_review'].includes(String(task.status || ''))) return false;
+  if (isExcludedAutopolisTaskScope(task) || isSupersededTask(task)) return false;
+  return true;
+}
 
 export function isVyomEligibleTask(task = {}) {
   if (!task || !Number.isSafeInteger(Number(task.id)) || Number(task.id) <= 0) return false;
   if (!['queued', 'error'].includes(String(task.status || ''))) return false;
-  if (Number(task.company_id) === VYOM_CONSTRUCTION_COMPANY_ID ||
-      String(task.team_id || '') === VYOM_CONSTRUCTION_TEAM_ID) return false;
-  if (/superseded/i.test(String(task.error || ''))) return false;
+  if (isExcludedAutopolisTaskScope(task) || isSupersededTask(task)) return false;
   if (task.assigned_agent_id != null) {
     if (task.status !== 'error') return false;
     if (!['idle', 'error'].includes(String(task.assigned_agent?.status || '').toLowerCase())) return false;
