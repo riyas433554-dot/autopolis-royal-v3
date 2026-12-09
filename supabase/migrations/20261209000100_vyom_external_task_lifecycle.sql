@@ -345,3 +345,82 @@ grant execute on function public.fail_vyom_task(integer, text, text, timestamptz
 grant execute on function public.record_vyom_task_verification(integer, text, jsonb, timestamptz) to service_role;
 grant execute on function public.complete_vyom_task(integer, text, uuid, text, timestamptz) to service_role;
 grant execute on function public.recover_stale_vyom_tasks(timestamptz) to service_role;
+
+alter table public.tasks
+  add column if not exists vyom_scope_key text;
+
+create unique index if not exists tasks_vyom_scope_key_uidx
+  on public.tasks(vyom_scope_key)
+  where vyom_scope_key is not null;
+
+create or replace function public.ensure_vyom_scope_tasks(p_items jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $scope$
+declare
+  item jsonb;
+  v_company_id integer;
+  v_scope_key text;
+  v_title text;
+  v_description text;
+  v_task_id integer;
+  v_created boolean;
+  v_results jsonb := '[]'::jsonb;
+  v_count integer := 0;
+begin
+  if jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) > 50 then
+    raise exception 'Vyom scope tasks must be an array of at most 50 items';
+  end if;
+
+  for item in select value from jsonb_array_elements(p_items)
+  loop
+    v_count := v_count + 1;
+    v_company_id := (item->>'company_id')::integer;
+    v_scope_key := item->>'scope_key';
+    v_title := item->>'title';
+    v_description := item->>'description';
+
+    if v_company_id is null or v_company_id < 14 or v_company_id > 50 or v_company_id = 16
+       or v_scope_key is distinct from ('autopolis-royal-v3:company:' || v_company_id::text || ':baseline-v1')
+       or coalesce(length(btrim(v_title)), 0) not between 1 and 120
+       or coalesce(length(btrim(v_description)), 0) not between 1 and 5000
+       or item->>'deliverable_type' is distinct from 'code'
+       or item->>'priority' is distinct from 'high' then
+      raise exception 'Invalid Vyom Autopolis scope task at item %', v_count;
+    end if;
+
+    v_task_id := null;
+    insert into public.tasks (
+      title, description, status, progress, priority, company_id,
+      agent_name, deliverable_type, attempts, vyom_scope_key
+    ) values (
+      btrim(v_title), btrim(v_description), 'queued', 0, 'high', v_company_id,
+      'Vyom', 'code', 0, v_scope_key
+    )
+    on conflict (vyom_scope_key) where vyom_scope_key is not null do nothing
+    returning id into v_task_id;
+
+    v_created := v_task_id is not null;
+    if not v_created then
+      select id into v_task_id from public.tasks where vyom_scope_key = v_scope_key;
+    end if;
+
+    if v_task_id is null then
+      raise exception 'Vyom scope task idempotency lookup failed for company %', v_company_id;
+    end if;
+
+    v_results := v_results || jsonb_build_array(jsonb_build_object(
+      'scope_key', v_scope_key,
+      'task_id', v_task_id,
+      'created', v_created
+    ));
+  end loop;
+
+  return jsonb_build_object('count', v_count, 'tasks', v_results);
+end
+$scope$;
+
+revoke all on function public.ensure_vyom_scope_tasks(jsonb) from public, anon, authenticated;
+grant execute on function public.ensure_vyom_scope_tasks(jsonb) to service_role;
