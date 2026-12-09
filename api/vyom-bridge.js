@@ -44,6 +44,24 @@ async function activeTask(taskId, leaseToken, now = new Date()) {
   return data;
 }
 
+function repositoryScope(task) {
+  if (task?.team_id) return String(task.team_id);
+  if (task?.company_id != null && Number.isSafeInteger(Number(task.company_id)) && Number(task.company_id) > 0) {
+    return 'company-' + Number(task.company_id);
+  }
+  return null;
+}
+
+function requireRepositoryBinding(scopeId) {
+  if (!scopeId || !getTeamRepository(scopeId)) {
+    const error = new Error('AUTOPOLIS_VYOM_REPOSITORY_MAP has no approved repository binding for this task');
+    error.statusCode = 503;
+    error.code = 'autopolis_vyom_repository_binding_missing';
+    throw error;
+  }
+  return scopeId;
+}
+
 function githubToken() {
   const token = String(process.env.AUTOPOLIS_VYOM_GITHUB_TOKEN || '').trim();
   if (!token) {
@@ -186,13 +204,14 @@ async function runAction(action) {
     let serverEvidence;
     if (codeTypes.has(String(task.deliverable_type || '').toLowerCase())) {
       const number = Number(action.evidence.pull_request?.number);
-      if (!Number.isSafeInteger(number) || number <= 0 || !task.team_id) {
-        const invalid = new Error('A scoped team draft pull request is required for code-task verification');
+      const scopeId = requireRepositoryBinding(repositoryScope(task));
+      if (!Number.isSafeInteger(number) || number <= 0) {
+        const invalid = new Error('A scoped draft pull request is required for code-task verification');
         invalid.statusCode = 409;
         invalid.code = 'vyom_pull_request_evidence_required';
         throw invalid;
       }
-      const github = await verifyTeamRepositoryPullRequest(String(task.team_id), number, {
+      const github = await verifyTeamRepositoryPullRequest(scopeId, number, {
         token: githubToken(),
       });
       if (!github.verified) {
@@ -235,32 +254,20 @@ async function runAction(action) {
 
   const task = await activeTask(action.task_id, action.lease_token, now);
   if (action.action === 'list_repository_files') {
-    if (!task.team_id) {
-      const error = new Error('This task has no approved team/repository binding');
-      error.statusCode = 409;
-      error.code = 'vyom_repository_binding_missing';
-      throw error;
-    }
-    const teamId = String(task.team_id);
-    const branch = await ensureTeamRepositoryBranch(teamId, { token: githubToken() });
+    const scopeId = requireRepositoryBinding(repositoryScope(task));
+    const branch = await ensureTeamRepositoryBranch(scopeId, { token: githubToken() });
     return listRepositoryFiles(action.path, {
-      teamId,
+      teamId: scopeId,
       ref: branch.branch,
       maxEntries: action.max_entries,
     });
   }
 
   if (action.action === 'read_repository_file') {
-    if (!task.team_id) {
-      const error = new Error('This task has no approved team/repository binding');
-      error.statusCode = 409;
-      error.code = 'vyom_repository_binding_missing';
-      throw error;
-    }
-    const teamId = String(task.team_id);
-    const branch = await ensureTeamRepositoryBranch(teamId, { token: githubToken() });
+    const scopeId = requireRepositoryBinding(repositoryScope(task));
+    const branch = await ensureTeamRepositoryBranch(scopeId, { token: githubToken() });
     return readRepositoryFile(action.path, {
-      teamId,
+      teamId: scopeId,
       ref: branch.branch,
       startLine: action.start_line,
       maxLines: action.max_lines,
@@ -268,19 +275,14 @@ async function runAction(action) {
   }
 
   if (action.action === 'write_repository_file') {
-    if (!task.team_id) {
-      const error = new Error('This task has no approved team/repository binding');
-      error.statusCode = 409;
-      error.code = 'vyom_repository_binding_missing';
-      throw error;
-    }
-    if (!isAllowedRepositoryWritePath(action.path, String(task.team_id))) {
-      const error = new Error('Repository write path is outside the team allowlist');
+    const scopeId = requireRepositoryBinding(repositoryScope(task));
+    if (!isAllowedRepositoryWritePath(action.path, scopeId)) {
+      const error = new Error('Repository write path is outside the approved scope allowlist');
       error.statusCode = 403;
       error.code = 'vyom_repository_path_blocked';
       throw error;
     }
-    return writeTeamRepositoryFile(String(task.team_id), action.path, action.content, action.message, {
+    return writeTeamRepositoryFile(scopeId, action.path, action.content, action.message, {
       token: githubToken(),
     });
   }
@@ -299,14 +301,9 @@ async function runAction(action) {
   }
 
   if (action.action === 'open_pull_request') {
-    if (!task.team_id) {
-      const error = new Error('This task has no approved team/repository binding');
-      error.statusCode = 409;
-      error.code = 'vyom_repository_binding_missing';
-      throw error;
-    }
+    const scopeId = requireRepositoryBinding(repositoryScope(task));
     return openTeamRepositoryPullRequest(
-      String(task.team_id),
+      scopeId,
       action.title,
       action.body,
       { token: githubToken() },
