@@ -127,6 +127,14 @@ begin
         "priority":"high"
       },
       {
+        "scope_key":"autopolis-royal-v3:company:16:baseline-v1",
+        "title":"Autopolis company 16 baseline",
+        "description":"Inspect the company repository and produce a tested draft PR.",
+        "company_id":16,
+        "deliverable_type":"code",
+        "priority":"high"
+      },
+      {
         "scope_key":"autopolis-royal-v3:company:18:citywide-db-v1",
         "title":"Autopolis citywide database remediation",
         "description":"Build reviewed migration code and tests; do not apply production changes.",
