@@ -74,6 +74,7 @@ export function isVyomBacklogVisibleTask(task = {}) {
 export function validateVyomBridgeAction(body = {}) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('body must be an object');
   const action = typeof body.action === 'string' ? body.action.trim() : '';
+  if (action === 'audit_scope') return { action };
   const id = taskId(body.task_id);
 
   if (action === 'claim') {
@@ -215,4 +216,154 @@ export function isVyomEligibleTask(task = {}) {
     if (!['idle', 'error'].includes(String(task.assigned_agent?.status || '').toLowerCase())) return false;
   }
   return true;
+}
+
+
+export function buildAutopolisScopeAudit(input = {}) {
+  const companies = Array.isArray(input.companies) ? input.companies : [];
+  const buildings = Array.isArray(input.buildings) ? input.buildings : [];
+  const agents = Array.isArray(input.agents) ? input.agents : [];
+  const roleTemplates = Array.isArray(input.roleTemplates) ? input.roleTemplates : [];
+  const fleetMemberships = Array.isArray(input.fleetMemberships) ? input.fleetMemberships : [];
+  const lifecycleProfiles = Array.isArray(input.lifecycleProfiles) ? input.lifecycleProfiles : [];
+  const trainingCycles = Array.isArray(input.trainingCycles) ? input.trainingCycles : [];
+  const companyMembers = Array.isArray(input.companyMembers) ? input.companyMembers : [];
+  const tasks = Array.isArray(input.tasks) ? input.tasks : [];
+  const missingRepositoryCompanyIds = Array.isArray(input.missingRepositoryCompanyIds)
+    ? input.missingRepositoryCompanyIds.map(Number).filter(Number.isSafeInteger)
+    : [];
+  const activeCompanies = companies.filter(company => Number(company.id) >= 14 && Number(company.id) <= 50);
+  const legacyCompanies = companies.filter(company => Number(company.id) >= 1 && Number(company.id) <= 13);
+  const activeCompanyIds = new Set(activeCompanies.map(company => Number(company.id)));
+  const activeMembers = companyMembers.filter(member => member.is_active === true && activeCompanyIds.has(Number(member.company_id)));
+  const companiesWithMembers = new Set(activeMembers.map(member => Number(member.company_id)));
+  const agentsById = new Map(agents.map(agent => [Number(agent.id), agent]));
+  const buildingMismatches = fleetMemberships.filter(membership => {
+    const agent = agentsById.get(Number(membership.agent_id));
+    if (!agent) return false;
+    return (membership.assigned_building_slug ?? null) !== (agent.building_slug ?? null);
+  });
+  const activeCompanyTasks = tasks.filter(task =>
+    activeCompanyIds.has(Number(task.company_id)) && Number(task.company_id) !== 16 &&
+    !/superseded/i.test(String(task.error || ''))
+  );
+  const companiesWithTasks = new Set(activeCompanyTasks.map(task => Number(task.company_id)));
+  const companiesWithoutTasks = activeCompanies
+    .filter(company => !companiesWithTasks.has(Number(company.id)))
+    .map(company => ({ id: Number(company.id), name: String(company.name || '') }));
+  const countBy = (items, key) => items.reduce((counts, item) => {
+    const value = String(item?.[key] ?? 'unknown');
+    counts[value] = (counts[value] || 0) + 1;
+    return counts;
+  }, {});
+  const completedTraining = trainingCycles.filter(cycle => String(cycle.status || '').toLowerCase() === 'completed').length;
+  const roleTemplatesMissingSource = roleTemplates.filter(item => !String(item.source_agent_key || '').trim()).length;
+  const membershipsMissingRole = fleetMemberships.filter(item => item.role_template_id == null).length;
+  const lifecycleMissingSource = lifecycleProfiles.filter(item => !String(item.source_agent_key || '').trim()).length;
+  const lifecycleMissingRole = lifecycleProfiles.filter(item => item.role_template_id == null).length;
+  const lifecycleMissingBuilding = lifecycleProfiles.filter(item => !String(item.assigned_building_slug || '').trim()).length;
+  const activeBuildingStatuses = countBy(buildings, 'status');
+  const agentStatuses = countBy(agents, 'status');
+  const fleetPoolStatuses = countBy(fleetMemberships, 'pool_status');
+  const trainingStatuses = countBy(trainingCycles, 'status');
+  const taskStatuses = countBy(tasks, 'status');
+  const activeSeatGap = Math.max(0, 1480 - activeMembers.length);
+  const academyCycleGap = Math.max(0, 2000 - trainingCycles.length);
+  const findings = [];
+  const addFinding = (key, severity, title, summary, actual, expected, gap) => {
+    if (gap > 0) findings.push({ key, severity, title, summary, actual, expected, gap });
+  };
+
+  addFinding('role_template_source_mapping', 'critical',
+    'Role templates lack source-agent mappings',
+    'Map each role template to its canonical source agent before staffing or training agents.',
+    roleTemplates.length - roleTemplatesMissingSource, roleTemplates.length, roleTemplatesMissingSource);
+  addFinding('fleet_role_template_assignment', 'critical',
+    'Fleet memberships lack role templates',
+    'Reconcile fleet memberships against the approved role-template catalogue.',
+    fleetMemberships.length - membershipsMissingRole, fleetMemberships.length, membershipsMissingRole);
+  addFinding('fleet_building_assignment', 'high',
+    'Fleet memberships point to a different building than their agents',
+    'Reconcile each fleet membership building against the canonical agent building assignment.',
+    fleetMemberships.length - buildingMismatches.length, fleetMemberships.length, buildingMismatches.length);
+  addFinding('lifecycle_source_mapping', 'critical',
+    'Lifecycle profiles lack source-agent keys',
+    'Resolve source-agent identity for lifecycle profiles before autonomous staffing.',
+    lifecycleProfiles.length - lifecycleMissingSource, lifecycleProfiles.length, lifecycleMissingSource);
+  addFinding('lifecycle_role_mapping', 'high',
+    'Lifecycle profiles lack role-template assignments',
+    'Map lifecycle profiles to canonical role templates.',
+    lifecycleProfiles.length - lifecycleMissingRole, lifecycleProfiles.length, lifecycleMissingRole);
+  addFinding('lifecycle_building_assignment', 'high',
+    'Lifecycle profiles lack building assignments',
+    'Assign each lifecycle profile to an approved building.',
+    lifecycleProfiles.length - lifecycleMissingBuilding, lifecycleProfiles.length, lifecycleMissingBuilding);
+  addFinding('academy_training_completion', 'critical',
+    'Academy training has no completed cycles',
+    'Complete curriculum, assessment and certification for the Academy cohort; enrolled profiles are not trained agents.',
+    completedTraining, 2000, 2000 - completedTraining);
+  addFinding('academy_cycle_count', 'high',
+    'Academy cohort is short of its target cycle count',
+    'Reconcile the Academy cohort to the 2,000-profile target.',
+    trainingCycles.length, 2000, academyCycleGap);
+  addFinding('company_staffing', 'critical',
+    'Active companies are severely understaffed',
+    'Allocate the planned 1,480 company seats across all 37 active companies.',
+    activeMembers.length, 1480, activeSeatGap);
+  addFinding('company_task_coverage', 'high',
+    'Active companies have no Autopolis execution task',
+    'Create an auditable company-level inspection and remediation task for each uncovered company.',
+    activeCompanies.length - companiesWithoutTasks.length, activeCompanies.length, companiesWithoutTasks.length);
+  addFinding('repository_bindings', 'high',
+    'Active companies lack explicit repository bindings',
+    'Add explicit company-to-repository bindings; never fall back to a shared repository.',
+    activeCompanies.length - missingRepositoryCompanyIds.length, activeCompanies.length, missingRepositoryCompanyIds.length);
+  const maintenanceBuildings = buildings.filter(building => String(building.status || '').toLowerCase() !== 'operational').length;
+  addFinding('building_operations', 'medium',
+    'Buildings are not all operational',
+    'Investigate and restore buildings outside operational status.',
+    buildings.length - maintenanceBuildings, buildings.length, maintenanceBuildings);
+
+  return {
+    mission_id: 'autopolis-royal-v3-completion',
+    scope_version: 1,
+    expected: {
+      buildings: 51,
+      active_companies: 37,
+      legacy_demo_companies: 13,
+      role_templates: 538,
+      agents: 2054,
+      academy_cycles: 2000,
+      company_seats: 1480,
+      reserve_seats: 520
+    },
+    actual: {
+      buildings: { total: buildings.length, statuses: activeBuildingStatuses },
+      companies: { total: companies.length, active_scope: activeCompanies.length, legacy_demo: legacyCompanies.length },
+      agents: { total: agents.length, statuses: agentStatuses },
+      role_templates: { total: roleTemplates.length, missing_source_agent_key: roleTemplatesMissingSource },
+      fleet_memberships: {
+        total: fleetMemberships.length,
+        missing_role_template: membershipsMissingRole,
+        building_mismatch: buildingMismatches.length,
+        pool_statuses: fleetPoolStatuses
+      },
+      lifecycle_profiles: {
+        total: lifecycleProfiles.length,
+        missing_source_agent_key: lifecycleMissingSource,
+        missing_role_template: lifecycleMissingRole,
+        missing_building: lifecycleMissingBuilding
+      },
+      academy: { cycles: trainingCycles.length, completed: completedTraining, statuses: trainingStatuses },
+      staffing: {
+        active_company_memberships: activeMembers.length,
+        companies_with_active_members: companiesWithMembers.size,
+        active_companies_without_tasks: companiesWithoutTasks
+      },
+      fleet_config: input.fleetConfig || null,
+      tasks: { statuses: taskStatuses }
+    },
+    missing_repository_company_ids: missingRepositoryCompanyIds,
+    findings
+  };
 }
