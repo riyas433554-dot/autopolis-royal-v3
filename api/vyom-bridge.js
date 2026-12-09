@@ -222,23 +222,37 @@ async function runAction(action) {
       }
       serverEvidence = { type: 'github_draft_pr_checks', ...github };
     } else {
+      const expectedPaths = Array.isArray(action.evidence.artifacts)
+        ? action.evidence.artifacts.map(item => item.path)
+        : [];
+      if (!expectedPaths.length) {
+        const missing = new Error('Artifact verification must identify the exact private deliverable paths');
+        missing.statusCode = 409;
+        missing.code = 'vyom_artifact_evidence_missing';
+        throw missing;
+      }
       const { data: files, error: filesError } = await supabase.rpc('list_company_artifact_files_for_task', {
         p_task_id: task.id,
       });
       if (filesError) throw filesError;
       const artifacts = Array.isArray(files) ? files : [];
-      const totalBytes = artifacts.reduce((sum, item) => sum + Math.max(0, Number(item.size_bytes) || 0), 0);
-      if (!artifacts.length || totalBytes <= 0) {
-        const missing = new Error('No non-empty private deliverable artifacts were saved for this task');
+      const byPath = new Map(artifacts.map(item => [String(item.path || ''), item]));
+      const expectedArtifacts = expectedPaths.map(path => byPath.get(path));
+      const missingPaths = expectedPaths.filter((path, index) =>
+        !expectedArtifacts[index] || Number(expectedArtifacts[index].size_bytes) <= 0
+      );
+      if (missingPaths.length) {
+        const missing = new Error('One or more submitted private deliverable artifacts are missing or empty');
         missing.statusCode = 409;
         missing.code = 'vyom_artifact_evidence_missing';
         throw missing;
       }
+      const totalBytes = expectedArtifacts.reduce((sum, item) => sum + Math.max(0, Number(item.size_bytes) || 0), 0);
       serverEvidence = {
         type: 'private_artifact_inventory',
-        artifact_count: artifacts.length,
+        artifact_count: expectedArtifacts.length,
         total_bytes: totalBytes,
-        paths: artifacts.map(item => item.path),
+        paths: expectedPaths,
       };
     }
     const verifiedEvidence = { ...action.evidence, server_verification: serverEvidence };
