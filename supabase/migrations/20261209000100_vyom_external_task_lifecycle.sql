@@ -15,7 +15,7 @@ create index if not exists tasks_vyom_lease_idx
   on public.tasks(lease_expires_at)
   where status = 'running' and agent_name = 'Vyom' and lease_token is not null;
 
-create or replace function public.claim_vyom_task(p_task_id integer,p_lease_token text,p_now timestamptz)
+create or replace function public.claim_vyom_task(p_task_id integer,p_lease_token text,p_source_revision timestamptz,p_now timestamptz)
 returns jsonb language plpgsql security definer set search_path = pg_catalog, public as $$
 declare v_task public.tasks%rowtype;
 begin
@@ -108,14 +108,14 @@ begin
   return v_count;
 end $$;
 
-revoke all on function public.claim_vyom_task(integer,text,timestamptz) from public, anon, authenticated;
+revoke all on function public.claim_vyom_task(integer,text,timestamptz,timestamptz) from public, anon, authenticated;
 revoke all on function public.heartbeat_vyom_task(integer,text,integer,timestamptz) from public, anon, authenticated;
 revoke all on function public.release_vyom_task(integer,text,text,timestamptz) from public, anon, authenticated;
 revoke all on function public.fail_vyom_task(integer,text,text,timestamptz) from public, anon, authenticated;
 revoke all on function public.record_vyom_task_verification(integer,text,jsonb,timestamptz) from public, anon, authenticated;
 revoke all on function public.complete_vyom_task(integer,text,uuid,text,timestamptz) from public, anon, authenticated;
 revoke all on function public.recover_stale_vyom_tasks(timestamptz) from public, anon, authenticated;
-grant execute on function public.claim_vyom_task(integer,text,timestamptz) to service_role;
+grant execute on function public.claim_vyom_task(integer,text,timestamptz,timestamptz) to service_role;
 grant execute on function public.heartbeat_vyom_task(integer,text,integer,timestamptz) to service_role;
 grant execute on function public.release_vyom_task(integer,text,text,timestamptz) to service_role;
 grant execute on function public.fail_vyom_task(integer,text,text,timestamptz) to service_role;
@@ -140,6 +140,7 @@ grant execute on function public.recover_stale_vyom_tasks(timestamptz) to servic
     where id=p_task_id and status='queued' and assigned_agent_id is null
       and company_id is distinct from 16
       and team_id is distinct from '14f3c3a4-2862-4985-a43b-f0c9be8ac8c9'::uuid
+      and coalesce(updated_at, created_at) = p_source_revision
     returning * into v_task;
   if not found then return jsonb_build_object('claimed',false,'reason','task_not_eligible'); end if;
   return jsonb_build_object('claimed',true,'task',to_jsonb(v_task),'duplicate',false);
