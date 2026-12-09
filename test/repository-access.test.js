@@ -150,6 +150,31 @@ test('routes the Android Control team to its standalone Vyom Android repository'
   assert.equal(requestedUrl, 'https://raw.githubusercontent.com/riyas433554-dot/vyom-android/main/README.md');
 });
 
+
+test('reads a team task from its explicit parent company repository when no team override exists', async () => {
+  const previous = process.env.AUTOPOLIS_VYOM_REPOSITORY_MAP;
+  let requestedUrl = '';
+  try {
+    process.env.AUTOPOLIS_VYOM_REPOSITORY_MAP = JSON.stringify({
+      teams: {},
+      companies: { '10': 'riyas433554-dot/autopolis-royal-v3' },
+    });
+    const result = await readRepositoryFile('api/agent-run.js', {
+      teamId: TEAM_ID,
+      companyId: 10,
+      fetchImpl: async url => {
+        requestedUrl = String(url);
+        return { status: 200, ok: true, text: async () => 'company repository content' };
+      },
+    });
+    assert.equal(result.repository, 'riyas433554-dot/autopolis-royal-v3');
+    assert.equal(requestedUrl, 'https://raw.githubusercontent.com/riyas433554-dot/autopolis-royal-v3/main/api/agent-run.js');
+  } finally {
+    if (previous === undefined) delete process.env.AUTOPOLIS_VYOM_REPOSITORY_MAP;
+    else process.env.AUTOPOLIS_VYOM_REPOSITORY_MAP = previous;
+  }
+});
+
 test('reads a selected source range only from the explicitly bound repository and main ref', async () => {
   let requestedUrl = '';
   const result = await readRepositoryFile('api/agent-run.js', {
