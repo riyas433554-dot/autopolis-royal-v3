@@ -1,5 +1,5 @@
 import supabase from './db-client.js';
-import { isBridgeAuthorized, validateVyomBridgeAction, isVyomEligibleTask, isVyomBacklogVisibleTask, buildAutopolisScopeAudit } from './vyom-bridge-policy.js';
+import { isBridgeAuthorized, validateVyomBridgeAction, isVyomEligibleTask, isVyomBacklogVisibleTask, buildAutopolisScopeAudit, buildVyomScopeTaskDrafts } from './vyom-bridge-policy.js';
 import {
   getTeamRepository,
   ensureTeamRepositoryBranch,
@@ -152,6 +152,28 @@ async function auditScope() {
   return { audit, configuration_requirements };
 }
 
+async function ensureScopeTasks() {
+  const companies = await selectAuditRows('companies', 'id,name,industry,building_slug');
+  const drafts = buildVyomScopeTaskDrafts(companies);
+  if (!drafts.length) return { generated: 0, existing: 0, tasks: [] };
+  const { data, error } = await supabase.rpc('ensure_vyom_scope_tasks', { p_items: drafts });
+  if (error) {
+    if (['42883', 'PGRST202', 'PGRST204'].includes(error.code)) {
+      const missing = new Error('Vyom lifecycle migration is not installed');
+      missing.statusCode = 503;
+      missing.code = 'autopolis_vyom_lifecycle_not_migrated';
+      throw missing;
+    }
+    throw error;
+  }
+  const tasks = Array.isArray(data?.tasks) ? data.tasks : [];
+  return {
+    generated: tasks.filter(item => item.created === true).length,
+    existing: tasks.filter(item => item.created !== true).length,
+    tasks
+  };
+}
+
 async function listTasks(res) {
   const recovery = await supabase.rpc('recover_stale_vyom_tasks', { p_now: new Date().toISOString() });
   if (recovery.error && ['42883', 'PGRST202', 'PGRST204'].includes(recovery.error.code)) {
@@ -209,6 +231,7 @@ async function listTasks(res) {
 
 async function runAction(action) {
   if (action.action === 'audit_scope') return auditScope();
+  if (action.action === 'ensure_scope_tasks') return ensureScopeTasks();
   const now = new Date();
   if (action.action === 'claim') {
     const leaseToken = action.lease_token;
