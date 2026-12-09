@@ -66,7 +66,7 @@ export function validateVyomBridgeAction(body = {}) {
   const action = typeof body.action === 'string' ? body.action.trim() : '';
   const id = taskId(body.task_id);
 
-  if (action === 'claim') return { action, task_id: id };
+  if (action === 'claim') return { action, task_id: id, lease_token: leaseToken(body.lease_token) };
 
   const lease = leaseToken(body.lease_token);
   if (action === 'heartbeat') {
