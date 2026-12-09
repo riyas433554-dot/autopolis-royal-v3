@@ -55,7 +55,7 @@ test('Vyom lifecycle action validation accepts only a bounded source task ID for
   });
   assert.throws(() => validateVyomBridgeAction({ action: 'claim', task_id: 0, lease_token: lease }), /task_id/);
   assert.throws(() => validateVyomBridgeAction({ action: 'claim', task_id: '42', lease_token: lease }), /task_id/);
-  assert.throws(() => validateVyomBridgeAction({ action: 'claim', task_id: 42 }), /lease/);
+  assert.throws(() => validateVyomBridgeAction({ action: 'claim', task_id: 42, source_revision: revision }), /lease/);
   assert.throws(() => validateVyomBridgeAction({ action: 'claim', task_id: 42, lease_token: lease, source_revision: 'yesterday' }), /source_revision/);
 });
 
@@ -121,7 +121,7 @@ test('Vyom complete requires server-issued verification evidence ID', () => {
   assert.throws(() => validateVyomBridgeAction({
     action: 'complete', task_id: 42, lease_token: lease, verification_id: 'fake',
   }), /verification/);
-  assert.throws(() => validateVyomBridgeAction({ action: 'invent', task_id: 42 }), /action/);
+  assert.throws(() => validateVyomBridgeAction({ action: 'invent', task_id: 42, lease_token: lease }), /action/);
 });
 
 
