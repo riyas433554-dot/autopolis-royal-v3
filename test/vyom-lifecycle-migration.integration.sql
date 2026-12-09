@@ -75,6 +75,7 @@ declare
   current_status text;
   task_started_at timestamptz;
   artifact_updated_at timestamptz;
+  artifact_lease_token text;
 begin
   payload := public.ensure_vyom_scope_tasks(
     '[
@@ -173,26 +174,50 @@ begin
   end if;
 
   select started_at into task_started_at from public.tasks where id = first_task_id;
-  insert into autopolis_private.company_deliverable_files(task_id, path, content, mime_type, updated_at)
-  values (first_task_id, 'deliverables/current-attempt.md', '# Current attempt', 'text/markdown', task_started_at + interval '1 millisecond');
-  select updated_at into artifact_updated_at
+  payload := public.write_vyom_artifact_file(
+    first_task_id, lease::text, 'deliverables/current-attempt.md',
+    '# Current attempt', 'text/markdown'
+  );
+  select updated_at, vyom_lease_token into artifact_updated_at, artifact_lease_token
   from public.list_company_artifact_files_for_task(first_task_id)
   where path = 'deliverables/current-attempt.md';
-  if artifact_updated_at is null or artifact_updated_at <= task_started_at then
-    raise exception 'Artifact inventory did not expose a current-attempt update timestamp';
+  if artifact_updated_at is null or artifact_lease_token is distinct from lease::text then
+    raise exception 'Artifact inventory did not bind the file to the current lease';
   end if;
-  update autopolis_private.company_deliverable_files
-  set updated_at = task_started_at - interval '1 second'
-  where task_id = first_task_id and path = 'deliverables/current-attempt.md';
-  select updated_at into artifact_updated_at
+
+  begin
+    perform public.write_vyom_artifact_file(
+      first_task_id, '223e4567-e89b-42d3-a456-426614174000',
+      'deliverables/forbidden.md', 'wrong lease', 'text/markdown'
+    );
+    raise exception 'Artifact write with a stale lease should have been rejected';
+  exception when others then
+    if sqlerrm = 'Artifact write with a stale lease should have been rejected' then
+      raise;
+    end if;
+  end;
+
+  perform public.write_company_artifact_file(
+    first_task_id, 'deliverables/current-attempt.md',
+    '# Legacy overwrite', 'text/markdown'
+  );
+  select vyom_lease_token into artifact_lease_token
   from public.list_company_artifact_files_for_task(first_task_id)
   where path = 'deliverables/current-attempt.md';
-  if artifact_updated_at >= task_started_at then
-    raise exception 'Stale artifact timestamp was not preserved for server-side rejection';
+  if artifact_lease_token is not null then
+    raise exception 'Legacy artifact writer did not invalidate the Vyom lease binding';
   end if;
-  update autopolis_private.company_deliverable_files
-  set updated_at = now()
-  where task_id = first_task_id and path = 'deliverables/current-attempt.md';
+
+  perform public.write_vyom_artifact_file(
+    first_task_id, lease::text, 'deliverables/current-attempt.md',
+    '# Current attempt restored', 'text/markdown'
+  );
+  select vyom_lease_token into artifact_lease_token
+  from public.list_company_artifact_files_for_task(first_task_id)
+  where path = 'deliverables/current-attempt.md';
+  if artifact_lease_token is distinct from lease::text then
+    raise exception 'Current-attempt artifact lease binding was not restored';
+  end if;
 
   payload := public.record_vyom_task_verification(
     first_task_id,
