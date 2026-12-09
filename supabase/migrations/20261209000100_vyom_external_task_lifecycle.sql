@@ -90,9 +90,18 @@ create or replace function public.recover_stale_vyom_tasks(p_now timestamptz)
 returns integer language plpgsql security definer set search_path = pg_catalog, public as $$
 declare v_count integer;
 begin
-  update public.tasks set status='error',progress=0,completed_at=p_now,
-    error='Vyom lease expired. Inspect saved artifacts and draft PR before retrying.',
-    claimed_agent_id=null,lease_expires_at=null,lease_token=null,updated_at=p_now
+  update public.tasks set
+    status = case when coalesce(attempts, 0) < 5 then 'queued' else 'error' end,
+    progress = 0,
+    started_at = null,
+    completed_at = case when coalesce(attempts, 0) < 5 then null else p_now end,
+    error = case when coalesce(attempts, 0) < 5
+      then 'Previous Vyom lease expired; retry will reconcile existing artifacts and draft PR.'
+      else 'Vyom lease expired after five attempts. Owner review is required before retry.' end,
+    claimed_agent_id = null,
+    lease_expires_at = null,
+    lease_token = null,
+    updated_at = p_now
     where status='running' and agent_name='Vyom' and claimed_agent_id is null
       and lease_expires_at is not null and lease_expires_at<p_now;
   get diagnostics v_count=row_count;
