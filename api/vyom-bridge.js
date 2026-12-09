@@ -12,7 +12,7 @@ import {
 } from './repository-access.js';
 import { normalizeArtifactPath, artifactMimeType, validateArtifactContent } from './artifact-utils.js';
 
-const TASK_FIELDS = 'id,title,description,status,progress,priority,deliverable_type,agent_name,building_slug,company_id,team_id,assigned_agent_id,parent_task_id,created_at,started_at,completed_at,vyom_source_revision';
+const TASK_FIELDS = 'id,title,description,status,progress,priority,deliverable_type,agent_name,building_slug,company_id,team_id,assigned_agent_id,parent_task_id,created_at,started_at,completed_at,error,vyom_source_revision';
 
 function unauthorized(res) {
   return res.status(401).json({ error: 'Unauthorized bridge request' });
@@ -72,24 +72,31 @@ async function listTasks(res) {
   if (companyError) throw companyError;
 
   const { data: rows, error } = await supabase.from('tasks')
-    .select(TASK_FIELDS)
-    .eq('status', 'queued')
-    .is('assigned_agent_id', null)
+    .select(TASK_FIELDS + ',assigned_agent:agents!tasks_assigned_agent_id_fkey(id,status)')
+    .in('status', ['queued', 'error'])
     .order('created_at', { ascending: true })
-    .limit(50);
+    .limit(100);
   if (error) throw error;
 
   const companyNames = new Map((companies || []).map(company => [Number(company.id), company.name]));
   const teamNames = new Map((teams || []).map(team => [String(team.id), team.name]));
   const tasks = (rows || [])
     .filter(isVyomEligibleTask)
-    .map(task => ({
-    ...task,
-    source_revision: task.vyom_source_revision || null,
-    company_name: companyNames.get(Number(task.company_id)) || '',
-    team_name: teamNames.get(String(task.team_id)) || '',
-    target_repository: task.team_id ? getTeamRepository(String(task.team_id)) : null,
-  }));
+    .map(task => {
+      const repository_scope = task.team_id
+        ? String(task.team_id)
+        : task.company_id != null
+          ? 'company-' + Number(task.company_id)
+          : null;
+      return {
+        ...task,
+        source_revision: task.vyom_source_revision || null,
+        company_name: companyNames.get(Number(task.company_id)) || '',
+        team_name: teamNames.get(String(task.team_id)) || '',
+        repository_scope,
+        target_repository: repository_scope ? getTeamRepository(repository_scope) : null,
+      };
+    });
   return res.status(200).json({ tasks, executor: 'Vyom', read_only: true });
 }
 
