@@ -170,9 +170,9 @@ test('Vyom mission eligibility excludes legacy/demo scope, Vyom Construction and
   assert.equal(isVyomEligibleTask({ id: 42, status: 'queued', assigned_agent_id: null, company_id: 14, team_id: 'f22f48dd-2085-4260-9b0e-cdedc11ef20b' }), true);
   assert.equal(isVyomEligibleTask({ id: 43, status: 'queued', assigned_agent_id: null, company_id: 16, team_id: 'f22f48dd-2085-4260-9b0e-cdedc11ef20b' }), false);
   assert.equal(isVyomEligibleTask({ id: 47, status: 'queued', assigned_agent_id: null, company_id: 5, team_id: 'f22f48dd-2085-4260-9b0e-cdedc11ef20b' }), false);
-  assert.equal(isVyomEligibleTask({ id: 44, status: 'queued', assigned_agent_id: null, company_id: 5, team_id: '14f3c3a4-2862-4985-a43b-f0c9be8ac8c9' }), false);
-  assert.equal(isVyomEligibleTask({ id: 45, status: 'queued', assigned_agent_id: 99, company_id: 5, team_id: 'f22f48dd-2085-4260-9b0e-cdedc11ef20b' }), false);
-  assert.equal(isVyomEligibleTask({ id: 46, status: 'running', assigned_agent_id: null, company_id: 5 }), false);
+  assert.equal(isVyomEligibleTask({ id: 44, status: 'queued', assigned_agent_id: null, company_id: 14, team_id: '14f3c3a4-2862-4985-a43b-f0c9be8ac8c9' }), false);
+  assert.equal(isVyomEligibleTask({ id: 45, status: 'queued', assigned_agent_id: 99, company_id: 14, team_id: 'f22f48dd-2085-4260-9b0e-cdedc11ef20b' }), false);
+  assert.equal(isVyomEligibleTask({ id: 46, status: 'running', assigned_agent_id: null, company_id: 14 }), false);
 });
 
 
