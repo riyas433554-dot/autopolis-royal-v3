@@ -8,6 +8,15 @@ const DELIVERABLE_TYPES = new Set([
   'blender', 'vfx', 'cgi', '3d',
 ]);
 
+export function isArtifactFromCurrentAttempt(artifact, startedAt) {
+  const size = Number(artifact?.size_bytes);
+  const attemptStart = Date.parse(startedAt || '');
+  const artifactUpdate = Date.parse(artifact?.updated_at || '');
+  return Number.isFinite(size) && size > 0 &&
+    Number.isFinite(attemptStart) && Number.isFinite(artifactUpdate) &&
+    artifactUpdate > attemptStart;
+}
+
 export function isBridgeAuthorized(header, configuredToken) {
   if (typeof configuredToken !== 'string' || configuredToken.length < 32 ||
       typeof header !== 'string' || !header.startsWith('Bearer ')) return false;
