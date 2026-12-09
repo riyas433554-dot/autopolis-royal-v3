@@ -113,7 +113,7 @@ begin
   );
   if (payload->>'count')::integer <> 2 or
      (select count(*) from public.tasks where vyom_scope_key is not null) <> 2 or
-     (select count(*) from jsonb_array_elements(payload->'tasks') item where item->>'created' = 'true') <> 0 then
+     (select count(*) from jsonb_array_elements(payload->'tasks') as items(value) where value->>'created' = 'true') <> 0 then
     raise exception 'Scope task generation is not idempotent';
   end if;
 
