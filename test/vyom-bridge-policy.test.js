@@ -298,8 +298,8 @@ test('Vyom lifecycle migration has balanced function bodies and source-revision 
   const delimiter = dollar + dollar;
   const taggedDelimiter = dollar + 'vyom' + dollar;
 
-  assert.equal(count('create or replace function '), 10);
-  assert.equal(count('language plpgsql'), 11);
+  assert.equal(count('create or replace function '), 11);
+  assert.equal(count('language plpgsql'), 12);
   assert.equal(count('as ' + delimiter), 7);
   assert.equal(count(delimiter + ';'), 7);
   assert.equal(count(delimiter), 14);
