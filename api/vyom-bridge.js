@@ -52,8 +52,8 @@ function repositoryScope(task) {
   return null;
 }
 
-function requireRepositoryBinding(scopeId) {
-  if (!scopeId || !getTeamRepository(scopeId)) {
+function requireRepositoryBinding(scopeId, companyId = null) {
+  if (!scopeId || !getTeamRepository(scopeId, companyId)) {
     const error = new Error('AUTOPOLIS_VYOM_REPOSITORY_MAP has no approved repository binding for this task');
     error.statusCode = 503;
     error.code = 'autopolis_vyom_repository_binding_missing';
@@ -115,7 +115,7 @@ async function auditScope() {
   }
   for (const team of activeTeams) {
     try {
-      if (!getTeamRepository(String(team.id))) missingRepositoryTeamIds.push(String(team.id));
+      if (!getTeamRepository(String(team.id), Number(team.company_id))) missingRepositoryTeamIds.push(String(team.id));
     } catch {
       repositoryMapValid = false;
       missingRepositoryTeamIds.push(String(team.id));
@@ -212,7 +212,7 @@ async function listTasks(res) {
       let repository_binding_error = null;
       if (repository_scope) {
         try {
-          target_repository = getTeamRepository(repository_scope);
+          target_repository = getTeamRepository(repository_scope, task.company_id);
         } catch (bindingError) {
           repository_binding_error = bindingError?.code || 'autopolis_vyom_repository_binding_missing';
         }
@@ -318,7 +318,7 @@ async function runAction(action) {
     let serverEvidence;
     if (codeTypes.has(String(task.deliverable_type || '').toLowerCase())) {
       const number = Number(action.evidence.pull_request?.number);
-      const scopeId = requireRepositoryBinding(repositoryScope(task));
+      const scopeId = requireRepositoryBinding(repositoryScope(task), task.company_id);
       if (!Number.isSafeInteger(number) || number <= 0) {
         const invalid = new Error('A scoped draft pull request is required for code-task verification');
         invalid.statusCode = 409;
@@ -327,6 +327,7 @@ async function runAction(action) {
       }
       const github = await verifyTeamRepositoryPullRequest(scopeId, number, {
         token: githubToken(),
+        companyId: task.company_id,
       });
       if (!github.verified) {
         const pending = new Error('Draft pull request CI is not verified: ' + github.reason);
@@ -383,9 +384,10 @@ async function runAction(action) {
   const task = await activeTask(action.task_id, action.lease_token, now);
   if (action.action === 'list_repository_files') {
     const scopeId = requireRepositoryBinding(repositoryScope(task));
-    const branch = await ensureTeamRepositoryBranch(scopeId, { token: githubToken() });
+    const branch = await ensureTeamRepositoryBranch(scopeId, { token: githubToken(), companyId: task.company_id });
     return listRepositoryFiles(action.path, {
       teamId: scopeId,
+      companyId: task.company_id,
       ref: branch.branch,
       maxEntries: action.max_entries,
     });
@@ -412,6 +414,7 @@ async function runAction(action) {
     }
     return writeTeamRepositoryFile(scopeId, action.path, action.content, action.message, {
       token: githubToken(),
+      companyId: task.company_id,
     });
   }
 
@@ -434,7 +437,7 @@ async function runAction(action) {
       scopeId,
       action.title,
       action.body,
-      { token: githubToken() },
+      { token: githubToken(), companyId: task.company_id },
     );
   }
 
