@@ -396,6 +396,8 @@ export function buildAutopolisScopeAudit(input = {}) {
       tasks: { statuses: taskStatuses }
     },
     missing_repository_company_ids: missingRepositoryCompanyIds,
+    active_team_ids: activeTeamIds,
+    missing_repository_team_ids: missingRepositoryTeamIds,
     findings
   };
 }
