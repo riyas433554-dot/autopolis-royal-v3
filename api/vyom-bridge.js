@@ -1,5 +1,5 @@
 import supabase from './db-client.js';
-import { isBridgeAuthorized, validateVyomBridgeAction, isVyomEligibleTask, isVyomBacklogVisibleTask } from './vyom-bridge-policy.js';
+import { isBridgeAuthorized, validateVyomBridgeAction, isVyomEligibleTask, isVyomBacklogVisibleTask, buildAutopolisScopeAudit } from './vyom-bridge-policy.js';
 import {
   getTeamRepository,
   ensureTeamRepositoryBranch,
@@ -73,6 +73,65 @@ function githubToken() {
   return token;
 }
 
+
+async function selectAuditRows(table, fields) {
+  const { data, error } = await supabase.from(table).select(fields).range(0, 4999);
+  if (error) throw error;
+  return Array.isArray(data) ? data : [];
+}
+
+async function auditScope() {
+  const [
+    buildings, companies, agents, roleTemplates, fleetMemberships,
+    lifecycleProfiles, trainingCycles, companyMembers, tasks, fleetConfigRows
+  ] = await Promise.all([
+    selectAuditRows('buildings', 'id,status'),
+    selectAuditRows('companies', 'id,name'),
+    selectAuditRows('agents', 'id,status,building_slug'),
+    selectAuditRows('agent_role_templates', 'id,source_agent_key'),
+    selectAuditRows('agent_fleet_memberships', 'agent_id,role_template_id,assigned_building_slug,pool_status'),
+    selectAuditRows('agent_lifecycle_profiles', 'agent_id,source_agent_key,role_template_id,assigned_building_slug,lifecycle_status'),
+    selectAuditRows('agent_training_cycles', 'status'),
+    selectAuditRows('company_members', 'company_id,is_active'),
+    selectAuditRows('tasks', 'id,status,deliverable_type,company_id,error'),
+    selectAuditRows('agent_fleet_config', 'target_capacity,reserve_floor_percent,max_parallel_jobs')
+  ]);
+  const activeCompanyIds = companies
+    .filter(company => Number(company.id) >= 14 && Number(company.id) <= 50)
+    .map(company => Number(company.id));
+  let repositoryMapValid = true;
+  const missingRepositoryCompanyIds = [];
+  for (const companyId of activeCompanyIds) {
+    try {
+      if (!getTeamRepository('company-' + companyId)) missingRepositoryCompanyIds.push(companyId);
+    } catch {
+      repositoryMapValid = false;
+      missingRepositoryCompanyIds.push(companyId);
+    }
+  }
+  const audit = buildAutopolisScopeAudit({
+    buildings, companies, agents, roleTemplates, fleetMemberships, lifecycleProfiles,
+    trainingCycles, companyMembers, tasks, fleetConfig: fleetConfigRows[0] || null,
+    missingRepositoryCompanyIds
+  });
+  audit.actual.repository_map = {
+    valid: repositoryMapValid,
+    active_companies_mapped: activeCompanyIds.length - missingRepositoryCompanyIds.length,
+    active_companies_missing: missingRepositoryCompanyIds.length
+  };
+  const configuration_requirements = missingRepositoryCompanyIds.length
+    ? [{
+        key: 'AUTOPOLIS_VYOM_REPOSITORY_MAP',
+        config_key: 'AUTOPOLIS_VYOM_REPOSITORY_MAP',
+        title: 'Map all 37 active Autopolis companies to their own repositories',
+        destination: 'Autopolis server and Hermes server',
+        missing_company_ids: missingRepositoryCompanyIds,
+        instructions: 'Add an explicit company repository binding for every active company ID 14–50. Do not map unrelated companies to a shared repository.'
+      }]
+    : [];
+  return { audit, configuration_requirements };
+}
+
 async function listTasks(res) {
   const recovery = await supabase.rpc('recover_stale_vyom_tasks', { p_now: new Date().toISOString() });
   if (recovery.error && ['42883', 'PGRST202', 'PGRST204'].includes(recovery.error.code)) {
@@ -119,6 +178,7 @@ async function listTasks(res) {
 }
 
 async function runAction(action) {
+  if (action.action === 'audit_scope') return auditScope();
   const now = new Date();
   if (action.action === 'claim') {
     const leaseToken = action.lease_token;
