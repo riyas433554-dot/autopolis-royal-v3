@@ -216,7 +216,7 @@ test('scope task generation creates one idempotent code task per active company 
   assert.equal(tasks[0].scope_key, 'autopolis-royal-v3:company:14:baseline-v1');
   assert.equal(tasks[0].deliverable_type, 'code');
   assert.equal(tasks[0].priority, 'high');
-  assert.match(tasks[0].description, /mapped company repository/);
+  assert.match(tasks[0].description, /explicitly mapped company repository/);
   assert.match(tasks[0].description, /draft pull request/);
   assert.match(tasks[0].description, /never apply database migrations/);
 });
