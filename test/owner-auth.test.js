@@ -10,7 +10,7 @@ function makeClient(user, error = null) {
   return {
     auth: {
       async getUser(token) {
-        assert.equal(token, 'valid-jwt');
+        if (token !== 'valid-jwt') return { data: { user: null }, error: new Error('invalid token') };
         return { data: { user }, error };
       },
     },
