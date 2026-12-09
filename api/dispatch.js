@@ -1,10 +1,15 @@
 import supabase from './db-client.js';
+import { createOwnerAuthorizer } from './owner-auth.js';
+
+const authorizeOwner = createOwnerAuthorizer({ supabaseClient: supabase });
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
   if (req.method === 'OPTIONS') return res.status(204).end();
+  const owner = await authorizeOwner(req);
+  if (!owner.ok) return res.status(owner.status).json({ error: owner.error });
   try {
     if (req.method === 'GET') {
       const { data, error } = await supabase.from('dispatch_inbox').select('*').order('id', { ascending: false }).limit(80);
