@@ -45,12 +45,15 @@ test('bridge task input rejects unknown deliverable types and clamps text', () =
 
 
 test('Vyom lifecycle action validation accepts only a bounded source task ID for claim', () => {
-  assert.deepEqual(validateVyomBridgeAction({ action: 'claim', task_id: 42, company_id: 16, team_id: 'attacker' }), {
+  const lease = '123e4567-e89b-42d3-a456-426614174000';
+  assert.deepEqual(validateVyomBridgeAction({ action: 'claim', task_id: 42, lease_token: lease, company_id: 16, team_id: 'attacker' }), {
     action: 'claim',
     task_id: 42,
+    lease_token: lease,
   });
-  assert.throws(() => validateVyomBridgeAction({ action: 'claim', task_id: 0 }), /task_id/);
-  assert.throws(() => validateVyomBridgeAction({ action: 'claim', task_id: '42' }), /task_id/);
+  assert.throws(() => validateVyomBridgeAction({ action: 'claim', task_id: 0, lease_token: lease }), /task_id/);
+  assert.throws(() => validateVyomBridgeAction({ action: 'claim', task_id: '42', lease_token: lease }), /task_id/);
+  assert.throws(() => validateVyomBridgeAction({ action: 'claim', task_id: 42 }), /lease/);
 });
 
 test('Vyom heartbeat and release require a valid lease token and bounded progress/reason', () => {
