@@ -135,7 +135,7 @@ test('truncates oversized source chunks and reports the next readable line', asy
     maxLines: 120,
   });
 
-  assert.equal(result.content.length, 9000);
+  assert.equal(result.content.length, 100000);
   assert.equal(result.truncated, true);
   assert.equal(result.has_more, true);
   assert.equal(result.next_start_line, result.line_end + 1);
@@ -206,13 +206,13 @@ test('opens one draft PR for the team branch and reuses an existing open PR', as
   assert.equal(calls, 2);
 });
 
-test('reports missing repository files clearly', async () => {
-  await assert.rejects(
-    readRepositoryFile('missing.js', {
-      fetchImpl: async () => ({ status: 404, ok: false, text: async () => '' }),
-    }),
-    /not found on main/,
-  );
+test('reports a missing repository file as a safe new-file target', async () => {
+  const result = await readRepositoryFile('missing.js', {
+    fetchImpl: async () => ({ status: 404, ok: false, text: async () => '' }),
+  });
+  assert.equal(result.exists, false);
+  assert.equal(result.content, '');
+  assert.equal(result.has_more, false);
 });
 
 
