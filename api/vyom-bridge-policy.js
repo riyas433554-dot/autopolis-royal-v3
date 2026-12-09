@@ -65,7 +65,7 @@ function boundedText(value, name, maxLength) {
 export function validateVyomBridgeAction(body = {}) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('body must be an object');
   const action = typeof body.action === 'string' ? body.action.trim() : '';
-  if (action === 'audit_scope') return { action };
+  if (action === 'audit_scope' || action === 'ensure_scope_tasks') return { action };
   const id = taskId(body.task_id);
 
   if (action === 'claim') {
