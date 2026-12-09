@@ -433,12 +433,12 @@ grant execute on function public.ensure_vyom_scope_tasks(jsonb) to service_role;
 
 drop function if exists public.list_company_artifact_files_for_task(integer);
 create function public.list_company_artifact_files_for_task(p_task_id integer)
-returns table(path text, mime_type text, size_bytes integer, updated_at timestamptz)
+returns table(path text, mime_type text, size_bytes integer, updated_at timestamptz, vyom_lease_token text)
 language sql
 security definer
 set search_path = pg_catalog, autopolis_private
 as $artifact$
-  select f.path, f.mime_type, octet_length(f.content), f.updated_at
+  select f.path, f.mime_type, octet_length(f.content), f.updated_at, f.vyom_lease_token
   from autopolis_private.company_deliverable_files f
   where f.task_id = p_task_id
   order by f.path;
@@ -446,3 +446,103 @@ $artifact$;
 
 revoke all on function public.list_company_artifact_files_for_task(integer) from public, anon, authenticated;
 grant execute on function public.list_company_artifact_files_for_task(integer) to service_role;
+
+alter table autopolis_private.company_deliverable_files
+  add column if not exists vyom_lease_token text;
+
+create or replace function public.write_company_artifact_file(
+  p_task_id integer, p_path text, p_content text, p_mime_type text
+) returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog, autopolis_private
+as $legacy_artifact$
+declare
+  v_count integer;
+  v_bytes bigint;
+begin
+  insert into autopolis_private.company_deliverable_files(task_id, path, content, mime_type)
+  values (p_task_id, p_path, p_content, p_mime_type)
+  on conflict (task_id, path) do update
+    set content = excluded.content,
+        mime_type = excluded.mime_type,
+        vyom_lease_token = null,
+        updated_at = clock_timestamp();
+
+  select count(*), coalesce(sum(octet_length(content)), 0)
+    into v_count, v_bytes
+  from autopolis_private.company_deliverable_files
+  where task_id = p_task_id;
+
+  if v_count > 20 or v_bytes > 500000 then
+    raise exception 'Artifact task limit exceeded: maximum 20 files and 500 KB total';
+  end if;
+
+  return jsonb_build_object('file_count', v_count, 'total_bytes', v_bytes);
+end
+$legacy_artifact$;
+
+create function public.write_vyom_artifact_file(
+  p_task_id integer,
+  p_lease_token text,
+  p_path text,
+  p_content text,
+  p_mime_type text
+) returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog, public, autopolis_private
+as $vyom_artifact$
+declare
+  v_count integer;
+  v_bytes bigint;
+begin
+  if p_task_id is null or p_task_id <= 0
+     or p_lease_token !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
+     or coalesce(length(btrim(p_path)), 0) not between 1 and 500
+     or coalesce(length(p_content), 0) not between 1 and 100000
+     or coalesce(length(btrim(p_mime_type)), 0) not between 1 and 120 then
+    raise exception 'Invalid Vyom artifact write request';
+  end if;
+
+  if not exists (
+    select 1 from public.tasks t
+    where t.id = p_task_id
+      and t.status = 'running'
+      and t.agent_name = 'Vyom'
+      and t.claimed_agent_id is null
+      and t.lease_token = p_lease_token
+      and t.lease_expires_at > clock_timestamp()
+      and t.vyom_claimed_revision = t.vyom_source_revision
+  ) then
+    raise exception 'Vyom artifact write rejected: task lease is invalid or expired';
+  end if;
+
+  insert into autopolis_private.company_deliverable_files(
+    task_id, path, content, mime_type, vyom_lease_token
+  ) values (
+    p_task_id, btrim(p_path), p_content, btrim(p_mime_type), p_lease_token
+  )
+  on conflict (task_id, path) do update
+    set content = excluded.content,
+        mime_type = excluded.mime_type,
+        vyom_lease_token = excluded.vyom_lease_token,
+        updated_at = clock_timestamp();
+
+  select count(*), coalesce(sum(octet_length(content)), 0)
+    into v_count, v_bytes
+  from autopolis_private.company_deliverable_files
+  where task_id = p_task_id;
+
+  if v_count > 20 or v_bytes > 500000 then
+    raise exception 'Artifact task limit exceeded: maximum 20 files and 500 KB total';
+  end if;
+
+  return jsonb_build_object('file_count', v_count, 'total_bytes', v_bytes);
+end
+$vyom_artifact$;
+
+revoke all on function public.write_company_artifact_file(integer, text, text, text) from public, anon, authenticated;
+revoke all on function public.write_vyom_artifact_file(integer, text, text, text, text) from public, anon, authenticated;
+grant execute on function public.write_company_artifact_file(integer, text, text, text) to service_role;
+grant execute on function public.write_vyom_artifact_file(integer, text, text, text, text) to service_role;
