@@ -47,7 +47,7 @@ test('bridge task input rejects unknown deliverable types and clamps text', () =
 
 test('Vyom lifecycle action validation accepts only a bounded source task ID for claim', () => {
   const lease = '123e4567-e89b-42d3-a456-426614174000';
-  const revision = '2026-12-09T09:00:00.000Z';
+  const revision = '323e4567-e89b-42d3-a456-426614174000';
   assert.deepEqual(validateVyomBridgeAction({ action: 'claim', task_id: 42, lease_token: lease, source_revision: revision, company_id: 16, team_id: 'attacker' }), {
     action: 'claim',
     task_id: 42,
@@ -174,6 +174,7 @@ test('Vyom lifecycle migration has balanced function bodies and source-revision 
   assert.equal(count('language plpgsql security definer set search_path='), 7);
   assert.equal(count('end $$;'), 7);
   assert.equal(sql.includes('end $;'), false);
-  assert.equal(sql.includes('vyom_source_revision=coalesce(updated_at,created_at)'), true);
+  assert.equal(sql.includes('vyom_claimed_revision = vyom_source_revision'), true);
+  assert.equal(sql.includes('updated_at'), false);
   assert.equal(sql.includes('revoke all on function public.complete_vyom_task'), true);
 });
