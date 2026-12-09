@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { isBridgeAuthorized, validateBridgeTask, validateVyomBridgeAction, isVyomEligibleTask } from '../api/vyom-bridge-policy.js';
 
 test('bridge auth rejects missing configuration and wrong tokens', () => {
@@ -163,4 +164,18 @@ test('Vyom mission eligibility excludes Vyom Construction and already-assigned t
   assert.equal(isVyomEligibleTask({ status: 'queued', assigned_agent_id: null, company_id: 5, team_id: '14f3c3a4-2862-4985-a43b-f0c9be8ac8c9' }), false);
   assert.equal(isVyomEligibleTask({ status: 'queued', assigned_agent_id: 99, company_id: 5, team_id: 'f22f48dd-2085-4260-9b0e-cdedc11ef20b' }), false);
   assert.equal(isVyomEligibleTask({ status: 'running', assigned_agent_id: null, company_id: 5 }), false);
+});
+
+test('Vyom lifecycle migration has balanced function bodies and source-revision guards', () => {
+  const sql = readFileSync(new URL('../supabase/migrations/20261209000100_vyom_external_task_lifecycle.sql', import.meta.url), 'utf8');
+  const functions = (sql.match(/create or replace function public\\./g) || []).length;
+  const bodies = (sql.match(/language plpgsql security definer set search_path=/g) || []).length;
+  const terminators = (sql.match(/end \\$\\$;/g) || []).length;
+
+  assert.equal(functions, 7);
+  assert.equal(bodies, 7);
+  assert.equal(terminators, 7);
+  assert.doesNotMatch(sql, /end \\$;/);
+  assert.match(sql, /vyom_source_revision=coalesce\\(updated_at,created_at\\)/);
+  assert.match(sql, /revoke all on function public\\.complete_vyom_task/);
 });
