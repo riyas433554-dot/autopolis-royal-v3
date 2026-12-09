@@ -90,6 +90,7 @@ async function runAction(action) {
     const { data, error } = await supabase.rpc('claim_vyom_task', {
       p_task_id: action.task_id,
       p_lease_token: leaseToken,
+      p_source_revision: action.source_revision,
       p_now: now.toISOString(),
     });
     if (error) {
