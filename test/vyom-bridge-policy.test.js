@@ -256,7 +256,7 @@ test('read-only Autopolis scope audit identifies master-plan gaps without mutati
   assert.deepEqual(audit.active_team_ids, ['team-a', 'team-b']);
   assert.deepEqual(audit.missing_repository_team_ids, ['team-b']);
   assert.ok(audit.findings.some(item => item.key === 'company_staffing' && item.gap === 1478));
-  assert.ok(audit.findings.some(item => item.key === 'company_task_coverage' && item.gap === 36));
+  assert.ok(audit.findings.some(item => item.key === 'company_task_coverage' && item.gap === 35));
   assert.ok(audit.findings.some(item => item.key === 'reserve_pool_alignment' && item.gap === 519));
   assert.ok(audit.findings.some(item => item.key === 'fleet_capacity_configuration' && item.gap === 1350));
 });
@@ -272,14 +272,19 @@ test('Vyom lifecycle migration has balanced function bodies and source-revision 
   const delimiter = dollar + dollar;
   const taggedDelimiter = dollar + 'vyom' + dollar;
 
-  assert.equal(count('create or replace function '), 8);
-  assert.equal(count('language plpgsql'), 8);
+  assert.equal(count('create or replace function '), 9);
+  assert.equal(count('language plpgsql'), 9);
   assert.equal(count('as ' + delimiter), 7);
   assert.equal(count(delimiter + ';'), 7);
   assert.equal(count(delimiter), 14);
   assert.equal(count('as ' + taggedDelimiter), 1);
   assert.equal(count(taggedDelimiter + ';'), 1);
   assert.equal(count(taggedDelimiter), 2);
+  assert.equal(count('as ' + (dollar + 'scope' + dollar)), 1);
+  assert.equal(count((dollar + 'scope' + dollar) + ';'), 1);
+  assert.equal(count(dollar + 'scope' + dollar), 2);
+  assert.equal(sql.includes('vyom_scope_key'), true);
+  assert.equal(sql.includes('ensure_vyom_scope_tasks'), true);
   assert.equal(sql.includes('end ' + dollar + ';'), false);
   assert.equal(sql.includes('vyom_claimed_revision = vyom_source_revision'), true);
   assert.equal(sql.includes('vyom_previous_assigned_agent_id'), true);
