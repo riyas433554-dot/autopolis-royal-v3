@@ -201,25 +201,23 @@ test('Vyom may reclaim only unassigned queued tasks or failed tasks whose previo
 
 
 
-test('artifact verification rejects files not updated during the current task attempt', () => {
-  const startedAt = '2026-12-09T16:00:00.000Z';
+test('artifact verification requires the exact lease token for the current task attempt', () => {
+  const leaseToken = '123e4567-e89b-42d3-a456-426614174000';
   assert.equal(isArtifactFromCurrentAttempt({
     size_bytes: 100,
-    updated_at: '2026-12-09T16:00:00.001Z'
-  }, startedAt), true);
+    vyom_lease_token: leaseToken
+  }, leaseToken), true);
   assert.equal(isArtifactFromCurrentAttempt({
     size_bytes: 100,
-    updated_at: '2026-12-09T15:59:59.999Z'
-  }, startedAt), false);
+    vyom_lease_token: '223e4567-e89b-42d3-a456-426614174000'
+  }, leaseToken), false);
   assert.equal(isArtifactFromCurrentAttempt({
-    size_bytes: 100,
-    updated_at: startedAt
-  }, startedAt), false);
+    size_bytes: 100
+  }, leaseToken), false);
   assert.equal(isArtifactFromCurrentAttempt({
     size_bytes: 0,
-    updated_at: '2026-12-09T16:00:00.001Z'
-  }, startedAt), false);
-  assert.equal(isArtifactFromCurrentAttempt({ size_bytes: 100 }, startedAt), false);
+    vyom_lease_token: leaseToken
+  }, leaseToken), false);
 });
 
 test('scope task generation creates one idempotent code task per active company and excludes Vyom Construction', () => {
