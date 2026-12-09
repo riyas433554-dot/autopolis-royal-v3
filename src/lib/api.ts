@@ -1,5 +1,13 @@
+import supabase from './supabase';
+
 export async function api<T = any>(path: string, opts?: RequestInit): Promise<T> {
-  const res = await fetch(path, { ...opts, headers: { 'Content-Type': 'application/json', ...(opts?.headers || {}) } });
+  const headers = new Headers(opts?.headers || {});
+  if (!headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
+  if (!headers.has('Authorization')) {
+    const { data } = await supabase.auth.getSession();
+    if (data.session?.access_token) headers.set('Authorization', 'Bearer ' + data.session.access_token);
+  }
+  const res = await fetch(path, { ...opts, headers });
   const ct = res.headers.get('content-type') || '';
   if (!ct.includes('application/json')) throw new Error('City API unavailable (unexpected response). The database may be waking up — please retry.');
   const data = await res.json().catch(() => ({}));
