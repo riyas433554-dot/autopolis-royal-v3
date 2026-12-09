@@ -66,7 +66,11 @@ export function validateVyomBridgeAction(body = {}) {
   const action = typeof body.action === 'string' ? body.action.trim() : '';
   const id = taskId(body.task_id);
 
-  if (action === 'claim') return { action, task_id: id, lease_token: leaseToken(body.lease_token) };
+  if (action === 'claim') {
+    const source_revision = boundedText(body.source_revision, 'source_revision', 64);
+    if (!Number.isFinite(Date.parse(source_revision))) throw new Error('source_revision must be a valid timestamp');
+    return { action, task_id: id, lease_token: leaseToken(body.lease_token), source_revision };
+  }
 
   const lease = leaseToken(body.lease_token);
   if (action === 'heartbeat') {
