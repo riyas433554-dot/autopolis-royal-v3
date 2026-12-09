@@ -98,7 +98,7 @@ async function auditScope() {
     selectAuditRows('agent_teams', 'id,company_id,name')
   ]);
   const activeCompanyIds = companies
-    .filter(company => Number(company.id) >= 14 && Number(company.id) <= 50 && Number(company.id) !== 16)
+    .filter(company => Number(company.id) >= 14 && Number(company.id) <= 50)
     .map(company => Number(company.id));
   let repositoryMapValid = true;
   const missingRepositoryCompanyIds = [];
@@ -143,11 +143,11 @@ async function auditScope() {
     ? [{
         key: 'AUTOPOLIS_VYOM_REPOSITORY_MAP',
         config_key: 'AUTOPOLIS_VYOM_REPOSITORY_MAP',
-        title: 'Map all 36 eligible Autopolis execution companies and their teams to repositories',
+        title: 'Map all 37 active Autopolis master-scope companies and their teams to repositories',
         destination: 'Autopolis server and Hermes server',
         missing_company_ids: missingRepositoryCompanyIds,
         missing_team_ids: missingRepositoryTeamIds,
-        instructions: 'Add explicit repository bindings for eligible company IDs 14–50 excluding company 16 (Vyom Construction), and every execution team not covered by its parent company binding. Do not map unrelated companies or teams to a shared repository.'
+        instructions: 'Add explicit repository bindings for every active master-scope company ID 14–50, including company 16, and every execution team not covered by its parent company binding. Do not use an implicit shared-repository fallback.'
       }]
     : [];
   return { audit, configuration_requirements };
