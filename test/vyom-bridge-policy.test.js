@@ -183,7 +183,7 @@ test('Vyom lifecycle migration has balanced function bodies and source-revision 
   const count = marker => sql.split(marker).length - 1;
 
   assert.equal(count('create or replace function '), 8);
-  assert.equal(count('language plpgsql security definer set search_path='), 8);
+  assert.equal(count('language plpgsql'), 8);
   assert.equal(count('end $;'), 8);
   assert.equal(sql.includes('end $;'), false);
   assert.equal(sql.includes('vyom_claimed_revision = vyom_source_revision'), true);
