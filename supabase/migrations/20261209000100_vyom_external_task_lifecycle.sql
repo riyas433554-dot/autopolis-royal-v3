@@ -68,7 +68,7 @@ begin
     and lease_token=p_lease_token and lease_expires_at>p_now
     and vyom_source_revision=coalesce(updated_at,created_at);
   return found;
-end $;
+end $$;
 
 create or replace function public.fail_vyom_task(
   p_task_id integer,p_lease_token text,p_reason text,p_now timestamptz
@@ -81,7 +81,7 @@ begin
     and lease_token=p_lease_token and lease_expires_at>p_now
     and vyom_source_revision=coalesce(updated_at,created_at);
   return found;
-end $;
+end $$;
 
 create or replace function public.record_vyom_task_verification(
   p_task_id integer,p_lease_token text,p_evidence jsonb,p_now timestamptz
