@@ -484,7 +484,7 @@ begin
 end
 $legacy_artifact$;
 
-create function public.write_vyom_artifact_file(
+create or replace function public.write_vyom_artifact_file(
   p_task_id integer,
   p_lease_token text,
   p_path text,
