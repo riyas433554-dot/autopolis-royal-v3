@@ -1,5 +1,5 @@
 import supabase from './db-client.js';
-import { createOwnerAuthorizer } from './owner-auth.js';
+import { createOwnerAuthorizer } from '../owner-auth.js';
 import { normalizeReferenceUrl } from './video-renderer.js';
 import { canPassMediaTask, requiresPreviewReview } from './media-acceptance.js';
 
