@@ -1,6 +1,6 @@
 const ANDROID_TEAM_ID = '14f3c3a4-2862-4985-a43b-f0c9be8ac8c9';
 const ANDROID_REPOSITORY = 'riyas433554-dot/vyom-android';
-const REPOSITORY_PATTERN = /^[A-Za-z0-9_.-]{1,39}\\/[A-Za-z0-9_.-]{1,100}$/;
+const REPOSITORY_PATTERN = /^[A-Za-z0-9_.-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/;
 
 function repositoryMap() {
   const raw = String(process.env.AUTOPOLIS_VYOM_REPOSITORY_MAP || '').trim();
