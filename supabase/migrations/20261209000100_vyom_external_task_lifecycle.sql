@@ -19,7 +19,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = pg_catalog, public, autopolis_private
-as $$
+as $vyom$
 begin
   if (new.title, new.description, new.company_id, new.team_id,
       new.deliverable_type, new.priority, new.parent_task_id, new.building_slug,
@@ -58,7 +58,7 @@ begin
   end if;
   return new;
 end
-$;
+$vyom$;
 
 drop trigger if exists tasks_vyom_source_revision on public.tasks;
 create trigger tasks_vyom_source_revision
