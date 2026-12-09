@@ -2,6 +2,7 @@ import supabase from './db-client.js';
 import { isBridgeAuthorized, validateVyomBridgeAction, isVyomEligibleTask } from './vyom-bridge-policy.js';
 import {
   getTeamRepository,
+  ensureTeamRepositoryBranch,
   listRepositoryFiles,
   readRepositoryFile,
   isAllowedRepositoryWritePath,
@@ -227,8 +228,11 @@ async function runAction(action) {
       error.code = 'vyom_repository_binding_missing';
       throw error;
     }
+    const teamId = String(task.team_id);
+    const branch = await ensureTeamRepositoryBranch(teamId, { token: githubToken() });
     return listRepositoryFiles(action.path, {
-      teamId: String(task.team_id),
+      teamId,
+      ref: branch.branch,
       maxEntries: action.max_entries,
     });
   }
@@ -240,8 +244,11 @@ async function runAction(action) {
       error.code = 'vyom_repository_binding_missing';
       throw error;
     }
+    const teamId = String(task.team_id);
+    const branch = await ensureTeamRepositoryBranch(teamId, { token: githubToken() });
     return readRepositoryFile(action.path, {
-      teamId: String(task.team_id),
+      teamId,
+      ref: branch.branch,
       startLine: action.start_line,
       maxLines: action.max_lines,
     });
