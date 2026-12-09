@@ -128,6 +128,26 @@ begin
     end if;
   end;
 
+  begin
+    perform public.ensure_vyom_scope_tasks(
+      '[{"scope_key":null,"title":"Missing key","description":"Invalid task","company_id":14,"deliverable_type":"code","priority":"high"}]'::jsonb
+    );
+    raise exception 'Scope task without an idempotency key should have been rejected';
+  exception when others then
+    if sqlerrm = 'Scope task without an idempotency key should have been rejected' then
+      raise;
+    end if;
+  end;
+
+  begin
+    perform public.ensure_vyom_scope_tasks(null);
+    raise exception 'Null scope task payload should have been rejected';
+  exception when others then
+    if sqlerrm = 'Null scope task payload should have been rejected' then
+      raise;
+    end if;
+  end;
+
   select id, vyom_source_revision into first_task_id, revision
   from public.tasks where vyom_scope_key = 'autopolis-royal-v3:company:14:baseline-v1';
 
