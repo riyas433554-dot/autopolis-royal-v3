@@ -317,3 +317,63 @@ export async function openTeamRepositoryPullRequest(teamId, title, body, {
   }
   return { number: created.payload.number, url: created.payload.html_url, existing: false };
 }
+
+
+export async function verifyTeamRepositoryPullRequest(teamId, pullRequestNumber, {
+  token,
+  fetchImpl = fetch,
+} = {}) {
+  if (!Number.isSafeInteger(pullRequestNumber) || pullRequestNumber <= 0) {
+    throw new Error('A valid pull request number is required');
+  }
+  const repository = repositoryForTeam(teamId);
+  const branch = teamRepositoryBranch(teamId);
+  const apiBase = apiBaseForTeam(teamId);
+  const prResult = await githubRequest(apiBase + '/pulls/' + pullRequestNumber, { token, fetchImpl });
+  if (prResult.status !== 200 || !prResult.payload) {
+    return { verified: false, reason: 'pull_request_unavailable', checks: [] };
+  }
+  const pr = prResult.payload;
+  if (pr.state !== 'open' || pr.draft !== true || pr.base?.ref !== 'main' ||
+      pr.head?.ref !== branch || pr.head?.repo?.full_name !== repository ||
+      typeof pr.head?.sha !== 'string' || !/^[0-9a-f]{40}$/i.test(pr.head.sha)) {
+    return { verified: false, reason: 'pull_request_scope_mismatch', checks: [] };
+  }
+
+  const [checksResult, statusResult] = await Promise.all([
+    githubRequest(apiBase + '/commits/' + pr.head.sha + '/check-runs?per_page=100', { token, fetchImpl }),
+    githubRequest(apiBase + '/commits/' + pr.head.sha + '/status', { token, fetchImpl }),
+  ]);
+  if (checksResult.status !== 200 || !Array.isArray(checksResult.payload?.check_runs) ||
+      statusResult.status !== 200 || !statusResult.payload) {
+    return { verified: false, reason: 'checks_unavailable', checks: [] };
+  }
+
+  const checks = checksResult.payload.check_runs.map(item => ({
+    name: String(item.name || 'unnamed check').slice(0, 120),
+    status: item.status || 'unknown',
+    conclusion: item.conclusion || null,
+  }));
+  const statuses = Array.isArray(statusResult.payload.statuses) ? statusResult.payload.statuses : [];
+  const failed = checks.some(item => item.status === 'completed' && item.conclusion !== 'success') ||
+    ['failure', 'error'].includes(String(statusResult.payload.state || '').toLowerCase());
+  if (failed) {
+    return { verified: false, reason: 'checks_failed', pull_request: pullRequestNumber, head_sha: pr.head.sha, checks };
+  }
+  const pending = checks.length === 0 ||
+    checks.some(item => item.status !== 'completed' || item.conclusion !== 'success') ||
+    (statuses.length > 0 && statuses.some(item => item.state !== 'success')) ||
+    (statuses.length === 0 && String(statusResult.payload.state || '').toLowerCase() === 'pending');
+  if (pending) {
+    return { verified: false, reason: 'checks_pending', pull_request: pullRequestNumber, head_sha: pr.head.sha, checks };
+  }
+  return {
+    verified: true,
+    pull_request: pullRequestNumber,
+    pull_request_url: pr.html_url || null,
+    repository,
+    branch,
+    head_sha: pr.head.sha,
+    checks,
+  };
+}
