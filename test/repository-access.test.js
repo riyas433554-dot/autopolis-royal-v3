@@ -38,6 +38,28 @@ test('resolves repository bindings only from explicit team/company map entries',
   assert.equal(teamRepositoryBranch('company-10'), 'work/vyom-repair/company-10');
 });
 
+
+test('team scopes inherit only their explicitly mapped parent company repository', () => {
+  const previous = process.env.AUTOPOLIS_VYOM_REPOSITORY_MAP;
+  try {
+    process.env.AUTOPOLIS_VYOM_REPOSITORY_MAP = JSON.stringify({
+      teams: {},
+      companies: { '10': 'riyas433554-dot/autopolis-royal-v3' },
+    });
+    assert.equal(getTeamRepository(TEAM_ID), null);
+    assert.equal(getTeamRepository(TEAM_ID, 10), 'riyas433554-dot/autopolis-royal-v3');
+    assert.equal(getTeamRepository(TEAM_ID, 11), null);
+    process.env.AUTOPOLIS_VYOM_REPOSITORY_MAP = JSON.stringify({
+      teams: { [TEAM_ID]: 'riyas433554-dot/vyom-android' },
+      companies: { '10': 'riyas433554-dot/autopolis-royal-v3' },
+    });
+    assert.equal(getTeamRepository(TEAM_ID, 10), 'riyas433554-dot/vyom-android');
+  } finally {
+    if (previous === undefined) delete process.env.AUTOPOLIS_VYOM_REPOSITORY_MAP;
+    else process.env.AUTOPOLIS_VYOM_REPOSITORY_MAP = previous;
+  }
+});
+
 test('fails closed for missing or malformed repository map entries', async () => {
   const previous = process.env.AUTOPOLIS_VYOM_REPOSITORY_MAP;
   try {
