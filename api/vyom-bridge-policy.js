@@ -62,6 +62,15 @@ function boundedText(value, name, maxLength) {
   return value.trim();
 }
 
+export function isVyomBacklogVisibleTask(task = {}) {
+  if (!task || !Number.isSafeInteger(Number(task.id)) || Number(task.id) <= 0) return false;
+  if (Number(task.company_id) === VYOM_CONSTRUCTION_COMPANY_ID ||
+      String(task.team_id || '') === VYOM_CONSTRUCTION_TEAM_ID) return false;
+  if (/superseded/i.test(String(task.error || ''))) return false;
+  if (['awaiting_preview', 'awaiting_review'].includes(String(task.status || ''))) return true;
+  return isVyomEligibleTask(task);
+}
+
 export function validateVyomBridgeAction(body = {}) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('body must be an object');
   const action = typeof body.action === 'string' ? body.action.trim() : '';
