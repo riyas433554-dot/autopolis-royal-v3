@@ -1,18 +1,61 @@
-const REPOSITORY = 'riyas433554-dot/autopolis-royal-v3';
 const ANDROID_TEAM_ID = '14f3c3a4-2862-4985-a43b-f0c9be8ac8c9';
 const ANDROID_REPOSITORY = 'riyas433554-dot/vyom-android';
-const API_BASE = 'https://api.github.com/repos/' + REPOSITORY;
+const REPOSITORY_PATTERN = /^[A-Za-z0-9_.-]{1,39}\\/[A-Za-z0-9_.-]{1,100}$/;
 
-function repositoryForTeam(teamId) {
-  return teamId === ANDROID_TEAM_ID ? ANDROID_REPOSITORY : REPOSITORY;
+function repositoryMap() {
+  const raw = String(process.env.AUTOPOLIS_VYOM_REPOSITORY_MAP || '').trim();
+  if (!raw) return { teams: {}, companies: {} };
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    const error = new Error('AUTOPOLIS_VYOM_REPOSITORY_MAP must be valid JSON');
+    error.statusCode = 503;
+    error.code = 'autopolis_vyom_repository_map_invalid';
+    throw error;
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) ||
+      !parsed.teams || typeof parsed.teams !== 'object' || Array.isArray(parsed.teams) ||
+      !parsed.companies || typeof parsed.companies !== 'object' || Array.isArray(parsed.companies)) {
+    const error = new Error('AUTOPOLIS_VYOM_REPOSITORY_MAP must contain teams and companies objects');
+    error.statusCode = 503;
+    error.code = 'autopolis_vyom_repository_map_invalid';
+    throw error;
+  }
+  for (const repo of [...Object.values(parsed.teams), ...Object.values(parsed.companies)]) {
+    if (typeof repo !== 'string' || !REPOSITORY_PATTERN.test(repo)) {
+      const error = new Error('AUTOPOLIS_VYOM_REPOSITORY_MAP contains an invalid owner/repository binding');
+      error.statusCode = 503;
+      error.code = 'autopolis_vyom_repository_map_invalid';
+      throw error;
+    }
+  }
+  return parsed;
 }
 
-export function getTeamRepository(teamId) {
-  return repositoryForTeam(teamId);
+function repositoryForTeam(scopeId, required = true) {
+  if (scopeId === ANDROID_TEAM_ID) return ANDROID_REPOSITORY;
+  const scope = String(scopeId || '');
+  const map = repositoryMap();
+  const repo = /^[0-9a-f-]{36}$/i.test(scope)
+    ? map.teams[scope]
+    : /^company-[1-9][0-9]{0,8}$/.test(scope)
+      ? map.companies[scope.slice('company-'.length)]
+      : null;
+  if (repo) return repo;
+  if (!required) return null;
+  const error = new Error('No approved Autopolis repository binding exists for scope ' + (scope || 'unknown'));
+  error.statusCode = 503;
+  error.code = 'autopolis_vyom_repository_binding_missing';
+  throw error;
 }
 
-function apiBaseForTeam(teamId) {
-  return 'https://api.github.com/repos/' + repositoryForTeam(teamId);
+export function getTeamRepository(scopeId) {
+  return repositoryForTeam(scopeId, false);
+}
+
+function apiBaseForTeam(scopeId) {
+  return 'https://api.github.com/repos/' + repositoryForTeam(scopeId);
 }
 const REF = 'main';
 const MAX_RETURNED_CHARS = 100000;
@@ -42,11 +85,12 @@ export function normalizeRepositoryPath(value) {
   return segments.join('/');
 }
 
-export function teamRepositoryBranch(teamId) {
-  if (typeof teamId !== 'string' || !/^[0-9a-f-]{36}$/i.test(teamId)) {
-    throw new Error('A valid team_id is required for repository writes');
+export function teamRepositoryBranch(scopeId) {
+  if (typeof scopeId !== 'string' ||
+      (!/^[0-9a-f-]{36}$/i.test(scopeId) && !/^company-[1-9][0-9]{0,8}$/.test(scopeId))) {
+    throw new Error('A valid team or company repository scope is required for repository writes');
   }
-  return 'work/vyom-repair/team-' + teamId;
+  return 'work/vyom-repair/' + (/^company-/.test(scopeId) ? scopeId : 'team-' + scopeId);
 }
 
 function validateRepositoryRef(ref, teamId) {
