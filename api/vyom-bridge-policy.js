@@ -130,13 +130,31 @@ export function validateVyomBridgeAction(body = {}) {
     if (evidence.passed !== true || checks.some(check => !check.passed)) {
       throw new Error('Verification checks must all pass');
     }
-    return { action, task_id: id, lease_token: lease, evidence: { ...evidence, checks } };
+    const safeEvidence = { passed: true, checks };
+    if (typeof evidence.summary === 'string') safeEvidence.summary = evidence.summary.slice(0, 2000);
+    if (evidence.pull_request && typeof evidence.pull_request === 'object' && !Array.isArray(evidence.pull_request)) {
+      const number = evidence.pull_request.number;
+      if (!Number.isSafeInteger(number) || number <= 0) throw new Error('pull_request.number must be a positive integer');
+      safeEvidence.pull_request = { number };
+    }
+    if (Array.isArray(evidence.artifacts)) {
+      if (evidence.artifacts.length > 20) throw new Error('Verification evidence supports at most 20 artifacts');
+      safeEvidence.artifacts = evidence.artifacts.map(item => {
+        if (!item || typeof item !== 'object' || Array.isArray(item)) throw new Error('Invalid artifact evidence');
+        return {
+          path: normalizeArtifactPath(item.path),
+          ...(typeof item.sha256 === 'string' && /^[0-9a-f]{64}$/i.test(item.sha256) ? { sha256: item.sha256 } : {}),
+        };
+      });
+    }
+    return { action, task_id: id, lease_token: lease, evidence: safeEvidence };
   }
   if (action === 'complete') {
     if (typeof body.verification_id !== 'string' || !LEASE_TOKEN_PATTERN.test(body.verification_id)) {
       throw new Error('A valid server verification ID is required');
     }
-    return { action, task_id: id, lease_token: lease, verification_id: body.verification_id };
+    const result = body.result === undefined ? 'Completed by Vyom with verified evidence' : boundedText(body.result, 'result', 5000);
+    return { action, task_id: id, lease_token: lease, verification_id: body.verification_id, result };
   }
   throw new Error('Unsupported Vyom bridge action');
 }
