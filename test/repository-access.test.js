@@ -6,6 +6,8 @@ import {
   listRepositoryFiles,
   isAllowedRepositoryWritePath,
   ensureTeamRepositoryBranch,
+  getTeamRepository,
+  teamRepositoryBranch,
   writeTeamRepositoryFile,
   openTeamRepositoryPullRequest,
   verifyTeamRepositoryPullRequest,
@@ -14,6 +16,11 @@ import {
 const TEAM_ID = 'f22f48dd-2085-4260-9b0e-cdedc11ef20b';
 const ANDROID_TEAM_ID = '14f3c3a4-2862-4985-a43b-f0c9be8ac8c9';
 const BRANCH = 'work/vyom-repair/team-' + TEAM_ID;
+const ORIGINAL_REPOSITORY_MAP = process.env.AUTOPOLIS_VYOM_REPOSITORY_MAP;
+process.env.AUTOPOLIS_VYOM_REPOSITORY_MAP = JSON.stringify({
+  teams: { [TEAM_ID]: 'riyas433554-dot/autopolis-royal-v3' },
+  companies: { '10': 'riyas433554-dot/autopolis-royal-v3' },
+});
 
 function jsonResponse(status, payload = {}) {
   return {
@@ -23,6 +30,33 @@ function jsonResponse(status, payload = {}) {
     text: async () => JSON.stringify(payload),
   };
 }
+
+test('resolves repository bindings only from explicit team/company map entries', () => {
+  assert.equal(getTeamRepository(TEAM_ID), 'riyas433554-dot/autopolis-royal-v3');
+  assert.equal(getTeamRepository('company-10'), 'riyas433554-dot/autopolis-royal-v3');
+  assert.equal(getTeamRepository('company-11'), null);
+  assert.equal(teamRepositoryBranch('company-10'), 'work/vyom-repair/company-10');
+});
+
+test('fails closed for missing or malformed repository map entries', () => {
+  const previous = process.env.AUTOPOLIS_VYOM_REPOSITORY_MAP;
+  try {
+    process.env.AUTOPOLIS_VYOM_REPOSITORY_MAP = JSON.stringify({ teams: {}, companies: {} });
+    assert.equal(getTeamRepository(TEAM_ID), null);
+    assert.throws(
+      () => ensureTeamRepositoryBranch(TEAM_ID, { token: 'x'.repeat(40) }),
+      error => error.code === 'autopolis_vyom_repository_binding_missing'
+    );
+    process.env.AUTOPOLIS_VYOM_REPOSITORY_MAP = '{invalid-json';
+    assert.throws(
+      () => getTeamRepository(TEAM_ID),
+      error => error.code === 'autopolis_vyom_repository_map_invalid'
+    );
+  } finally {
+    if (previous === undefined) delete process.env.AUTOPOLIS_VYOM_REPOSITORY_MAP;
+    else process.env.AUTOPOLIS_VYOM_REPOSITORY_MAP = previous;
+  }
+});
 
 test('normalizes safe repository paths', () => {
   assert.equal(normalizeRepositoryPath('src/worker/task-runner.js'), 'src/worker/task-runner.js');
@@ -94,7 +128,7 @@ test('routes the Android Control team to its standalone Vyom Android repository'
   assert.equal(requestedUrl, 'https://raw.githubusercontent.com/riyas433554-dot/vyom-android/main/README.md');
 });
 
-test('reads a selected source range only from the fixed public repository and main ref', async () => {
+test('reads a selected source range only from the explicitly bound repository and main ref', async () => {
   let requestedUrl = '';
   const result = await readRepositoryFile('api/agent-run.js', {
     fetchImpl: async url => {
