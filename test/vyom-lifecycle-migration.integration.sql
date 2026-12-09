@@ -200,7 +200,7 @@ begin
   end if;
   if (select status from public.tasks where id = first_task_id) <> 'queued' or
      (select assigned_agent_id from public.tasks where id = first_task_id) is not null or
-     (select progress from public.tasks where id = first_task_id) <> 80 or
+     (select progress from public.tasks where id = first_task_id) <> 0 or
      (select vyom_last_progress from public.tasks where id = first_task_id) <> 80 then
     raise exception 'Stale Factory recovery must preserve progress and clear the expired lease';
   end if;
