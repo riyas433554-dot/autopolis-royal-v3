@@ -298,12 +298,20 @@ test('Vyom lifecycle migration has balanced function bodies and source-revision 
   const delimiter = dollar + dollar;
   const taggedDelimiter = dollar + 'vyom' + dollar;
 
-  assert.equal(count('create or replace function '), 9);
-  assert.equal(count('language plpgsql'), 9);
+  assert.equal(count('create or replace function '), 10);
+  assert.equal(count('language plpgsql'), 11);
   assert.equal(count('as ' + delimiter), 7);
   assert.equal(count(delimiter + ';'), 7);
   assert.equal(count(delimiter), 14);
   assert.equal(count('as ' + taggedDelimiter), 1);
+  const legacyArtifactDelimiter = dollar + 'legacy_artifact' + dollar;
+  const vyomArtifactDelimiter = dollar + 'vyom_artifact' + dollar;
+  assert.equal(count('as ' + legacyArtifactDelimiter), 1);
+  assert.equal(count(legacyArtifactDelimiter + ';'), 1);
+  assert.equal(count('as ' + vyomArtifactDelimiter), 1);
+  assert.equal(count(vyomArtifactDelimiter + ';'), 1);
+  assert.equal(sql.includes('write_vyom_artifact_file'), true);
+  assert.equal(sql.includes('vyom_lease_token'), true);
   assert.equal(count(taggedDelimiter + ';'), 1);
   assert.equal(count(taggedDelimiter), 2);
   assert.equal(count('as ' + (dollar + 'scope' + dollar)), 1);
