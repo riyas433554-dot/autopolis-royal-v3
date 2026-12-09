@@ -52,6 +52,17 @@ create table public.tasks (
   team_id uuid
 );
 
+create schema autopolis_private;
+create table autopolis_private.company_deliverable_files (
+  task_id integer not null,
+  path text not null,
+  content text not null,
+  mime_type text not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  primary key (task_id, path)
+);
+
 \i supabase/migrations/20261209000100_vyom_external_task_lifecycle.sql
 
 do $test$
