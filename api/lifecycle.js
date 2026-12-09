@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import supabase from './db-client.js';
-import { createOwnerAuthorizer } from './owner-auth.js';
+import { createOwnerAuthorizer } from '../owner-auth.js';
 
 const authorizeOwner = createOwnerAuthorizer({ supabaseClient: supabase });
 import { getLlmConfig, callChatCompletion, responseText } from './llm-runtime.js';
