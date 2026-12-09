@@ -189,11 +189,15 @@ test('Vyom may reclaim only unassigned queued tasks or failed tasks whose previo
 test('Vyom lifecycle migration has balanced function bodies and source-revision guards', () => {
   const sql = readFileSync(new URL('../supabase/migrations/20261209000100_vyom_external_task_lifecycle.sql', import.meta.url), 'utf8');
   const count = marker => sql.split(marker).length - 1;
+  const dollar = String.fromCharCode(36);
+  const delimiter = dollar + dollar;
 
   assert.equal(count('create or replace function '), 8);
   assert.equal(count('language plpgsql'), 8);
-  const dollar = '
-  assert.equal(sql.includes('end $;'), false);
+  assert.equal(count('as ' + delimiter), 8);
+  assert.equal(count(delimiter + ';'), 8);
+  assert.equal(count(delimiter), 16);
+  assert.equal(sql.includes('end ' + dollar + ';'), false);
   assert.equal(sql.includes('vyom_claimed_revision = vyom_source_revision'), true);
   assert.equal(sql.includes('vyom_previous_assigned_agent_id'), true);
   assert.equal(sql.includes("t.status not in ('queued', 'error')"), true);
