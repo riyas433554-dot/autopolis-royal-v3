@@ -131,6 +131,7 @@ test('routes the Android Control team to its standalone Vyom Android repository'
 test('reads a selected source range only from the explicitly bound repository and main ref', async () => {
   let requestedUrl = '';
   const result = await readRepositoryFile('api/agent-run.js', {
+    teamId: TEAM_ID,
     fetchImpl: async url => {
       requestedUrl = String(url);
       return { status: 200, ok: true, text: async () => 'line one\nline two\nline three' };
