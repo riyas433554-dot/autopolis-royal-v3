@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { isBridgeAuthorized, validateBridgeTask, validateVyomBridgeAction, isVyomEligibleTask } from '../api/vyom-bridge-policy.js';
+import { isBridgeAuthorized, validateBridgeTask, validateVyomBridgeAction, isVyomEligibleTask, isVyomBacklogVisibleTask } from '../api/vyom-bridge-policy.js';
 
 test('bridge auth rejects missing configuration and wrong tokens', () => {
   const token = 's'.repeat(40);
@@ -166,16 +166,28 @@ test('Vyom verification requires explicit bounded passing checks', () => {
 });
 
 
-test('Vyom mission eligibility excludes Vyom Construction and already-assigned tasks', () => {
-  assert.equal(isVyomEligibleTask({ id: 42, status: 'queued', assigned_agent_id: null, company_id: 5, team_id: 'f22f48dd-2085-4260-9b0e-cdedc11ef20b' }), true);
+test('Vyom mission eligibility excludes legacy/demo scope, Vyom Construction and already-assigned tasks', () => {
+  assert.equal(isVyomEligibleTask({ id: 42, status: 'queued', assigned_agent_id: null, company_id: 14, team_id: 'f22f48dd-2085-4260-9b0e-cdedc11ef20b' }), true);
   assert.equal(isVyomEligibleTask({ id: 43, status: 'queued', assigned_agent_id: null, company_id: 16, team_id: 'f22f48dd-2085-4260-9b0e-cdedc11ef20b' }), false);
+  assert.equal(isVyomEligibleTask({ id: 47, status: 'queued', assigned_agent_id: null, company_id: 5, team_id: 'f22f48dd-2085-4260-9b0e-cdedc11ef20b' }), false);
   assert.equal(isVyomEligibleTask({ id: 44, status: 'queued', assigned_agent_id: null, company_id: 5, team_id: '14f3c3a4-2862-4985-a43b-f0c9be8ac8c9' }), false);
   assert.equal(isVyomEligibleTask({ id: 45, status: 'queued', assigned_agent_id: 99, company_id: 5, team_id: 'f22f48dd-2085-4260-9b0e-cdedc11ef20b' }), false);
   assert.equal(isVyomEligibleTask({ id: 46, status: 'running', assigned_agent_id: null, company_id: 5 }), false);
 });
 
+
+test('Vyom backlog listing shows only active company and global tasks, not legacy or superseded tasks', () => {
+  assert.equal(isVyomBacklogVisibleTask({ id: 42, status: 'queued', company_id: 14 }), true);
+  assert.equal(isVyomBacklogVisibleTask({ id: 43, status: 'awaiting_preview', company_id: 50 }), true);
+  assert.equal(isVyomBacklogVisibleTask({ id: 44, status: 'queued', company_id: null }), true);
+  assert.equal(isVyomBacklogVisibleTask({ id: 45, status: 'queued', company_id: 5 }), false);
+  assert.equal(isVyomBacklogVisibleTask({ id: 46, status: 'queued', company_id: 16 }), false);
+  assert.equal(isVyomBacklogVisibleTask({ id: 47, status: 'error', company_id: 14, error: 'Superseded by retry task #52' }), false);
+  assert.equal(isVyomBacklogVisibleTask({ id: 48, status: 'blocked', company_id: 14 }), false);
+});
+
 test('Vyom may reclaim only unassigned queued tasks or failed tasks whose previous agent is idle/error', () => {
-  const base = { id: 42, company_id: 5, team_id: null, status: 'queued', assigned_agent_id: null };
+  const base = { id: 42, company_id: 14, team_id: null, status: 'queued', assigned_agent_id: null };
   assert.equal(isVyomEligibleTask(base), true);
   assert.equal(isVyomEligibleTask({ ...base, status: 'error', assigned_agent_id: 86, assigned_agent: { status: 'error' } }), true);
   assert.equal(isVyomEligibleTask({ ...base, status: 'error', assigned_agent_id: 81, assigned_agent: { status: 'idle' } }), true);
