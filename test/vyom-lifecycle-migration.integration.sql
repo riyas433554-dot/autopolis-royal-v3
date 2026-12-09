@@ -73,6 +73,8 @@ declare
   lease uuid := '123e4567-e89b-42d3-a456-426614174000';
   verification_id uuid;
   current_status text;
+  task_started_at timestamptz;
+  artifact_updated_at timestamptz;
 begin
   payload := public.ensure_vyom_scope_tasks(
     '[
@@ -169,6 +171,28 @@ begin
   if not public.heartbeat_vyom_task(first_task_id, lease::text, 40, now()) then
     raise exception 'Expected lease heartbeat to succeed';
   end if;
+
+  select started_at into task_started_at from public.tasks where id = first_task_id;
+  insert into autopolis_private.company_deliverable_files(task_id, path, content, mime_type, updated_at)
+  values (first_task_id, 'deliverables/current-attempt.md', '# Current attempt', 'text/markdown', now());
+  select updated_at into artifact_updated_at
+  from public.list_company_artifact_files_for_task(first_task_id)
+  where path = 'deliverables/current-attempt.md';
+  if artifact_updated_at is null or artifact_updated_at <= task_started_at then
+    raise exception 'Artifact inventory did not expose a current-attempt update timestamp';
+  end if;
+  update autopolis_private.company_deliverable_files
+  set updated_at = task_started_at - interval '1 second'
+  where task_id = first_task_id and path = 'deliverables/current-attempt.md';
+  select updated_at into artifact_updated_at
+  from public.list_company_artifact_files_for_task(first_task_id)
+  where path = 'deliverables/current-attempt.md';
+  if artifact_updated_at >= task_started_at then
+    raise exception 'Stale artifact timestamp was not preserved for server-side rejection';
+  end if;
+  update autopolis_private.company_deliverable_files
+  set updated_at = now()
+  where task_id = first_task_id and path = 'deliverables/current-attempt.md';
 
   payload := public.record_vyom_task_verification(
     first_task_id,
