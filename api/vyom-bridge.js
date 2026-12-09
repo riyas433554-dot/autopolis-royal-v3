@@ -175,7 +175,7 @@ async function ensureScopeTasks() {
   };
 }
 
-async function listTasks(res) {
+async function listTasks(req, res) {
   const recovery = await supabase.rpc('recover_stale_vyom_tasks', { p_now: new Date().toISOString() });
   if (recovery.error && ['42883', 'PGRST202', 'PGRST204'].includes(recovery.error.code)) {
     const missing = new Error('Vyom lifecycle migration is not installed');
@@ -191,18 +191,16 @@ async function listTasks(res) {
   if (teamError) throw teamError;
   if (companyError) throw companyError;
 
-  const rows = [];
-  const pageSize = 500;
-  for (let offset = 0; offset < 5000; offset += pageSize) {
-    const { data: page, error } = await supabase.from('tasks')
-      .select(TASK_FIELDS + ',assigned_agent:agents!tasks_assigned_agent_id_fkey(id,status)')
-      .not('status', 'in', '("done","completed","cancelled","archived")')
-      .order('created_at', { ascending: true })
-      .range(offset, offset + pageSize - 1);
-    if (error) throw error;
-    rows.push(...(page || []));
-    if (!Array.isArray(page) || page.length < pageSize) break;
-  }
+  const requestedLimit = Number(req.query?.limit);
+  const requestedOffset = Number(req.query?.offset);
+  const limit = Number.isSafeInteger(requestedLimit) ? Math.min(500, Math.max(1, requestedLimit)) : 50;
+  const offset = Number.isSafeInteger(requestedOffset) ? Math.min(5000, Math.max(0, requestedOffset)) : 0;
+  const { data: rows, count, error: taskError } = await supabase.from('tasks')
+    .select(TASK_FIELDS + ',assigned_agent:agents!tasks_assigned_agent_id_fkey(id,status)', { count: 'exact' })
+    .not('status', 'in', '("done","completed","cancelled","archived")')
+    .order('created_at', { ascending: true })
+    .range(offset, offset + limit - 1);
+  if (taskError) throw taskError;
 
   const companyNames = new Map((companies || []).map(company => [Number(company.id), company.name]));
   const teamNames = new Map((teams || []).map(team => [String(team.id), team.name]));
@@ -233,7 +231,23 @@ async function listTasks(res) {
         repository_binding_error,
       };
     });
-  return res.status(200).json({ tasks, executor: 'Vyom', source_of_truth: 'Autopolis', recovered_stale_tasks: Array.isArray(recovery.data) ? recovery.data.length : 0, truncated: rows.length >= 5000 });
+  const total = Number.isSafeInteger(count) ? count : null;
+  const nextOffset = total != null && offset + (rows || []).length < total && offset + (rows || []).length < 5000
+    ? offset + (rows || []).length
+    : null;
+  const truncated = total != null && offset + (rows || []).length < total;
+  return res.status(200).json({
+    tasks,
+    executor: 'Vyom',
+    source_of_truth: 'Autopolis',
+    recovered_stale_tasks: Number(recovery.data || 0),
+    total,
+    limit,
+    offset,
+    next_offset: nextOffset,
+    truncated,
+    page_limit_reached: truncated && nextOffset == null,
+  });
 }
 
 async function runAction(action) {
@@ -458,7 +472,7 @@ export default async function handler(req, res) {
   }
   res.setHeader('Cache-Control', 'no-store');
   try {
-    if (req.method === 'GET') return await listTasks(res);
+    if (req.method === 'GET') return await listTasks(req, res);
     if (req.method !== 'POST') {
       res.setHeader('Allow', 'GET, POST');
       return fail(res, 405, 'Method not allowed');
