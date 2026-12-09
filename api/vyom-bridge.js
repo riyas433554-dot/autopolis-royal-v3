@@ -120,29 +120,33 @@ async function auditScope() {
       missingRepositoryTeamIds.push(String(team.id));
     }
   }
+  repositoryMapValid = repositoryMapValid &&
+    missingRepositoryCompanyIds.length === 0 && missingRepositoryTeamIds.length === 0;
   const audit = buildAutopolisScopeAudit({
     buildings, companies, agents, roleTemplates, fleetMemberships, lifecycleProfiles,
     trainingCycles, companyMembers, tasks, fleetConfig: fleetConfigRows[0] || null,
+    activeTeamIds: activeTeams.map(team => String(team.id)),
     missingRepositoryCompanyIds,
     missingRepositoryTeamIds
   });
   audit.actual.repository_map = {
     valid: repositoryMapValid,
+    active_companies_total: activeCompanyIds.length,
     active_companies_mapped: activeCompanyIds.length - missingRepositoryCompanyIds.length,
     active_companies_missing: missingRepositoryCompanyIds.length,
     active_teams_total: activeTeams.length,
     active_teams_mapped: activeTeams.length - missingRepositoryTeamIds.length,
     active_teams_missing: missingRepositoryTeamIds.length
   };
-  const configuration_requirements = missingRepositoryCompanyIds.length
+  const configuration_requirements = missingRepositoryCompanyIds.length || missingRepositoryTeamIds.length
     ? [{
         key: 'AUTOPOLIS_VYOM_REPOSITORY_MAP',
         config_key: 'AUTOPOLIS_VYOM_REPOSITORY_MAP',
-        title: 'Map all 37 active Autopolis companies to their own repositories',
+        title: 'Complete explicit repository bindings for active Autopolis companies and teams',
         destination: 'Autopolis server and Hermes server',
         missing_company_ids: missingRepositoryCompanyIds,
         missing_team_ids: missingRepositoryTeamIds,
-        instructions: 'Add explicit repository bindings for every active company ID 14–50 and any active team not covered by its company binding. Do not map unrelated companies to a shared repository.'
+        instructions: 'Add explicit repository bindings for every active company ID 14–50 and every active team not covered by its parent company binding. Do not map unrelated companies or teams to a shared repository.'
       }]
     : [];
   return { audit, configuration_requirements };
