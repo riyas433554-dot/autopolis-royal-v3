@@ -8,7 +8,7 @@ export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
   if (req.method === 'OPTIONS') return res.status(204).end();
-  const owner = await authorizeOwner(req);
+  const owner = await authorizeOwner(req, { allowInternalToken: false });
   if (!owner.ok) return res.status(owner.status).json({ error: owner.error });
   try {
     if (req.method === 'GET') {
