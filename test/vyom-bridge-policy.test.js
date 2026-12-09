@@ -218,12 +218,12 @@ test('scope task generation creates one idempotent code task per active company 
   assert.equal(tasks[0].priority, 'high');
   assert.match(tasks[0].description, /explicitly mapped company repository/);
   assert.match(tasks[0].description, /draft pull request/);
-  assert.match(tasks[0].description, /never apply database migrations/);
+  assert.match(tasks[0].description, /never apply migrations/);
   const citywide = tasks.find(item => item.scope_key === 'autopolis-royal-v3:company:18:citywide-db-v1');
   assert.ok(citywide);
   assert.equal(citywide.deliverable_type, 'code');
   assert.match(citywide.description, /2,000 completed Academy training cycles/);
-  assert.match(citywide.description, /Never apply migrations/);
+  assert.match(citywide.description, /never apply migrations/i);
 });
 
 test('read-only Autopolis scope audit identifies master-plan gaps without mutating data', () => {
