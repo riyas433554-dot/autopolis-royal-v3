@@ -191,12 +191,16 @@ test('Vyom lifecycle migration has balanced function bodies and source-revision 
   const count = marker => sql.split(marker).length - 1;
   const dollar = String.fromCharCode(36);
   const delimiter = dollar + dollar;
+  const taggedDelimiter = dollar + 'vyom' + dollar;
 
   assert.equal(count('create or replace function '), 8);
   assert.equal(count('language plpgsql'), 8);
-  assert.equal(count('as ' + delimiter), 8);
-  assert.equal(count(delimiter + ';'), 8);
-  assert.equal(count(delimiter), 16);
+  assert.equal(count('as ' + delimiter), 7);
+  assert.equal(count(delimiter + ';'), 7);
+  assert.equal(count(delimiter), 14);
+  assert.equal(count('as ' + taggedDelimiter), 1);
+  assert.equal(count(taggedDelimiter + ';'), 1);
+  assert.equal(count(taggedDelimiter), 2);
   assert.equal(sql.includes('end ' + dollar + ';'), false);
   assert.equal(sql.includes('vyom_claimed_revision = vyom_source_revision'), true);
   assert.equal(sql.includes('vyom_previous_assigned_agent_id'), true);
