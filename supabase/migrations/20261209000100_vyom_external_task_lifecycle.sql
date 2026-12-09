@@ -114,14 +114,7 @@ begin
 
   if coalesce(t.attempts, 0) >= 5
      or t.status not in ('queued', 'error')
-     or (t.status = 'queued' and t.assigned_agent_id is not null)
-     or (t.status = 'error' and t.assigned_agent_id is not null and not exists (
-       select 1 from public.agents a
-       where a.id = t.assigned_agent_id and lower(a.status) in ('idle', 'error')
-     ))
      or coalesce(t.error, '') ilike '%superseded%'
-     or t.company_id is not distinct from 16
-     or t.team_id is not distinct from '14f3c3a4-2862-4985-a43b-f0c9be8ac8c9'::uuid
      or t.vyom_source_revision <> p_source_revision then
     return jsonb_build_object('claimed', false, 'reason', 'task_not_eligible_or_revision_changed');
   end if;
@@ -385,7 +378,7 @@ begin
     v_title := item->>'title';
     v_description := item->>'description';
 
-    if v_company_id is null or v_company_id < 14 or v_company_id > 50 or v_company_id = 16
+    if v_company_id is null or v_company_id < 14 or v_company_id > 50
        or (
          v_scope_key is distinct from ('autopolis-royal-v3:company:' || v_company_id::text || ':baseline-v1')
          and (v_company_id <> 18 or v_scope_key is distinct from 'autopolis-royal-v3:company:18:citywide-db-v1')
