@@ -1,0 +1,28 @@
+name: Vyom Bridge Build Verification
+
+on:
+  push:
+    branches:
+      - feature/vyom-direct-execution-bridge-20261209
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Run unit tests
+        run: npm test
+      - name: Run production build independently of repository-wide lint
+        run: npm run build
