@@ -116,3 +116,35 @@ test('Vyom complete requires server-issued verification evidence ID', () => {
   }), /verification/);
   assert.throws(() => validateVyomBridgeAction({ action: 'invent', task_id: 42 }), /action/);
 });
+
+
+test('Vyom repository inspection is lease-bound and bounded', () => {
+  const lease = '123e4567-e89b-42d3-a456-426614174000';
+  assert.deepEqual(validateVyomBridgeAction({
+    action: 'list_repository_files', task_id: 42, lease_token: lease, path: 'api', max_entries: 40,
+  }), { action: 'list_repository_files', task_id: 42, lease_token: lease, path: 'api', max_entries: 40 });
+  assert.deepEqual(validateVyomBridgeAction({
+    action: 'read_repository_file', task_id: 42, lease_token: lease, path: 'api/tasks.js', start_line: 10, max_lines: 50,
+  }), { action: 'read_repository_file', task_id: 42, lease_token: lease, path: 'api/tasks.js', start_line: 10, max_lines: 50 });
+  assert.throws(() => validateVyomBridgeAction({
+    action: 'read_repository_file', task_id: 42, lease_token: lease, path: '../secrets', start_line: 1, max_lines: 50,
+  }), /path/);
+  assert.throws(() => validateVyomBridgeAction({
+    action: 'list_repository_files', task_id: 42, lease_token: lease, path: '', max_entries: 1000,
+  }), /max_entries/);
+});
+
+test('Vyom verification requires explicit bounded passing checks', () => {
+  const lease = '123e4567-e89b-42d3-a456-426614174000';
+  const evidence = { passed: true, checks: [{ name: 'unit tests', passed: true, details: 'All tests passed' }] };
+  assert.deepEqual(validateVyomBridgeAction({
+    action: 'verify', task_id: 42, lease_token: lease, evidence,
+  }), { action: 'verify', task_id: 42, lease_token: lease, evidence });
+  assert.throws(() => validateVyomBridgeAction({
+    action: 'verify', task_id: 42, lease_token: lease, evidence: { passed: true, checks: [] },
+  }), /checks/);
+  assert.throws(() => validateVyomBridgeAction({
+    action: 'verify', task_id: 42, lease_token: lease,
+    evidence: { passed: true, checks: [{ name: 'test', passed: false }] },
+  }), /passed/);
+});
