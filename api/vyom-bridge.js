@@ -1,5 +1,5 @@
 import supabase from './db-client.js';
-import { isBridgeAuthorized, validateVyomBridgeAction, isVyomEligibleTask, isVyomBacklogVisibleTask, buildAutopolisScopeAudit, buildVyomScopeTaskDrafts } from './vyom-bridge-policy.js';
+import { isBridgeAuthorized, validateVyomBridgeAction, isVyomEligibleTask, isVyomBacklogVisibleTask, buildAutopolisScopeAudit, buildVyomScopeTaskDrafts, isArtifactFromCurrentAttempt } from './vyom-bridge-policy.js';
 import {
   getTeamRepository,
   ensureTeamRepositoryBranch,
@@ -354,7 +354,7 @@ async function runAction(action) {
       const byPath = new Map(artifacts.map(item => [String(item.path || ''), item]));
       const expectedArtifacts = expectedPaths.map(path => byPath.get(path));
       const missingPaths = expectedPaths.filter((path, index) =>
-        !expectedArtifacts[index] || Number(expectedArtifacts[index].size_bytes) <= 0
+        !isArtifactFromCurrentAttempt(expectedArtifacts[index], task.started_at)
       );
       if (missingPaths.length) {
         const missing = new Error('One or more submitted private deliverable artifacts are missing or empty');
