@@ -211,7 +211,7 @@ test('scope task generation creates one idempotent code task per active company 
 
   const tasks = buildVyomScopeTaskDrafts(companies);
 
-  assert.deepEqual(tasks.map(item => item.company_id), [14, 18, 50]);
+  assert.deepEqual(tasks.map(item => item.company_id), [14, 18, 50, 18]);
   assert.equal(new Set(tasks.map(item => item.scope_key)).size, tasks.length);
   assert.equal(tasks[0].scope_key, 'autopolis-royal-v3:company:14:baseline-v1');
   assert.equal(tasks[0].deliverable_type, 'code');
@@ -219,6 +219,11 @@ test('scope task generation creates one idempotent code task per active company 
   assert.match(tasks[0].description, /explicitly mapped company repository/);
   assert.match(tasks[0].description, /draft pull request/);
   assert.match(tasks[0].description, /never apply database migrations/);
+  const citywide = tasks.find(item => item.scope_key === 'autopolis-royal-v3:company:18:citywide-db-v1');
+  assert.ok(citywide);
+  assert.equal(citywide.deliverable_type, 'code');
+  assert.match(citywide.description, /2,000 completed Academy training cycles/);
+  assert.match(citywide.description, /Never apply migrations/);
 });
 
 test('read-only Autopolis scope audit identifies master-plan gaps without mutating data', () => {
@@ -286,6 +291,7 @@ test('Vyom lifecycle migration has balanced function bodies and source-revision 
   assert.equal(count(dollar + 'scope' + dollar), 2);
   assert.equal(sql.includes('vyom_scope_key'), true);
   assert.equal(sql.includes('ensure_vyom_scope_tasks'), true);
+  assert.equal(sql.includes('citywide-db-v1'), true);
   assert.equal(sql.includes('end ' + dollar + ';'), false);
   assert.equal(sql.includes('vyom_claimed_revision = vyom_source_revision'), true);
   assert.equal(sql.includes('vyom_previous_assigned_agent_id'), true);
