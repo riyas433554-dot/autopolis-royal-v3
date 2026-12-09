@@ -15,7 +15,7 @@ function apiBaseForTeam(teamId) {
   return 'https://api.github.com/repos/' + repositoryForTeam(teamId);
 }
 const REF = 'main';
-const MAX_RETURNED_CHARS = 9000;
+const MAX_RETURNED_CHARS = 100000;
 const ALLOWED_WRITE_ROOTS = [
   'api', 'src', 'test', 'tests', 'docs',
   'autopolis-intelligence-v2', 'render-worker', 'voice-studio-api',
@@ -184,7 +184,21 @@ export async function readRepositoryFile(value, {
     headers: { Accept: 'text/plain' },
     signal: AbortSignal.timeout(15000),
   });
-  if (response.status === 404) throw new Error('Repository file not found on ' + safeRef + ': ' + path);
+  if (response.status === 404) {
+    return {
+      repository,
+      ref: safeRef,
+      path,
+      exists: false,
+      content: '',
+      line_start: startLine,
+      line_end: startLine - 1,
+      total_lines: 0,
+      has_more: false,
+      truncated: false,
+      next_start_line: startLine,
+    };
+  }
   if (!response.ok) throw new Error('Repository file read failed with HTTP ' + response.status);
   const source = await response.text();
   const lines = source.split('\n');
@@ -198,6 +212,7 @@ export async function readRepositoryFile(value, {
     repository,
     ref: safeRef,
     path,
+    exists: true,
     line_start: startLine,
     line_end: lineEnd,
     content,
