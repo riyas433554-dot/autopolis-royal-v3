@@ -152,7 +152,9 @@ export function validateVyomBridgeAction(body = {}) {
       safeEvidence.pull_request = { number };
     }
     if (Array.isArray(evidence.artifacts)) {
-      if (evidence.artifacts.length > 20) throw new Error('Verification evidence supports at most 20 artifacts');
+      if (evidence.artifacts.length < 1 || evidence.artifacts.length > 20) {
+        throw new Error('Verification evidence must list 1 to 20 artifacts when artifact evidence is supplied');
+      }
       safeEvidence.artifacts = evidence.artifacts.map(item => {
         if (!item || typeof item !== 'object' || Array.isArray(item)) throw new Error('Invalid artifact evidence');
         return {
@@ -160,6 +162,12 @@ export function validateVyomBridgeAction(body = {}) {
           ...(typeof item.sha256 === 'string' && /^[0-9a-f]{64}$/i.test(item.sha256) ? { sha256: item.sha256 } : {}),
         };
       });
+      if (new Set(safeEvidence.artifacts.map(item => item.path)).size !== safeEvidence.artifacts.length) {
+        throw new Error('Verification artifact paths must be unique');
+      }
+    }
+    if (!safeEvidence.pull_request && !safeEvidence.artifacts?.length) {
+      throw new Error('Verification evidence must identify a draft pull request or at least one private artifact');
     }
     return { action, task_id: id, lease_token: lease, evidence: safeEvidence };
   }
