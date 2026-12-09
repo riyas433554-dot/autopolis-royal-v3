@@ -129,6 +129,8 @@ grant execute on function public.recover_stale_vyom_tasks(timestamptz) to servic
     attempts=coalesce(attempts,0)+1,agent_name='Vyom',claimed_agent_id=null,
     lease_expires_at=p_now+interval '10 minutes',lease_token=p_lease_token,updated_at=p_now
     where id=p_task_id and status='queued' and assigned_agent_id is null
+      and company_id is distinct from 16
+      and team_id is distinct from '14f3c3a4-2862-4985-a43b-f0c9be8ac8c9'::uuid
     returning * into v_task;
   if not found then return jsonb_build_object('claimed',false,'reason','task_not_eligible'); end if;
   return jsonb_build_object('claimed',true,'task',to_jsonb(v_task),'duplicate',false);
