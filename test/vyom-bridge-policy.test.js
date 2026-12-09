@@ -216,6 +216,8 @@ test('read-only Autopolis scope audit identifies master-plan gaps without mutati
     companyMembers: [{ company_id: 14, is_active: true }, { company_id: 14, is_active: true }],
     tasks: [{ id: 1, company_id: 14, status: 'done' }, { id: 2, company_id: 16, status: 'error' }],
     missingRepositoryCompanyIds: [14, 15],
+    activeTeamIds: ['team-a', 'team-b'],
+    missingRepositoryTeamIds: ['team-b'],
     fleetConfig: { target_capacity: 650 }
   });
 
@@ -229,6 +231,8 @@ test('read-only Autopolis scope audit identifies master-plan gaps without mutati
   assert.equal(audit.actual.academy.completed, 1);
   assert.equal(audit.actual.staffing.active_company_memberships, 2);
   assert.equal(audit.missing_repository_company_ids.length, 2);
+  assert.deepEqual(audit.active_team_ids, ['team-a', 'team-b']);
+  assert.deepEqual(audit.missing_repository_team_ids, ['team-b']);
   assert.ok(audit.findings.some(item => item.key === 'company_staffing' && item.gap === 1478));
   assert.ok(audit.findings.some(item => item.key === 'company_task_coverage' && item.gap === 36));
   assert.ok(audit.findings.some(item => item.key === 'reserve_pool_alignment' && item.gap === 519));
