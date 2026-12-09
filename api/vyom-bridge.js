@@ -83,7 +83,7 @@ async function selectAuditRows(table, fields) {
 async function auditScope() {
   const [
     buildings, companies, agents, roleTemplates, fleetMemberships,
-    lifecycleProfiles, trainingCycles, companyMembers, tasks, fleetConfigRows
+    lifecycleProfiles, trainingCycles, companyMembers, tasks, fleetConfigRows, teams
   ] = await Promise.all([
     selectAuditRows('buildings', 'id,status'),
     selectAuditRows('companies', 'id,name'),
@@ -94,13 +94,16 @@ async function auditScope() {
     selectAuditRows('agent_training_cycles', 'status'),
     selectAuditRows('company_members', 'company_id,is_active'),
     selectAuditRows('tasks', 'id,status,deliverable_type,company_id,error'),
-    selectAuditRows('agent_fleet_config', 'target_capacity,reserve_floor_percent,max_parallel_jobs')
+    selectAuditRows('agent_fleet_config', 'target_capacity,reserve_floor_percent,max_parallel_jobs'),
+    selectAuditRows('agent_teams', 'id,company_id,name')
   ]);
   const activeCompanyIds = companies
     .filter(company => Number(company.id) >= 14 && Number(company.id) <= 50)
     .map(company => Number(company.id));
   let repositoryMapValid = true;
   const missingRepositoryCompanyIds = [];
+  const activeTeams = teams.filter(team => Number(team.company_id) >= 14 && Number(team.company_id) <= 50);
+  const missingRepositoryTeamIds = [];
   for (const companyId of activeCompanyIds) {
     try {
       if (!getTeamRepository('company-' + companyId)) missingRepositoryCompanyIds.push(companyId);
@@ -109,15 +112,27 @@ async function auditScope() {
       missingRepositoryCompanyIds.push(companyId);
     }
   }
+  for (const team of activeTeams) {
+    try {
+      if (!getTeamRepository(String(team.id))) missingRepositoryTeamIds.push(String(team.id));
+    } catch {
+      repositoryMapValid = false;
+      missingRepositoryTeamIds.push(String(team.id));
+    }
+  }
   const audit = buildAutopolisScopeAudit({
     buildings, companies, agents, roleTemplates, fleetMemberships, lifecycleProfiles,
     trainingCycles, companyMembers, tasks, fleetConfig: fleetConfigRows[0] || null,
-    missingRepositoryCompanyIds
+    missingRepositoryCompanyIds,
+    missingRepositoryTeamIds
   });
   audit.actual.repository_map = {
     valid: repositoryMapValid,
     active_companies_mapped: activeCompanyIds.length - missingRepositoryCompanyIds.length,
-    active_companies_missing: missingRepositoryCompanyIds.length
+    active_companies_missing: missingRepositoryCompanyIds.length,
+    active_teams_total: activeTeams.length,
+    active_teams_mapped: activeTeams.length - missingRepositoryTeamIds.length,
+    active_teams_missing: missingRepositoryTeamIds.length
   };
   const configuration_requirements = missingRepositoryCompanyIds.length
     ? [{
@@ -126,7 +141,8 @@ async function auditScope() {
         title: 'Map all 37 active Autopolis companies to their own repositories',
         destination: 'Autopolis server and Hermes server',
         missing_company_ids: missingRepositoryCompanyIds,
-        instructions: 'Add an explicit company repository binding for every active company ID 14–50. Do not map unrelated companies to a shared repository.'
+        missing_team_ids: missingRepositoryTeamIds,
+        instructions: 'Add explicit repository bindings for every active company ID 14–50 and any active team not covered by its company binding. Do not map unrelated companies to a shared repository.'
       }]
     : [];
   return { audit, configuration_requirements };
