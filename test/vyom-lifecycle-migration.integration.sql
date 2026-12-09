@@ -70,6 +70,9 @@ declare
   payload jsonb;
   first_task_id integer;
   revision uuid;
+  company16_task_id integer;
+  company16_revision uuid;
+  company16_lease uuid := '323e4567-e89b-42d3-a456-426614174000';
   lease uuid := '123e4567-e89b-42d3-a456-426614174000';
   verification_id uuid;
   current_status text;
@@ -88,6 +91,14 @@ begin
         "priority":"high"
       },
       {
+        "scope_key":"autopolis-royal-v3:company:16:baseline-v1",
+        "title":"Autopolis company 16 baseline",
+        "description":"Inspect the company repository and produce a tested draft PR.",
+        "company_id":16,
+        "deliverable_type":"code",
+        "priority":"high"
+      },
+      {
         "scope_key":"autopolis-royal-v3:company:18:citywide-db-v1",
         "title":"Autopolis citywide database remediation",
         "description":"Build reviewed migration code and tests; do not apply production changes.",
@@ -98,11 +109,11 @@ begin
     ]'::jsonb
   );
 
-  if (payload->>'count')::integer <> 2 then
-    raise exception 'Expected two scope tasks to be generated';
+  if (payload->>'count')::integer <> 3 then
+    raise exception 'Expected all three master-scope tasks to be generated';
   end if;
-  if (select count(*) from public.tasks where vyom_scope_key is not null) <> 2 then
-    raise exception 'Expected two idempotently keyed scope tasks';
+  if (select count(*) from public.tasks where vyom_scope_key is not null) <> 3 then
+    raise exception 'Expected three idempotently keyed scope tasks';
   end if;
 
   payload := public.ensure_vyom_scope_tasks(
@@ -125,22 +136,11 @@ begin
       }
     ]'::jsonb
   );
-  if (payload->>'count')::integer <> 2 or
-     (select count(*) from public.tasks where vyom_scope_key is not null) <> 2 or
+  if (payload->>'count')::integer <> 3 or
+     (select count(*) from public.tasks where vyom_scope_key is not null) <> 3 or
      (select count(*) from jsonb_array_elements(payload->'tasks') as items(value) where value->>'created' = 'true') <> 0 then
     raise exception 'Scope task generation is not idempotent';
   end if;
-
-  begin
-    perform public.ensure_vyom_scope_tasks(
-      '[{"scope_key":"autopolis-royal-v3:company:16:baseline-v1","title":"Forbidden","description":"Forbidden","company_id":16,"deliverable_type":"code","priority":"high"}]'::jsonb
-    );
-    raise exception 'Vyom Construction task should have been rejected';
-  exception when others then
-    if sqlerrm = 'Vyom Construction task should have been rejected' then
-      raise;
-    end if;
-  end;
 
   begin
     perform public.ensure_vyom_scope_tasks(
@@ -161,6 +161,19 @@ begin
       raise;
     end if;
   end;
+
+  select id, vyom_source_revision into company16_task_id, company16_revision
+  from public.tasks where vyom_scope_key = 'autopolis-royal-v3:company:16:baseline-v1';
+  insert into public.agents(id, status) values (1600, 'running');
+  update public.tasks set assigned_agent_id = 1600 where id = company16_task_id;
+  payload := public.claim_vyom_task(company16_task_id, company16_lease::text, company16_revision, now());
+  if payload->>'claimed' <> 'true' then
+    raise exception 'Vyom should claim company 16 without Factory workers';
+  end if;
+  if (select assigned_agent_id from public.tasks where id = company16_task_id) is not null or
+     (select vyom_previous_assigned_agent_id from public.tasks where id = company16_task_id) <> 1600 then
+    raise exception 'Vyom did not safely take ownership from the previous Factory assignment';
+  end if;
 
   select id, vyom_source_revision into first_task_id, revision
   from public.tasks where vyom_scope_key = 'autopolis-royal-v3:company:14:baseline-v1';
