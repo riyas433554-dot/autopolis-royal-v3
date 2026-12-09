@@ -19,19 +19,19 @@ export function createOwnerAuthorizer({ supabaseClient, env = process.env }) {
       return { ok: false, status: 401, error: 'Owner sign-in required' };
     }
 
-    if (ownerIds.size === 0 && ownerEmails.size === 0) {
-      return {
-        ok: false,
-        status: 503,
-        error: 'Owner access is not configured. Set AUTOPOLIS_OWNER_USER_IDS or AUTOPOLIS_OWNER_EMAILS.',
-      };
-    }
-
     try {
       const { data, error } = await supabaseClient.auth.getUser(match[1]);
       const user = data?.user;
       if (error || !user) {
         return { ok: false, status: 401, error: 'Invalid or expired sign-in session' };
+      }
+
+      if (ownerIds.size === 0 && ownerEmails.size === 0) {
+        return {
+          ok: false,
+          status: 503,
+          error: 'Owner access is not configured. Set AUTOPOLIS_OWNER_USER_IDS or AUTOPOLIS_OWNER_EMAILS.',
+        };
       }
 
       const idAllowed = ownerIds.has(String(user.id || ''));
