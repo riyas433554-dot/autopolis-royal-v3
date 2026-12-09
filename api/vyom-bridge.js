@@ -11,6 +11,8 @@ import {
 } from './repository-access.js';
 import { normalizeArtifactPath, artifactMimeType, validateArtifactContent } from './artifact-utils.js';
 
+const VYOM_CONSTRUCTION_COMPANY_ID = 16;
+const VYOM_CONSTRUCTION_TEAM_ID = '14f3c3a4-2862-4985-a43b-f0c9be8ac8c9';
 const TASK_FIELDS = 'id,title,description,status,progress,priority,deliverable_type,agent_name,building_slug,company_id,team_id,assigned_agent_id,parent_task_id,created_at,updated_at,started_at,completed_at';
 
 function unauthorized(res) {
@@ -69,7 +71,10 @@ async function listTasks(res) {
 
   const companyNames = new Map((companies || []).map(company => [Number(company.id), company.name]));
   const teamNames = new Map((teams || []).map(team => [String(team.id), team.name]));
-  const tasks = (rows || []).map(task => ({
+  const tasks = (rows || [])
+    .filter(task => Number(task.company_id) !== VYOM_CONSTRUCTION_COMPANY_ID &&
+      String(task.team_id || '') !== VYOM_CONSTRUCTION_TEAM_ID)
+    .map(task => ({
     ...task,
     source_revision: task.updated_at || task.created_at || null,
     company_name: companyNames.get(Number(task.company_id)) || '',
