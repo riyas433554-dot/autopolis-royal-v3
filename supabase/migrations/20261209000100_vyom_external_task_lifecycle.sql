@@ -65,9 +65,10 @@ begin
     lease_expires_at=null,lease_token=null,vyom_source_revision=null,agent_name='Vyom',
     error=left(coalesce(p_reason,'Vyom released task'),500)
   where id=p_task_id and status='running' and agent_name='Vyom' and claimed_agent_id is null
-    and lease_token=p_lease_token and lease_expires_at>p_now;
+    and lease_token=p_lease_token and lease_expires_at>p_now
+    and vyom_source_revision=coalesce(updated_at,created_at);
   return found;
-end $$;
+end $;
 
 create or replace function public.fail_vyom_task(
   p_task_id integer,p_lease_token text,p_reason text,p_now timestamptz
@@ -77,9 +78,10 @@ begin
     lease_expires_at=null,lease_token=null,vyom_source_revision=null,agent_name='Vyom',
     error=left(coalesce(p_reason,'Vyom execution failed'),500)
   where id=p_task_id and status='running' and agent_name='Vyom' and claimed_agent_id is null
-    and lease_token=p_lease_token;
+    and lease_token=p_lease_token and lease_expires_at>p_now
+    and vyom_source_revision=coalesce(updated_at,created_at);
   return found;
-end $$;
+end $;
 
 create or replace function public.record_vyom_task_verification(
   p_task_id integer,p_lease_token text,p_evidence jsonb,p_now timestamptz
@@ -131,6 +133,7 @@ begin
       else 'Vyom lease expired after five attempts. Owner review is required before retry.' end,
     claimed_agent_id=null,lease_expires_at=null,lease_token=null,vyom_source_revision=null
   where status='running' and agent_name='Vyom' and claimed_agent_id is null
+    and vyom_source_revision is not null
     and lease_expires_at is not null and lease_expires_at<p_now;
   get diagnostics n=row_count;
   return n;
