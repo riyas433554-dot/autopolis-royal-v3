@@ -176,7 +176,7 @@ test('Vyom mission eligibility includes every company/team scope and does not de
 });
 
 
-test('Vyom backlog listing does not hide company or team tasks; superseded tasks remain hidden', () => {
+test('Vyom backlog listing shows all nonterminal company/team tasks; only terminal and superseded tasks are hidden', () => {
   assert.equal(isVyomBacklogVisibleTask({ id: 42, status: 'queued', company_id: 14 }), true);
   assert.equal(isVyomBacklogVisibleTask({ id: 43, status: 'awaiting_preview', company_id: 50 }), true);
   assert.equal(isVyomBacklogVisibleTask({ id: 44, status: 'queued', company_id: null }), true);
@@ -184,7 +184,11 @@ test('Vyom backlog listing does not hide company or team tasks; superseded tasks
   assert.equal(isVyomBacklogVisibleTask({ id: 46, status: 'queued', company_id: 16 }), true);
   assert.equal(isVyomBacklogVisibleTask({ id: 47, status: 'queued', team_id: '14f3c3a4-2862-4985-a43b-f0c9be8ac8c9' }), true);
   assert.equal(isVyomBacklogVisibleTask({ id: 48, status: 'error', company_id: 14, error: 'Superseded by retry task #52' }), false);
-  assert.equal(isVyomBacklogVisibleTask({ id: 49, status: 'blocked', company_id: 14 }), false);
+  assert.equal(isVyomBacklogVisibleTask({ id: 49, status: 'blocked', company_id: 14 }), true);
+  assert.equal(isVyomBacklogVisibleTask({ id: 50, status: 'running', company_id: 14 }), true);
+  assert.equal(isVyomBacklogVisibleTask({ id: 51, status: 'in_progress', company_id: 14 }), true);
+  assert.equal(isVyomBacklogVisibleTask({ id: 52, status: 'completed', company_id: 14 }), false);
+  assert.equal(isVyomBacklogVisibleTask({ id: 53, status: 'done', company_id: 14 }), false);
 });
 
 test('Vyom may claim queued/error tasks regardless of previous Factory assignment state', () => {
