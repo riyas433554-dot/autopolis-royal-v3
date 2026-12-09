@@ -174,7 +174,7 @@ begin
 
   select started_at into task_started_at from public.tasks where id = first_task_id;
   insert into autopolis_private.company_deliverable_files(task_id, path, content, mime_type, updated_at)
-  values (first_task_id, 'deliverables/current-attempt.md', '# Current attempt', 'text/markdown', now());
+  values (first_task_id, 'deliverables/current-attempt.md', '# Current attempt', 'text/markdown', task_started_at + interval '1 millisecond');
   select updated_at into artifact_updated_at
   from public.list_company_artifact_files_for_task(first_task_id)
   where path = 'deliverables/current-attempt.md';
